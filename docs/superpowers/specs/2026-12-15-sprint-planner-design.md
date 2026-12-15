@@ -128,14 +128,16 @@ Une seule page, de haut en bas :
 
 - Une fenêtre récapitule : X tâches terminées, Y non terminées.
 - Pour les tâches non terminées, on choisit une destination : **le sprint planifié suivant** (proposé par défaut s'il existe), **un nouveau sprint** créé à la volée, ou **le backlog**. S'il n'y a aucune tâche non terminée, la fenêtre se réduit à une confirmation.
-- Les tâches terminées restent rattachées au sprint clôturé (historique).
+- Les tâches terminées restent rattachées au sprint clôturé.
+- **Historique** : à la clôture, on enregistre un instantané (chaque tâche du sprint, sa colonne, terminée ou non). Le sprint clôturé affiche cet instantané, même pour les tâches reportées ensuite ailleurs.
 - Un sprint clôturé est en lecture seule et reste consultable.
 - « Terminée » = la tâche est dans une colonne marquée comme « terminé » dans le workflow (§4.3).
 
 **Sous-tâches et sprints** **[proposition]**
 
 - Une sous-tâche suit toujours le sprint de sa tâche parente (comme dans Jira) ; on ne la range pas séparément. Déplacer la parente déplace ses sous-tâches.
-- Les compteurs du sprint et la fenêtre de clôture comptent les tâches parentes, pas les sous-tâches. À la clôture, une parente non terminée part avec toutes ses sous-tâches ; une parente terminée reste avec les siennes.
+- Les compteurs du sprint et la fenêtre de clôture comptent les tâches parentes, pas les sous-tâches.
+- À la clôture, une parente compte comme **terminée seulement si elle et toutes ses sous-tâches le sont**. Sinon elle est reportée avec toutes ses sous-tâches, même si elle est elle-même dans une colonne « terminé » ; la fenêtre de clôture signale ce cas (« WEB-31 : terminée mais 2 sous-tâches ouvertes »). Rien n'est donc bloqué dans un sprint en lecture seule, et l'instantané garde l'historique.
 - Passer une parente en « terminé » alors que des sous-tâches sont ouvertes : avertissement, pas de blocage.
 
 **Board quand aucun sprint n'est actif** : écran vide qui invite à démarrer le prochain sprint planifié ou à aller dans le backlog.
