@@ -30,7 +30,7 @@
 2. **Membre limité qui appelle une tâche ou un sprint d'un projet hors de son accès par son id** : 404 sur toutes les routes par id (`/api/tasks/:id`, `/api/sprints/:id`, `/api/columns/:id`). Test dans les tâches 6, 7 et 8.
 3. **Deux créations de tâche simultanées** dans un projet : numéros distincts et consécutifs. Test dans la tâche 7.
 4. **Clôture vers une destination invalide** (le sprint lui-même, un sprint clôturé, un sprint d'un autre projet) : 400, et rien n'est modifié. Test dans la tâche 8.
-5. **Invitation rejouée, expirée, ou acceptée avec une autre adresse** : 410 pour rejouée ou expirée, 403 pour une session dont l'e-mail diffère ; l'e-mail est comparé sans tenir compte de la casse. Test dans la tâche 5.
+5. **Création de compte sans posséder le lien d'invitation** : connaître l'adresse invitée ne suffit pas. L'inscription publique est désactivée (`POST /api/auth/sign-up/email` refusée même avec une invitation en attente pour cette adresse) ; un compte ne naît que dans l'acceptation, après validation atomique du token. Invitation rejouée ou expirée → 410, session dont l'e-mail diffère → 403, comparaison sans casse. Tests dans les tâches 3 et 5.
 
 ---
 
@@ -156,22 +156,24 @@ it("autorise un sprint actif dans chacun de deux projets", async () => { /* … 
 
 **Interfaces:**
 - Produces:
-  - `createAuth(db: Db, config: Config, allowSignUp: (email: string) => Promise<boolean>)` : better-auth avec adaptateur Drizzle, `emailAndPassword: { enabled: true }`, champ additionnel `isSuperAdmin` (non modifiable par l'utilisateur), `databaseHooks.user.create.before` qui lève une erreur si `allowSignUp(email)` est faux.
+  - `createAuth(db: Db, config: Config)` : better-auth avec adaptateur Drizzle, `emailAndPassword: { enabled: true, disableSignUp: true }` (better-auth 1.7 refuse alors l'inscription par HTTP **et** par `auth.api.signUpEmail`), champ additionnel `isSuperAdmin` avec `input: false` (non modifiable par l'utilisateur).
+  - `createCredentialUser(auth, { email, name, password, isSuperAdmin? }): Promise<User>` : seul chemin de création de compte, réservé au code serveur. Passe par `(await auth.$context)` : `password.hash(password)`, `internalAdapter.createUser({ email: email.toLowerCase(), name, emailVerified: true, isSuperAdmin })`, puis `internalAdapter.linkAccount({ userId, providerId: "credential", accountId: userId, password: hash })`. `emailVerified: true` parce que la possession du lien d'invitation prouve la boîte mail.
   - Route catch-all `GET|POST /api/auth/*` (pattern de la doc better-auth pour Fastify).
   - `requireSession` (preHandler) : place `request.user = { id, email, name, isSuperAdmin }` ou lève `UNAUTHENTICATED`.
   - `GET /api/me → { id, email, name, image, isSuperAdmin }`.
   - `interface Mailer { send(msg: { to: string; subject: string; html: string; text: string }): Promise<void> }` ; `SmtpMailer` (nodemailer, `SMTP_URL`) ; `MemoryMailer` (tests, propriété `sent`).
-  - Script `pnpm --filter @sp/api bootstrap-superadmin --email <e> --name <n> --password <p>` : crée l'utilisateur super-admin en contournant `allowSignUp`.
-  - Fabriques de test : `createUser(db, { email, name?, superAdmin? }): Promise<User>` (mot de passe `"password-123"`), `signIn(app, email): Promise<string>` (renvoie l'en-tête `cookie`).
+  - Script `pnpm --filter @sp/api bootstrap-superadmin --email <e> --name <n> --password <p>` : crée l'utilisateur super-admin via `createCredentialUser`.
+  - Fabriques de test : `createUser(ctx, { email, name?, superAdmin? }): Promise<User>` (via `createCredentialUser`, mot de passe `"password-123"`), `signIn(ctx.app, email): Promise<string>` (renvoie l'en-tête `cookie`).
 
 - [ ] **Step 1: Failing tests**
-  - `POST /api/auth/sign-up/email` sans invitation en attente → refusé (statut ≥ 400) et aucun utilisateur créé.
+  - `POST /api/auth/sign-up/email` sans invitation → 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED` et aucun utilisateur créé.
+  - **Avec une invitation en attente pour cette adresse** (insérée en base), `POST /api/auth/sign-up/email` → toujours 400, aucun utilisateur créé, et l'invitation reste utilisable.
   - Après `createUser`, `POST /api/auth/sign-in/email` → 200 ; `GET /api/me` avec le cookie → `isSuperAdmin: false`.
   - `GET /api/me` sans cookie → 401 `UNAUTHENTICATED`.
   - Le script de bootstrap crée un utilisateur avec `isSuperAdmin: true`.
   - `POST /api/auth/update-user` avec `{ isSuperAdmin: true }` ne change pas le champ.
 - [ ] **Step 2: Run** → FAIL.
-- [ ] **Step 3: Implement.** `allowSignUp` est fourni par `buildApp` : vrai si une invitation non acceptée, non révoquée et non expirée existe pour cet e-mail (requête directe en attendant la tâche 5).
+- [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** — `feat(api): invite-only authentication and superadmin bootstrap`
 
@@ -231,7 +233,12 @@ it("autorise un sprint actif dans chacun de deux projets", async () => { /* … 
     - `POST /api/workspaces/:workspaceId/invitations` (`member.invite`) `{ email, roleKey, projectIds: string[] | null }` → `201 { id }` ; e-mail normalisé en minuscules ; envoi d'un e-mail qui contient `${APP_URL}/invitations/${token}` ; token aléatoire de 32 octets, seul son hash SHA-256 est stocké ; expiration 7 jours ; l'invitation de quelqu'un qui est déjà membre → 409.
     - `GET /api/workspaces/:workspaceId/invitations` (`member.invite`) → invitations en attente ; `DELETE …/invitations/:id` → révocation ; `POST …/invitations/:id/resend` → nouveau token, nouvelle expiration à 7 jours, nouvel e-mail (l'ancien lien devient invalide).
     - `GET /api/invitations/:token` (public) → `{ workspaceName, email, accountExists }` ; inconnue → 404 ; acceptée, révoquée ou expirée → 410.
-    - `POST /api/invitations/:token/accept` : si un compte existe, exige une session dont l'e-mail est égal (sans casse) à celui de l'invitation (sinon 403) ; sinon, corps `{ name, password }` → crée le compte via `auth.api.signUpEmail` puis ouvre une session (cookie dans la réponse). Crée le membre avec le rôle et l'accès aux projets de l'invitation ; marque l'invitation acceptée.
+    - `POST /api/invitations/:token/accept` :
+      1. **Réservation atomique du token** : `UPDATE invitation SET accepted_at = now() WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now() RETURNING *`. Aucune ligne → 404 si le hash est inconnu, 410 sinon. Deux acceptations simultanées du même lien : une seule obtient la ligne.
+      2. Si un compte existe pour l'e-mail de l'invitation : exige une session dont l'e-mail est égal (sans casse), sinon 403.
+      3. Sinon : corps `{ name, password }` (mot de passe d'au moins 8 caractères) → `createCredentialUser`, puis `auth.api.signInEmail({ body, returnHeaders: true })` et renvoi du `set-cookie`.
+      4. Crée le membre avec le rôle et l'accès aux projets de l'invitation.
+      5. Si l'étape 2, 3 ou 4 échoue : `accepted_at` est remis à `NULL` pour que le lien reste utilisable, puis l'erreur est renvoyée.
 
 - [ ] **Step 1: Failing tests** (couvrent le point n° 5 du Review Focus)
   - Un utilisateur non super-admin → `POST /api/workspaces` 403.
@@ -239,6 +246,9 @@ it("autorise un sprint actif dans chacun de deux projets", async () => { /* … 
   - Un membre A de l'espace 1 → `GET /api/workspaces/{espace2}/members` 404.
   - Un éditeur liste les membres : aucune entrée n'a de champ `email` ; un admin les voit.
   - Une invitation acceptée puis rejouée → 410 ; une invitation expirée (date passée en base) → 410.
+  - **Deux `accept` simultanés** du même lien avec `{ name, password }` différents → un 200 et un 410, un seul compte créé.
+  - Un compte créé par `accept` se connecte avec le mot de passe choisi, et `emailVerified` vaut `true`.
+  - `accept` avec un mot de passe de 7 caractères → 400, et le lien fonctionne encore ensuite.
   - Une invitation pour `Client@Exemple.fr` acceptée par une session `client@exemple.fr` → 200 ; par une session `autre@exemple.fr` → 403.
   - Un éditeur → `POST …/invitations` 403.
   - Après `resend`, l'ancien token → 404 et le nouveau fonctionne.
