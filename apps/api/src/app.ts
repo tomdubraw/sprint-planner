@@ -9,6 +9,8 @@ import {
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Auth, createAuth } from "./auth/auth";
+import { authRoutes } from "./auth/routes";
 import type { Config } from "./config";
 import { AppError, type ErrorCode } from "./errors";
 import type { Mailer } from "./mailer";
@@ -42,6 +44,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.setSerializerCompiler(serializerCompiler);
 
   app.decorate("deps", deps);
+  app.decorate("auth", createAuth(deps.db, deps.config));
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof AppError) {
@@ -84,11 +87,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       async () => ({ ok: true as const }),
     );
 
+  await app.register(authRoutes);
+
   return app;
 }
 
 declare module "fastify" {
   interface FastifyInstance {
     deps: AppDeps;
+    auth: Auth;
   }
 }

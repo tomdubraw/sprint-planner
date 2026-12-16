@@ -24,6 +24,7 @@ export async function createTestContext() {
   });
   return {
     app,
+    auth: app.auth,
     db: testDb.db,
     mailer,
     async close() {

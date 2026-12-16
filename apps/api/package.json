@@ -6,16 +6,23 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "dev": "tsx watch src/server.ts"
+    "dev": "tsx watch --env-file=../../.env src/server.ts",
+    "bootstrap-superadmin": "tsx --env-file=../../.env src/admin/bootstrap-superadmin.ts"
   },
   "dependencies": {
+    "@better-auth/core": "1.7.30",
     "@fastify/swagger": "^9.5.0",
+    "@paralleldrive/cuid2": "^3.3.0",
     "@sp/db": "workspace:*",
+    "better-auth": "^1.7.30",
+    "drizzle-orm": "~0.45.4",
     "fastify": "^5.6.0",
     "fastify-type-provider-zod": "^6.0.0",
+    "nodemailer": "^10.6.7",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "tsx": "^4.23.16",
     "vitest": "^5.1.2"
   }
