@@ -1,0 +1,131 @@
+import type { FastifyInstance } from "fastify";
+import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { requireProject } from "../http/access";
+import {
+  createTask,
+  deleteTask,
+  getTask,
+  getTaskByNumber,
+  moveTaskToProject,
+  updateTask,
+} from "./service";
+
+const projectParams = z.object({ projectId: z.string() });
+const taskParams = z.object({ taskId: z.string() });
+const priority = z.enum(["none", "low", "medium", "high", "urgent"]);
+const date = z.iso.date();
+
+const taskDto = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  key: z.string(),
+  number: z.number().int(),
+  title: z.string(),
+  description: z.string().nullable(),
+  columnId: z.string(),
+  priority,
+  assigneeId: z.string().nullable(),
+  authorId: z.string(),
+  sprintId: z.string().nullable(),
+  planRank: z.string(),
+  boardRank: z.string(),
+  startDate: z.string().nullable(),
+  dueDate: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export async function taskRoutes(root: FastifyInstance) {
+  const app = root.withTypeProvider<ZodTypeProvider>();
+
+  // Les permissions dépendant du corps ou de l'auteur sont tranchées par le service.
+  app.post(
+    "/api/projects/:projectId/tasks",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: projectParams,
+        body: z.object({
+          title: z.string().trim().min(1),
+          description: z.string().nullish(),
+          priority: priority.optional(),
+          assigneeId: z.string().nullish(),
+          sprintId: z.string().nullish(),
+        }),
+        response: { 201: taskDto },
+      },
+    },
+    async (request, reply) =>
+      reply
+        .status(201)
+        .send(await createTask(app.deps.db, request.membership, request.project, request.body)),
+  );
+
+  app.get(
+    "/api/projects/:projectId/tasks/by-number/:number",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: projectParams.extend({ number: z.coerce.number().int().min(1) }),
+        response: { 200: taskDto },
+      },
+    },
+    async (request) => getTaskByNumber(app.deps.db, request.project.id, request.params.number),
+  );
+
+  app.get(
+    "/api/tasks/:taskId",
+    { preHandler: requireProject(), schema: { params: taskParams, response: { 200: taskDto } } },
+    async (request) => getTask(app.deps.db, request.params.taskId),
+  );
+
+  app.patch(
+    "/api/tasks/:taskId",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: taskParams,
+        body: z.object({
+          title: z.string().trim().min(1).optional(),
+          description: z.string().nullable().optional(),
+          priority: priority.optional(),
+          startDate: date.nullable().optional(),
+          dueDate: date.nullable().optional(),
+          assigneeId: z.string().nullable().optional(),
+        }),
+        response: { 200: taskDto },
+      },
+    },
+    async (request) =>
+      updateTask(app.deps.db, request.membership, request.params.taskId, request.body),
+  );
+
+  app.delete(
+    "/api/tasks/:taskId",
+    { preHandler: requireProject(), schema: { params: taskParams } },
+    async (request, reply) => {
+      await deleteTask(app.deps.db, request.membership, request.params.taskId);
+      return reply.status(204).send();
+    },
+  );
+
+  app.post(
+    "/api/tasks/:taskId/move-project",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: taskParams,
+        body: z.object({ projectId: z.string() }),
+        response: { 200: taskDto },
+      },
+    },
+    async (request) =>
+      moveTaskToProject(
+        app.deps.db,
+        request.membership,
+        request.params.taskId,
+        request.body.projectId,
+      ),
+  );
+}
