@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, jsonb, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { project } from "./project";
@@ -17,7 +18,10 @@ export const role = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     key: text("key").notNull(),
     name: text("name").notNull(),
-    grants: jsonb("grants").$type<string[]>().notNull().default([]),
+    grants: jsonb("grants")
+      .$type<Record<string, "all" | "own">>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
     builtIn: boolean("built_in").notNull().default(false),
   },
   (t) => [unique("role_workspace_key_unique").on(t.workspaceId, t.key)],

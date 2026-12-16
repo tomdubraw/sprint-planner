@@ -1,0 +1,268 @@
+import { createId } from "@paralleldrive/cuid2";
+import { type Db, schema } from "@sp/db";
+import { BUILT_IN_ROLES } from "@sp/permissions";
+import { and, eq, inArray, notInArray } from "drizzle-orm";
+import type { AppDeps } from "../app";
+import { badRequest, notFound } from "../errors";
+import type { Membership, ProjectAccess } from "../http/access";
+import { createInvitation, findRole } from "../invitations/service";
+
+type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
+
+export async function createWorkspace(
+  deps: Deps,
+  input: { name: string; ownerEmail: string; createdBy: string },
+): Promise<{ id: string }> {
+  const { db } = deps;
+  const ownerEmail = input.ownerEmail.toLowerCase();
+  const id = createId();
+  const [owner] = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(eq(schema.user.email, ownerEmail));
+
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.workspace).values({ id, name: input.name });
+    const roles = Object.entries(BUILT_IN_ROLES).map(([key, r]) => ({
+      id: createId(),
+      workspaceId: id,
+      key,
+      name: r.name,
+      grants: r.grants,
+      builtIn: true,
+    }));
+    await tx.insert(schema.role).values(roles);
+    const ownerRole = roles.find((r) => r.key === "owner");
+    if (owner && ownerRole) {
+      await tx.insert(schema.workspaceMember).values({
+        id: createId(),
+        workspaceId: id,
+        userId: owner.id,
+        roleId: ownerRole.id,
+        projectAccess: "all",
+      });
+    }
+  });
+
+  if (!owner) {
+    await createInvitation(deps, {
+      workspaceId: id,
+      email: ownerEmail,
+      roleKey: "owner",
+      projectIds: null,
+      invitedBy: input.createdBy,
+      allowOwner: true,
+    });
+  }
+  return { id };
+}
+
+export async function listWorkspaces(db: Db, userId: string, isSuperAdmin: boolean) {
+  if (isSuperAdmin) {
+    const rows = await db
+      .select({
+        id: schema.workspace.id,
+        name: schema.workspace.name,
+        roleKey: schema.role.key,
+      })
+      .from(schema.workspace)
+      .leftJoin(
+        schema.workspaceMember,
+        and(
+          eq(schema.workspaceMember.workspaceId, schema.workspace.id),
+          eq(schema.workspaceMember.userId, userId),
+        ),
+      )
+      .leftJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
+      .orderBy(schema.workspace.name);
+    return rows.map((r) => ({ ...r, roleKey: r.roleKey ?? "owner" }));
+  }
+  return db
+    .select({ id: schema.workspace.id, name: schema.workspace.name, roleKey: schema.role.key })
+    .from(schema.workspaceMember)
+    .innerJoin(schema.workspace, eq(schema.workspace.id, schema.workspaceMember.workspaceId))
+    .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
+    .where(eq(schema.workspaceMember.userId, userId))
+    .orderBy(schema.workspace.name);
+}
+
+export async function listMembers(db: Db, workspaceId: string, withEmail: boolean) {
+  const rows = await db
+    .select({
+      memberId: schema.workspaceMember.id,
+      userId: schema.user.id,
+      name: schema.user.name,
+      image: schema.user.image,
+      email: schema.user.email,
+      roleKey: schema.role.key,
+      projectAccess: schema.workspaceMember.projectAccess,
+    })
+    .from(schema.workspaceMember)
+    .innerJoin(schema.user, eq(schema.user.id, schema.workspaceMember.userId))
+    .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
+    .where(eq(schema.workspaceMember.workspaceId, workspaceId))
+    .orderBy(schema.user.name);
+  const links = await db
+    .select({
+      memberId: schema.workspaceMemberProject.memberId,
+      projectId: schema.workspaceMemberProject.projectId,
+    })
+    .from(schema.workspaceMemberProject)
+    .innerJoin(
+      schema.workspaceMember,
+      eq(schema.workspaceMember.id, schema.workspaceMemberProject.memberId),
+    )
+    .where(eq(schema.workspaceMember.workspaceId, workspaceId));
+  return rows.map(({ memberId, email, projectAccess, ...m }) => ({
+    ...m,
+    projectAccess:
+      projectAccess === "all"
+        ? ("all" as const)
+        : {
+            projectIds: links.filter((l) => l.memberId === memberId).map((l) => l.projectId),
+          },
+    ...(withEmail ? { email } : {}),
+  }));
+}
+
+export async function renameWorkspace(db: Db, workspaceId: string, name: string) {
+  await db.update(schema.workspace).set({ name }).where(eq(schema.workspace.id, workspaceId));
+  return { id: workspaceId, name };
+}
+
+export async function deleteWorkspace(db: Db, workspaceId: string) {
+  await db.delete(schema.workspace).where(eq(schema.workspace.id, workspaceId));
+}
+
+async function loadMember(db: Db, workspaceId: string, userId: string) {
+  const [m] = await db
+    .select({
+      id: schema.workspaceMember.id,
+      userId: schema.workspaceMember.userId,
+      roleKey: schema.role.key,
+    })
+    .from(schema.workspaceMember)
+    .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
+    .where(
+      and(
+        eq(schema.workspaceMember.workspaceId, workspaceId),
+        eq(schema.workspaceMember.userId, userId),
+      ),
+    );
+  if (!m) throw notFound("Member not found");
+  return m;
+}
+
+async function unassignTasks(
+  tx: Pick<Db, "update" | "select">,
+  workspaceId: string,
+  userId: string,
+  keepProjectIds?: string[],
+) {
+  const projects = tx
+    .select({ id: schema.project.id })
+    .from(schema.project)
+    .where(
+      keepProjectIds?.length
+        ? and(
+            eq(schema.project.workspaceId, workspaceId),
+            notInArray(schema.project.id, keepProjectIds),
+          )
+        : eq(schema.project.workspaceId, workspaceId),
+    );
+  await tx
+    .update(schema.task)
+    .set({ assigneeId: null })
+    .where(and(eq(schema.task.assigneeId, userId), inArray(schema.task.projectId, projects)));
+}
+
+export async function removeMember(db: Db, workspaceId: string, userId: string) {
+  const target = await loadMember(db, workspaceId, userId);
+  if (target.roleKey === "owner") throw badRequest("The owner cannot be removed");
+  await db.transaction(async (tx) => {
+    await unassignTasks(tx, workspaceId, userId);
+    await tx.delete(schema.workspaceMember).where(eq(schema.workspaceMember.id, target.id));
+  });
+}
+
+export async function transferOwnership(db: Db, workspaceId: string, newOwnerUserId: string) {
+  const target = await loadMember(db, workspaceId, newOwnerUserId);
+  if (target.roleKey === "owner") throw badRequest("Target is already the owner");
+  const ownerRole = await findRole(db, workspaceId, "owner");
+  const adminRole = await findRole(db, workspaceId, "admin");
+  if (!ownerRole || !adminRole) throw new Error("Built-in roles missing");
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.workspaceMember)
+      .set({ roleId: adminRole.id })
+      .where(
+        and(
+          eq(schema.workspaceMember.workspaceId, workspaceId),
+          eq(schema.workspaceMember.roleId, ownerRole.id),
+        ),
+      );
+    await tx
+      .update(schema.workspaceMember)
+      .set({ roleId: ownerRole.id, projectAccess: "all" })
+      .where(eq(schema.workspaceMember.id, target.id));
+    await tx
+      .delete(schema.workspaceMemberProject)
+      .where(eq(schema.workspaceMemberProject.memberId, target.id));
+  });
+}
+
+export async function updateMember(
+  db: Db,
+  actor: Membership,
+  workspaceId: string,
+  userId: string,
+  patch: { roleKey?: string; projectAccess?: ProjectAccess },
+) {
+  if (userId === actor.userId) throw badRequest("You cannot modify your own membership");
+  const target = await loadMember(db, workspaceId, userId);
+  if (target.roleKey === "owner") throw badRequest("The owner's membership cannot be modified");
+  if (patch.roleKey === "owner") throw badRequest("The owner role is assigned by transfer only");
+
+  const role = patch.roleKey ? await findRole(db, workspaceId, patch.roleKey) : undefined;
+  if (patch.roleKey && !role) throw badRequest("Unknown role");
+
+  let projectIds: string[] | undefined;
+  if (patch.projectAccess && patch.projectAccess !== "all") {
+    projectIds = [...new Set(patch.projectAccess.projectIds)];
+    if (projectIds.length > 0) {
+      const found = await db
+        .select({ id: schema.project.id })
+        .from(schema.project)
+        .where(
+          and(eq(schema.project.workspaceId, workspaceId), inArray(schema.project.id, projectIds)),
+        );
+      if (found.length !== projectIds.length) throw badRequest("Unknown project");
+    }
+  }
+
+  await db.transaction(async (tx) => {
+    if (role) {
+      await tx
+        .update(schema.workspaceMember)
+        .set({ roleId: role.id })
+        .where(eq(schema.workspaceMember.id, target.id));
+    }
+    if (patch.projectAccess) {
+      await tx
+        .update(schema.workspaceMember)
+        .set({ projectAccess: projectIds ? "selected" : "all" })
+        .where(eq(schema.workspaceMember.id, target.id));
+      await tx
+        .delete(schema.workspaceMemberProject)
+        .where(eq(schema.workspaceMemberProject.memberId, target.id));
+      if (projectIds) {
+        if (projectIds.length > 0) {
+          await tx
+            .insert(schema.workspaceMemberProject)
+            .values(projectIds.map((projectId) => ({ memberId: target.id, projectId })));
+        }
+        await unassignTasks(tx, workspaceId, userId, projectIds);
+      }
+    }
+  });
+}

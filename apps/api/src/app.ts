@@ -13,7 +13,9 @@ import { type Auth, createAuth } from "./auth/auth";
 import { authRoutes } from "./auth/routes";
 import type { Config } from "./config";
 import { AppError, type ErrorCode } from "./errors";
+import { invitationRoutes } from "./invitations/routes";
 import type { Mailer } from "./mailer";
+import { workspaceRoutes } from "./workspaces/routes";
 
 function clientErrorCode(status: number): ErrorCode {
   switch (status) {
@@ -88,6 +90,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     );
 
   await app.register(authRoutes);
+  await app.register(workspaceRoutes);
+  await app.register(invitationRoutes);
 
   return app;
 }
