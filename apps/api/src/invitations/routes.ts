@@ -56,6 +56,7 @@ export async function invitationRoutes(root: FastifyInstance) {
               email: z.string(),
               roleKey: z.string(),
               projectIds: z.array(z.string()).nullable(),
+              hasHiddenProjects: z.boolean(),
               expiresAt: z.string(),
             }),
           ),
@@ -69,7 +70,12 @@ export async function invitationRoutes(root: FastifyInstance) {
     "/api/workspaces/:workspaceId/invitations/:id",
     { preHandler: requireWorkspace("member.invite"), schema: { params: invitationParams } },
     async (request, reply) => {
-      await revokeInvitation(app.deps.db, request.params.workspaceId, request.params.id);
+      await revokeInvitation(
+        app.deps.db,
+        request.membership,
+        request.params.workspaceId,
+        request.params.id,
+      );
       return reply.status(204).send();
     },
   );

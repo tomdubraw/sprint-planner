@@ -203,6 +203,119 @@ describe("member management scope and ownership transfer", () => {
       expect((await call(root, "PATCH", url, { projectAccess: "all" })).statusCode).toBe(204);
     });
 
+    it("bounds member removal to the limited actor's scope", async () => {
+      const s = await setup();
+      const admin = await s.member("admin", [s.web.id]);
+      const allMember = await s.member("reader");
+      const wide = await s.member("reader", [s.web.id, s.int.id]);
+      const hiddenOnly = await s.member("reader", [s.int.id]);
+      const inScope = await s.member("reader", [s.web.id]);
+      const remove = (userId: string, cookie = admin.cookie) =>
+        call(cookie, "DELETE", `/api/workspaces/${s.ws}/members/${userId}`);
+      const present = async (userId: string) =>
+        (
+          await ctx.db
+            .select({ id: schema.workspaceMember.id })
+            .from(schema.workspaceMember)
+            .where(eq(schema.workspaceMember.userId, userId))
+        ).length;
+
+      for (const m of [allMember, wide, hiddenOnly]) {
+        const res = await remove(m.user.id);
+        expect([res.statusCode, res.json().error.message]).toEqual([403, "Missing permission"]);
+        expect(await present(m.user.id)).toBe(1);
+      }
+      expect((await remove(inScope.user.id)).statusCode).toBe(204);
+      expect(await present(inScope.user.id)).toBe(0);
+      expect((await remove(allMember.user.id, s.cookie)).statusCode).toBe(204);
+      expect((await remove(wide.user.id, root)).statusCode).toBe(204);
+    });
+
+    it("bounds invitation revocation to the limited actor's scope", async () => {
+      const s = await setup();
+      const admin = await s.member("admin", [s.web.id]);
+      const invite = async (email: string, projectIds: string[] | null) =>
+        (
+          await call(s.cookie, "POST", `/api/workspaces/${s.ws}/invitations`, {
+            email,
+            roleKey: "reader",
+            projectIds,
+          })
+        ).json().id as string;
+      const pending = async (id: string) =>
+        (
+          await ctx.db
+            .select({ revokedAt: schema.invitation.revokedAt })
+            .from(schema.invitation)
+            .where(eq(schema.invitation.id, id))
+        )[0]?.revokedAt === null;
+      const revoke = (id: string, cookie = admin.cookie) =>
+        call(cookie, "DELETE", `/api/workspaces/${s.ws}/invitations/${id}`);
+
+      const all = await invite("inv-all@example.com", null);
+      const mixed = await invite("inv-mixed@example.com", [s.web.id, s.int.id]);
+      const inScope = await invite("inv-in@example.com", [s.web.id]);
+      const resend = await call(
+        admin.cookie,
+        "POST",
+        `/api/workspaces/${s.ws}/invitations/${all}/resend`,
+      );
+      expect(resend.statusCode).toBe(204);
+      for (const id of [all, mixed]) {
+        const res = await revoke(id);
+        expect([res.statusCode, res.json().error.message]).toEqual([403, "Missing permission"]);
+        expect(await pending(id)).toBe(true);
+      }
+      expect((await revoke(inScope)).statusCode).toBe(204);
+      expect(await pending(inScope)).toBe(false);
+      expect((await revoke(all, s.cookie)).statusCode).toBe(204);
+    });
+
+    it("flags hasHiddenProjects without revealing the hidden ids", async () => {
+      const s = await setup();
+      const limited = await s.member("admin", [s.web.id]);
+      const wide = await s.member("reader", [s.web.id, s.int.id]);
+      const hiddenOnly = await s.member("reader", [s.int.id]);
+      const inScope = await s.member("reader", [s.web.id]);
+      const everyone = await s.member("reader");
+      const invite = (email: string, projectIds: string[] | null) =>
+        call(s.cookie, "POST", `/api/workspaces/${s.ws}/invitations`, {
+          email,
+          roleKey: "reader",
+          projectIds,
+        });
+      await invite("h-wide@example.com", [s.web.id, s.int.id]);
+      await invite("h-hidden@example.com", [s.int.id]);
+      await invite("h-in@example.com", [s.web.id]);
+      await invite("h-all@example.com", null);
+      type Inv = { email: string; projectIds: string[] | null; hasHiddenProjects: boolean };
+      type Mem = Member & { hasHiddenProjects: boolean };
+      const members = async (cookie: string) =>
+        (await call(cookie, "GET", `/api/workspaces/${s.ws}/members`)).json() as Mem[];
+      const invitations = async (cookie: string) =>
+        (await call(cookie, "GET", `/api/workspaces/${s.ws}/invitations`)).json() as Inv[];
+
+      const lm = await members(limited.cookie);
+      const flag = (id: string) => lm.find((m) => m.userId === id)?.hasHiddenProjects;
+      expect([wide, hiddenOnly, inScope, everyone].map((m) => flag(m.user.id))).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ]);
+      expect(lm.find((m) => m.userId === hiddenOnly.user.id)?.projectAccess).toEqual({
+        projectIds: [],
+      });
+      const li = await invitations(limited.cookie);
+      const iflag = (e: string) => li.find((i) => i.email === e)?.hasHiddenProjects;
+      expect(["h-wide", "h-hidden", "h-in", "h-all"].map((p) => iflag(`${p}@example.com`))).toEqual(
+        [true, true, false, false],
+      );
+
+      expect((await members(s.cookie)).every((m) => m.hasHiddenProjects === false)).toBe(true);
+      expect((await invitations(s.cookie)).every((i) => i.hasHiddenProjects === false)).toBe(true);
+    });
+
     it("hides project ids outside a limited caller's scope in members and invitations lists", async () => {
       const s = await setup();
       const limited = await s.member("admin", [s.web.id]);

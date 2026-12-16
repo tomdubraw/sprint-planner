@@ -6,7 +6,12 @@ import type { AppDeps } from "../app";
 import type { Auth } from "../auth/auth";
 import { createCredentialUser, MIN_PASSWORD_LENGTH } from "../auth/auth";
 import { badRequest, conflict, forbidden, gone, notFound } from "../errors";
-import { assertWithinActorScope, canSeeProject, type Membership } from "../http/access";
+import {
+  assertTargetWithinActorScope,
+  assertWithinActorScope,
+  canSeeProject,
+  type Membership,
+} from "../http/access";
 import { toHeaders } from "../http/auth-hooks";
 import type { Mailer } from "../mailer";
 
@@ -129,11 +134,15 @@ export async function listPendingInvitations(db: Db, viewer: Membership) {
         isNull(schema.invitation.revokedAt),
       ),
     );
-  return rows.map((r) => ({
-    ...r,
-    projectIds: r.projectIds?.filter((id) => canSeeProject(viewer, id)) ?? null,
-    expiresAt: r.expiresAt.toISOString(),
-  }));
+  return rows.map((r) => {
+    const visible = r.projectIds?.filter((id) => canSeeProject(viewer, id)) ?? null;
+    return {
+      ...r,
+      projectIds: visible,
+      hasHiddenProjects: !!r.projectIds && !!visible && visible.length < r.projectIds.length,
+      expiresAt: r.expiresAt.toISOString(),
+    };
+  });
 }
 
 async function loadScopedInvitation(db: Db, workspaceId: string, id: string) {
@@ -146,8 +155,9 @@ async function loadScopedInvitation(db: Db, workspaceId: string, id: string) {
   return inv;
 }
 
-export async function revokeInvitation(db: Db, workspaceId: string, id: string) {
+export async function revokeInvitation(db: Db, actor: Membership, workspaceId: string, id: string) {
   const inv = await loadScopedInvitation(db, workspaceId, id);
+  assertTargetWithinActorScope(actor, inv.projectIds);
   await db
     .update(schema.invitation)
     .set({ revokedAt: new Date() })

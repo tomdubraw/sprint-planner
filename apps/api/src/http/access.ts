@@ -116,6 +116,17 @@ export function assertWithinActorScope(actor: Membership, requested: string[] | 
   if (requested.some((id) => !scope.includes(id))) throw badRequest("Unknown project");
 }
 
+/**
+ * Un acteur limité ne gère (retire, révoque) qu'une cible dont l'accès tient entièrement
+ * dans son périmètre : jamais « tous », jamais un projet qu'il ne voit pas.
+ */
+export function assertTargetWithinActorScope(actor: Membership, targetProjectIds: string[] | null) {
+  if (actor.projectAccess === "all") return;
+  if (targetProjectIds === null || targetProjectIds.some((id) => !canSeeProject(actor, id))) {
+    throw forbidden("Missing permission");
+  }
+}
+
 export type ProjectRef = { id: string; workspaceId: string };
 
 /**

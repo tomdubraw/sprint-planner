@@ -5,6 +5,7 @@ import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import type { AppDeps } from "../app";
 import { badRequest, forbidden, notFound } from "../errors";
 import {
+  assertTargetWithinActorScope,
   assertWithinActorScope,
   canSeeProject,
   type Membership,
@@ -120,18 +121,16 @@ export async function listMembers(db: Db, viewer: Membership, withEmail: boolean
       eq(schema.workspaceMember.id, schema.workspaceMemberProject.memberId),
     )
     .where(eq(schema.workspaceMember.workspaceId, workspaceId));
-  return rows.map(({ memberId, email, projectAccess, ...m }) => ({
-    ...m,
-    projectAccess:
-      projectAccess === "all"
-        ? ("all" as const)
-        : {
-            projectIds: links
-              .filter((l) => l.memberId === memberId && canSeeProject(viewer, l.projectId))
-              .map((l) => l.projectId),
-          },
-    ...(withEmail ? { email } : {}),
-  }));
+  return rows.map(({ memberId, email, projectAccess, ...m }) => {
+    const own = links.filter((l) => l.memberId === memberId).map((l) => l.projectId);
+    const visible = own.filter((id) => canSeeProject(viewer, id));
+    return {
+      ...m,
+      projectAccess: projectAccess === "all" ? ("all" as const) : { projectIds: visible },
+      hasHiddenProjects: projectAccess !== "all" && visible.length < own.length,
+      ...(withEmail ? { email } : {}),
+    };
+  });
 }
 
 export async function renameWorkspace(db: Db, workspaceId: string, name: string) {
@@ -186,9 +185,19 @@ async function unassignTasks(
     .where(and(eq(schema.task.assigneeId, userId), inArray(schema.task.projectId, projects)));
 }
 
-export async function removeMember(db: Db, workspaceId: string, userId: string) {
+export async function removeMember(db: Db, actor: Membership, workspaceId: string, userId: string) {
   const target = await loadMember(db, workspaceId, userId);
   if (target.roleKey === "owner") throw badRequest("The owner cannot be removed");
+  if (actor.projectAccess !== "all") {
+    const links =
+      target.projectAccess === "all"
+        ? null
+        : await db
+            .select({ projectId: schema.workspaceMemberProject.projectId })
+            .from(schema.workspaceMemberProject)
+            .where(eq(schema.workspaceMemberProject.memberId, target.id));
+    assertTargetWithinActorScope(actor, links ? links.map((l) => l.projectId) : null);
+  }
   await db.transaction(async (tx) => {
     await unassignTasks(tx, workspaceId, userId);
     await tx.delete(schema.workspaceMember).where(eq(schema.workspaceMember.id, target.id));

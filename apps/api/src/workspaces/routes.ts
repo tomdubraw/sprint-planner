@@ -69,6 +69,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
               image: z.string().nullable(),
               roleKey: z.string(),
               projectAccess,
+              hasHiddenProjects: z.boolean(),
               email: z.string().optional(),
             }),
           ),
@@ -128,7 +129,12 @@ export async function workspaceRoutes(root: FastifyInstance) {
     "/api/workspaces/:workspaceId/members/:userId",
     { preHandler: requireWorkspace("member.remove"), schema: { params: memberParams } },
     async (request, reply) => {
-      await removeMember(app.deps.db, request.params.workspaceId, request.params.userId);
+      await removeMember(
+        app.deps.db,
+        request.membership,
+        request.params.workspaceId,
+        request.params.userId,
+      );
       return reply.status(204).send();
     },
   );
