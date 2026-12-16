@@ -1,6 +1,6 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { badRequest, notFound } from "../errors";
 import { rankAtEnd } from "../tasks/ranking";
 
@@ -32,6 +32,57 @@ function assertDoneInvariant(columns: Pick<Col, "isDone">[]) {
   if (!columns.some((c) => !c.isDone)) {
     throw badRequest("A project needs at least one non-done column");
   }
+}
+
+/** Place les tâches de `fromColumnId` (toutes, ou celles des sprints clôturés) après la dernière de `toColumnId`, dans leur ordre. */
+async function appendTasks(
+  tx: Tx,
+  fromColumnId: string,
+  toColumnId: string,
+  scope: "all" | "closedSprints",
+) {
+  const [last] = await tx
+    .select({ rank: schema.task.boardRank })
+    .from(schema.task)
+    .where(eq(schema.task.columnId, toColumnId))
+    .orderBy(sql`${schema.task.boardRank} COLLATE "C" DESC`)
+    .limit(1);
+  const fromColumn = eq(schema.task.columnId, fromColumnId);
+  const moved = await tx
+    .select({ id: schema.task.id })
+    .from(schema.task)
+    .where(
+      scope === "all"
+        ? fromColumn
+        : and(
+            fromColumn,
+            inArray(
+              schema.task.sprintId,
+              tx
+                .select({ id: schema.sprint.id })
+                .from(schema.sprint)
+                .where(eq(schema.sprint.status, "closed")),
+            ),
+          ),
+    )
+    .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
+  let rank = last?.rank ?? null;
+  for (const t of moved) {
+    rank = rankAtEnd(rank);
+    await tx
+      .update(schema.task)
+      .set({ columnId: toColumnId, boardRank: rank })
+      .where(eq(schema.task.id, t.id));
+  }
+}
+
+/**
+ * Une tâche terminée à la clôture le reste : quand sa colonne cesse d'être terminée, elle passe dans
+ * la première autre colonne terminée (l'invariant des colonnes en garantit une).
+ */
+async function keepClosedSprintTasksDone(tx: Tx, fromColumnId: string, columns: Col[]) {
+  const done = columns.find((c) => c.isDone && c.id !== fromColumnId) as Col;
+  await appendTasks(tx, fromColumnId, done.id, "closedSprints");
 }
 
 async function renumber(tx: Tx, ordered: Col[]) {
@@ -85,6 +136,7 @@ export async function updateColumn(
       .update(schema.column)
       .set({ name: updated.name, isDone: updated.isDone })
       .where(eq(schema.column.id, columnId));
+    if (target.isDone && !updated.isDone) await keepClosedSprintTasksDone(tx, columnId, next);
 
     if (input.position !== undefined) {
       const without = next.filter((c) => c.id !== columnId);
@@ -118,26 +170,9 @@ export async function deleteColumn(
     }
     if (hasTask) {
       if (moveTo === undefined) throw badRequest("Column contains tasks: moveTo is required");
+      await keepClosedSprintTasksDone(tx, columnId, remaining);
       // Les rangs sont propres à chaque colonne : les tâches déplacées passent après celles de la cible.
-      const [last] = await tx
-        .select({ rank: schema.task.boardRank })
-        .from(schema.task)
-        .where(eq(schema.task.columnId, moveTo))
-        .orderBy(sql`${schema.task.boardRank} COLLATE "C" DESC`)
-        .limit(1);
-      const moved = await tx
-        .select({ id: schema.task.id })
-        .from(schema.task)
-        .where(eq(schema.task.columnId, columnId))
-        .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
-      let rank = last?.rank ?? null;
-      for (const t of moved) {
-        rank = rankAtEnd(rank);
-        await tx
-          .update(schema.task)
-          .set({ columnId: moveTo, boardRank: rank })
-          .where(eq(schema.task.id, t.id));
-      }
+      await appendTasks(tx, columnId, moveTo, "all");
     }
     await tx.delete(schema.column).where(eq(schema.column.id, columnId));
     await renumber(tx, remaining);

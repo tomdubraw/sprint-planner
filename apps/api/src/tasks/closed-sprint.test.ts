@@ -149,23 +149,52 @@ describe("closed sprint tasks are frozen", () => {
       expect(rows[0]?.sprintId).not.toBeNull();
     });
 
-    it("keeps its tasks attached when a column loses isDone or is deleted", async () => {
-      const { s, sprint, task, done, cols } = await closedSprintWithDoneTask();
-      const extra = (
+    const taskRow = async (id: string) =>
+      (await ctx.db.select().from(schema.task).where(eq(schema.task.id, id)))[0];
+    const addDoneColumn = async (s: Awaited<ReturnType<typeof setup>>) =>
+      (
         await call(s.cookie, "POST", `/api/projects/${s.web.id}/columns`, {
           name: "Livré",
           isDone: true,
         })
       ).json() as Col;
+
+    it("a column losing isDone hands its closed-sprint tasks to another done column", async () => {
+      const { s, sprint, task, done } = await closedSprintWithDoneTask();
+      const witness = await s.mkTask(s.web.id, "backlog task");
+      expect((await s.moveBoard(witness.id, { columnId: done.id })).statusCode).toBe(200);
+      const delivered = await addDoneColumn(s);
+
       const uncheck = await call(s.cookie, "PATCH", `/api/columns/${done.id}`, { isDone: false });
+
       expect(uncheck.statusCode).toBe(200);
+      expect(await taskRow(task.id)).toMatchObject({ sprintId: sprint.id, columnId: delivered.id });
+      expect((await taskRow(witness.id))?.columnId).toBe(done.id);
+    });
+
+    it("deleting a done column sends its closed-sprint tasks to a done column, not moveTo", async () => {
+      const { s, sprint, task, done, cols } = await closedSprintWithDoneTask();
+      const witness = await s.mkTask(s.web.id, "backlog task");
+      expect((await s.moveBoard(witness.id, { columnId: done.id })).statusCode).toBe(200);
+      const delivered = await addDoneColumn(s);
       const open = cols.find((c) => !c.isDone) as Col;
+
       const del = await call(s.cookie, "DELETE", `/api/columns/${done.id}?moveTo=${open.id}`);
+
       expect(del.statusCode).toBe(204);
-      const row = (await ctx.db.select().from(schema.task).where(eq(schema.task.id, task.id)))[0];
-      expect(row?.sprintId).toBe(sprint.id);
-      expect(row?.columnId).toBe(open.id);
-      expect(extra.isDone).toBe(true);
+      expect(await taskRow(task.id)).toMatchObject({ sprintId: sprint.id, columnId: delivered.id });
+      expect((await taskRow(witness.id))?.columnId).toBe(open.id);
+    });
+
+    it("renaming or reordering a done column leaves its closed-sprint tasks in place", async () => {
+      const { s, task, done } = await closedSprintWithDoneTask();
+      await addDoneColumn(s);
+      const res = await call(s.cookie, "PATCH", `/api/columns/${done.id}`, {
+        name: "Fini",
+        position: 0,
+      });
+      expect(res.statusCode).toBe(200);
+      expect((await taskRow(task.id))?.columnId).toBe(done.id);
     });
   });
 });
