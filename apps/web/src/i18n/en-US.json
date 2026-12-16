@@ -71,20 +71,24 @@
     "role": "Role",
     "access": "Access",
     "accessAll": "All projects",
-    "accessSome_one": "{{count}} project",
-    "accessSome_other": "{{count}} projects",
     "noAccess": "No project",
     "remove": "Remove",
     "editAccess": "Edit access",
     "save": "Save",
     "cancel": "Cancel",
+    "removeDialog": {
+      "title": "Remove {{name}}?",
+      "message": "This member will be removed from the workspace and unassigned from all their tasks. This cannot be undone.",
+      "confirm": "Remove member"
+    },
     "invite": {
       "title": "Invite a member",
       "email": "E-mail",
       "role": "Role",
       "accessAll": "All projects",
       "accessSelected": "Selected projects",
-      "submit": "Invite"
+      "submit": "Invite",
+      "alreadyMember": "This person is already a member of the workspace."
     },
     "pending": {
       "title": "Pending invitations",
@@ -106,13 +110,13 @@
       "delete": "Delete",
       "moveTo": "Move tasks to",
       "noDestination": "No destination",
+      "destinationRequired": "This column contains tasks: choose a destination column for them before deleting it.",
       "invariantError": "This change is not allowed: the board needs at least one done column and one column that is not done."
     }
   },
   "backlog": {
     "title": "Backlog",
     "loadError": "The backlog could not be loaded.",
-    "sprintTitle": "{{name}}",
     "status": {
       "planned": "planned",
       "active": "active",
@@ -125,7 +129,6 @@
     "emptyBacklog": "The backlog is empty.",
     "dragHandle": "Drag {{key}}",
     "select": "Select {{key}}",
-    "unassigned": "Unassigned",
     "priority": {
       "low": "Low",
       "medium": "Medium",
@@ -150,8 +153,6 @@
     "actionError": "This action failed. Please try again.",
     "alreadyActive": "Another sprint is already active.",
     "closedSprints": "Closed sprints ({{count}})",
-    "expand": "Show {{name}}",
-    "collapse": "Hide {{name}}",
     "snapshotEmpty": "No task in this sprint.",
     "doneMark": "Done",
     "startDialog": {

@@ -125,7 +125,49 @@ describe("members page", () => {
     await userEvent.selectOptions(within(row).getByLabelText(en.members.role), "admin");
     await waitFor(() => expect(patch).toEqual({ roleKey: "admin" }));
     await userEvent.click(within(row).getByRole("button", { name: en.members.remove }));
+    expect(removed).toBe(false);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent(en.members.removeDialog.message);
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.cancel }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(removed).toBe(false);
+    await userEvent.click(within(row).getByRole("button", { name: en.members.remove }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: en.members.removeDialog.confirm,
+      }),
+    );
     await waitFor(() => expect(removed).toBe(true));
+  });
+
+  it("shows no role selector, edit-access or remove on the current user's own row", async () => {
+    const self = { ...editor, userId: "u1", name: "Me" };
+    server.use(...capabilityHandlers("admin"), ...commonHandlers([owner, self, editor]));
+    server.use(http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])));
+    await renderApp("/w/w1/members");
+    const own = (await screen.findByText("Me")).closest("tr") as HTMLElement;
+    expect(within(own).queryByLabelText(en.members.role)).not.toBeInTheDocument();
+    expect(within(own).queryByRole("button")).not.toBeInTheDocument();
+    const other = screen.getByText("Eddy").closest("tr") as HTMLElement;
+    expect(within(other).getByRole("button", { name: en.members.remove })).toBeInTheDocument();
+  });
+
+  it("tells the admin when the invited person is already a member (409)", async () => {
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner, editor]),
+      http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
+      http.post("/api/workspaces/w1/invitations", () =>
+        HttpResponse.json(
+          { error: { code: "CONFLICT", message: "Already a member" } },
+          { status: 409 },
+        ),
+      ),
+    );
+    await renderApp("/w/w1/members");
+    await userEvent.type(await screen.findByLabelText(en.members.invite.email), "x@b.c");
+    await userEvent.click(screen.getByRole("button", { name: en.members.invite.submit }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.members.invite.alreadyMember);
   });
 
   it("admin edits a member's project access", async () => {

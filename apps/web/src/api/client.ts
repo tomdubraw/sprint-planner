@@ -10,7 +10,17 @@ export const api = createClient<paths>({
 });
 
 export class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** The API's own `error.message`, for callers that must tell apart several errors of one status. */
+    readonly detail?: string,
+  ) {
     super(`API error ${status}`);
   }
+}
+
+/** Reads `error.message` from the API's single error body shape. */
+export function errorDetail(body: unknown): string | undefined {
+  const message = (body as { error?: { message?: unknown } } | undefined)?.error?.message;
+  return typeof message === "string" ? message : undefined;
 }

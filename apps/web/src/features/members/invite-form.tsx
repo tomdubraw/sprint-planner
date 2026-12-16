@@ -57,7 +57,13 @@ export function InviteForm({
         <RoleSelect label={t("members.invite.role")} value={roleKey} onChange={setRoleKey} />
       </div>
       <AccessPicker value={access} onChange={setAccess} projects={projects} />
-      {invite.isError && <ErrorText>{t("common.error")}</ErrorText>}
+      {invite.isError && (
+        <ErrorText>
+          {invite.error instanceof ApiError && invite.error.status === 409
+            ? t("members.invite.alreadyMember")
+            : t("common.error")}
+        </ErrorText>
+      )}
       <SubmitButton disabled={invite.isPending}>{t("members.invite.submit")}</SubmitButton>
     </form>
   );

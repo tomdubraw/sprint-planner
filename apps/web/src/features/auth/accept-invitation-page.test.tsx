@@ -107,4 +107,23 @@ describe("accept invitation page", () => {
     await userEvent.click(await screen.findByRole("button", { name: en.invitation.accept }));
     expect(await screen.findByText(en.invitation.wrongAccount)).toBeInTheDocument();
   });
+
+  it("signed in as someone else: signing out lets the user continue signed out", async () => {
+    let signedOut = false;
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "x@b.c", accountExists: true }),
+      ),
+      http.get("/api/me", () => (signedOut ? unauth() : HttpResponse.json(me))),
+      http.post("/api/auth/sign-out", () => {
+        signedOut = true;
+        return HttpResponse.json({ success: true });
+      }),
+    );
+    await renderApp("/invitations/tok");
+    await userEvent.click(await screen.findByRole("button", { name: en.header.signOut }));
+    expect(await screen.findByLabelText(en.auth.login.password)).toBeInTheDocument();
+    expect(screen.getByLabelText(en.auth.login.email)).toHaveValue("x@b.c");
+    expect(screen.queryByRole("button", { name: en.invitation.accept })).not.toBeInTheDocument();
+  });
 });

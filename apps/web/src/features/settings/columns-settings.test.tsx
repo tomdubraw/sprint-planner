@@ -88,7 +88,12 @@ describe("column settings", () => {
     setup([
       http.patch("/api/columns/c3", () =>
         HttpResponse.json(
-          { error: { code: "BAD_REQUEST", message: "raw api text" } },
+          {
+            error: {
+              code: "BAD_REQUEST",
+              message: "A project needs at least one done column",
+            },
+          },
           { status: 400 },
         ),
       ),
@@ -98,6 +103,36 @@ describe("column settings", () => {
     await userEvent.click(within(done).getByLabelText(en.settings.columns.isDone));
     expect(await screen.findByRole("alert")).toHaveTextContent(en.settings.columns.invariantError);
     expect(screen.queryByText("raw api text")).not.toBeInTheDocument();
+  });
+
+  it("asks for a destination when deleting a column that holds tasks", async () => {
+    setup([
+      http.delete("/api/columns/c1", () =>
+        HttpResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Column contains tasks: moveTo is required" } },
+          { status: 400 },
+        ),
+      ),
+    ]);
+    await renderApp("/p/p1/settings");
+    const todo = (await screen.findByDisplayValue("Todo")).closest("li") as HTMLElement;
+    await userEvent.click(within(todo).getByRole("button", { name: en.settings.columns.delete }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      en.settings.columns.destinationRequired,
+    );
+    expect(screen.queryByText(en.settings.columns.invariantError)).not.toBeInTheDocument();
+  });
+
+  it("shows the generic error on an unknown 400", async () => {
+    setup([
+      http.patch("/api/columns/c3", () =>
+        HttpResponse.json({ error: { code: "BAD_REQUEST", message: "whatever" } }, { status: 400 }),
+      ),
+    ]);
+    await renderApp("/p/p1/settings");
+    const done = (await screen.findByDisplayValue("Done")).closest("li") as HTMLElement;
+    await userEvent.click(within(done).getByLabelText(en.settings.columns.isDone));
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.common.error);
   });
 
   it("never shows not-found while capabilities load, nor requests an empty workspace id", async () => {

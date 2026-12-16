@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { ErrorText, Field, SubmitButton } from "../../components/field";
+import { signOut } from "./auth-client";
 import { meQuery } from "./me";
 import { SignInForm } from "./sign-in-form";
 
@@ -56,6 +57,17 @@ export function AcceptInvitationPage({ token }: { token: string }) {
       setError(t("common.error"));
     } finally {
       setPending(false);
+    }
+  }
+
+  async function handleSignOut() {
+    setError(null);
+    try {
+      await signOut();
+      // Dropping the cached user and refetching `me` answers 401: the signed-out sign-in form shows.
+      await queryClient.resetQueries({ queryKey: meQuery.queryKey });
+    } catch {
+      setError(t("common.error"));
     }
   }
 
@@ -115,6 +127,9 @@ export function AcceptInvitationPage({ token }: { token: string }) {
             className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
           >
             {t("invitation.accept")}
+          </button>
+          <button type="button" onClick={handleSignOut} className="self-start text-sm underline">
+            {t("header.signOut")}
           </button>
         </div>
       )}

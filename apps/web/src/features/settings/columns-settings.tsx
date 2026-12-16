@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, api } from "../../api/client";
+import { ApiError, api, errorDetail } from "../../api/client";
 import { columnsQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
 
@@ -28,21 +28,21 @@ function ColumnRow({
 
   const patch = useMutation({
     mutationFn: async (body: { name?: string; isDone?: boolean; position?: number }) => {
-      const { response } = await api.PATCH("/api/columns/{columnId}", {
+      const { response, error } = await api.PATCH("/api/columns/{columnId}", {
         params: { path: { columnId: column.id } },
         body,
       });
-      if (!response.ok) throw new ApiError(response.status);
+      if (!response.ok) throw new ApiError(response.status, errorDetail(error));
     },
     onSuccess: onChanged,
     onError,
   });
   const remove = useMutation({
     mutationFn: async () => {
-      const { response } = await api.DELETE("/api/columns/{columnId}", {
+      const { response, error } = await api.DELETE("/api/columns/{columnId}", {
         params: { path: { columnId: column.id }, query: moveTo ? { moveTo } : {} },
       });
-      if (!response.ok) throw new ApiError(response.status);
+      if (!response.ok) throw new ApiError(response.status, errorDetail(error));
     },
     onSuccess: onChanged,
     onError,
@@ -119,17 +119,22 @@ export function ColumnsSettings({ projectId }: { projectId: string }) {
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  function columnErrorMessage(err: unknown): string {
+    if (err instanceof ApiError && err.status === 400) {
+      // The API's 400s for columns: a missing/invalid destination, or a broken done/not-done invariant.
+      if (err.detail?.includes("moveTo")) return t("settings.columns.destinationRequired");
+      if (err.detail?.includes("at least one")) return t("settings.columns.invariantError");
+    }
+    return t("common.error");
+  }
+
   async function refresh() {
     setError(null);
     await queryClient.invalidateQueries({ queryKey: columnsQuery(projectId).queryKey });
   }
 
   function handleError(err: unknown) {
-    setError(
-      err instanceof ApiError && err.status === 400
-        ? t("settings.columns.invariantError")
-        : t("common.error"),
-    );
+    setError(columnErrorMessage(err));
   }
 
   const add = useMutation({

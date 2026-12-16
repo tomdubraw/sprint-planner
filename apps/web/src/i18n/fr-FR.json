@@ -71,20 +71,24 @@
     "role": "Rôle",
     "access": "Accès",
     "accessAll": "Tous les projets",
-    "accessSome_one": "{{count}} projet",
-    "accessSome_other": "{{count}} projets",
     "noAccess": "Aucun projet",
     "remove": "Retirer",
     "editAccess": "Modifier l'accès",
     "save": "Enregistrer",
     "cancel": "Annuler",
+    "removeDialog": {
+      "title": "Retirer {{name}} ?",
+      "message": "Ce membre sera retiré de l'espace et désassigné de toutes ses tâches. Cette action est irréversible.",
+      "confirm": "Retirer le membre"
+    },
     "invite": {
       "title": "Inviter un membre",
       "email": "E-mail",
       "role": "Rôle",
       "accessAll": "Tous les projets",
       "accessSelected": "Projets sélectionnés",
-      "submit": "Inviter"
+      "submit": "Inviter",
+      "alreadyMember": "Cette personne est déjà membre de l'espace."
     },
     "pending": {
       "title": "Invitations en attente",
@@ -106,13 +110,13 @@
       "delete": "Supprimer",
       "moveTo": "Déplacer les tâches vers",
       "noDestination": "Aucune destination",
+      "destinationRequired": "Cette colonne contient des tâches : choisissez une colonne de destination avant de la supprimer.",
       "invariantError": "Ce changement n'est pas autorisé : le tableau doit garder au moins une colonne « terminé » et une colonne non terminée."
     }
   },
   "backlog": {
     "title": "Backlog",
     "loadError": "Impossible de charger le backlog.",
-    "sprintTitle": "{{name}}",
     "status": {
       "planned": "planifié",
       "active": "actif",
@@ -125,7 +129,6 @@
     "emptyBacklog": "Le backlog est vide.",
     "dragHandle": "Déplacer {{key}}",
     "select": "Sélectionner {{key}}",
-    "unassigned": "Non assignée",
     "priority": {
       "low": "Basse",
       "medium": "Moyenne",
@@ -150,8 +153,6 @@
     "actionError": "Cette action a échoué. Veuillez réessayer.",
     "alreadyActive": "Un autre sprint est déjà actif.",
     "closedSprints": "Sprints clôturés ({{count}})",
-    "expand": "Afficher {{name}}",
-    "collapse": "Masquer {{name}}",
     "snapshotEmpty": "Aucune tâche dans ce sprint.",
     "doneMark": "Terminée",
     "startDialog": {

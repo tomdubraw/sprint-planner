@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { membersQuery } from "../../api/queries/members";
 import { ErrorText } from "../../components/field";
+import { meQuery } from "../auth/me";
 import { AccessPicker, type AccessValue } from "./access-picker";
 import { RoleSelect } from "./role-select";
 
@@ -34,6 +35,10 @@ export function MemberRow({
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const me = useQuery(meQuery);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  // The API refuses every change to one's own membership.
+  const isSelf = me.data?.id === member.userId;
   const isOwner = member.roleKey === "owner";
   const initialAccess: AccessValue =
     member.projectAccess === "all" ? "all" : member.projectAccess.projectIds;
@@ -65,10 +70,13 @@ export function MemberRow({
       });
       if (!response.ok) throw new ApiError(response.status);
     },
-    onSuccess: refresh,
+    onSuccess: async () => {
+      setConfirmingRemove(false);
+      await refresh();
+    },
   });
 
-  const editable = !isOwner;
+  const editable = !isOwner && !isSelf;
   const summary =
     member.projectAccess === "all"
       ? t("members.accessAll")
@@ -138,10 +146,46 @@ export function MemberRow({
               </button>
             )}
             {canRemove && (
-              <button type="button" className={buttonClass} onClick={() => remove.mutate()}>
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => setConfirmingRemove(true)}
+              >
                 {t("members.remove")}
               </button>
             )}
+          </div>
+        )}
+        {confirmingRemove && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={t("members.removeDialog.title", { name: member.name })}
+            className="fixed inset-0 z-10 flex items-center justify-center bg-black/30"
+          >
+            <div className="flex w-full max-w-md flex-col gap-3 rounded bg-white p-4 shadow">
+              <h2 className="text-lg font-medium">
+                {t("members.removeDialog.title", { name: member.name })}
+              </h2>
+              <p className="text-sm">{t("members.removeDialog.message")}</p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  className="rounded border border-neutral-300 px-3 py-1 text-sm"
+                  onClick={() => setConfirmingRemove(false)}
+                >
+                  {t("members.cancel")}
+                </button>
+                <button
+                  type="button"
+                  disabled={remove.isPending}
+                  className="rounded bg-neutral-900 px-3 py-1 text-sm text-white disabled:opacity-50"
+                  onClick={() => remove.mutate()}
+                >
+                  {t("members.removeDialog.confirm")}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </td>
