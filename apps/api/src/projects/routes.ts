@@ -1,0 +1,164 @@
+import type { FastifyInstance } from "fastify";
+import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { requireProject, requireWorkspace } from "../http/access";
+import { createColumn, deleteColumn, listColumns, updateColumn } from "./columns-service";
+import {
+  archiveProject,
+  createProject,
+  deleteProject,
+  getProject,
+  listProjects,
+  updateProject,
+} from "./service";
+
+const workspaceParams = z.object({ workspaceId: z.string() });
+const projectParams = z.object({ projectId: z.string() });
+const columnParams = z.object({ columnId: z.string() });
+
+const projectDto = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  key: z.string(),
+  name: z.string(),
+  defaultSprintDays: z.number().int(),
+  archivedAt: z.string().nullable(),
+});
+const columnDto = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  name: z.string(),
+  isDone: z.boolean(),
+  position: z.number().int(),
+});
+
+export async function projectRoutes(root: FastifyInstance) {
+  const app = root.withTypeProvider<ZodTypeProvider>();
+
+  app.post(
+    "/api/workspaces/:workspaceId/projects",
+    {
+      preHandler: requireWorkspace("project.create"),
+      schema: {
+        params: workspaceParams,
+        body: z.object({
+          name: z.string().trim().min(1),
+          key: z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/),
+        }),
+        response: { 201: projectDto },
+      },
+    },
+    async (request, reply) =>
+      reply.status(201).send(await createProject(app.deps.db, request.membership, request.body)),
+  );
+
+  app.get(
+    "/api/workspaces/:workspaceId/projects",
+    {
+      preHandler: requireWorkspace(),
+      schema: { params: workspaceParams, response: { 200: z.array(projectDto) } },
+    },
+    async (request) => listProjects(app.deps.db, request.membership),
+  );
+
+  app.get(
+    "/api/projects/:projectId",
+    {
+      preHandler: requireProject(),
+      schema: { params: projectParams, response: { 200: projectDto } },
+    },
+    async (request) => getProject(app.deps.db, request.project.id),
+  );
+
+  app.patch(
+    "/api/projects/:projectId",
+    {
+      preHandler: requireProject("project.update"),
+      schema: {
+        params: projectParams,
+        body: z.object({
+          name: z.string().trim().min(1).optional(),
+          defaultSprintDays: z.number().int().min(1).max(365).optional(),
+        }),
+        response: { 200: projectDto },
+      },
+    },
+    async (request) => updateProject(app.deps.db, request.project.id, request.body),
+  );
+
+  app.post(
+    "/api/projects/:projectId/archive",
+    { preHandler: requireProject("project.update"), schema: { params: projectParams } },
+    async (request, reply) => {
+      await archiveProject(app.deps.db, request.project.id);
+      return reply.status(204).send();
+    },
+  );
+
+  app.delete(
+    "/api/projects/:projectId",
+    { preHandler: requireProject("project.delete"), schema: { params: projectParams } },
+    async (request, reply) => {
+      await deleteProject(app.deps.db, request.project.id);
+      return reply.status(204).send();
+    },
+  );
+
+  app.get(
+    "/api/projects/:projectId/columns",
+    {
+      preHandler: requireProject(),
+      schema: { params: projectParams, response: { 200: z.array(columnDto) } },
+    },
+    async (request) => listColumns(app.deps.db, request.project.id),
+  );
+
+  app.post(
+    "/api/projects/:projectId/columns",
+    {
+      preHandler: requireProject("project.update"),
+      schema: {
+        params: projectParams,
+        body: z.object({ name: z.string().trim().min(1), isDone: z.boolean() }),
+        response: { 201: columnDto },
+      },
+    },
+    async (request, reply) =>
+      reply.status(201).send(await createColumn(app.deps.db, request.project.id, request.body)),
+  );
+
+  app.patch(
+    "/api/columns/:columnId",
+    {
+      preHandler: requireProject("project.update"),
+      schema: {
+        params: columnParams,
+        body: z.object({
+          name: z.string().trim().min(1).optional(),
+          isDone: z.boolean().optional(),
+          position: z.number().int().min(0).optional(),
+        }),
+        response: { 200: columnDto },
+      },
+    },
+    async (request) =>
+      updateColumn(app.deps.db, request.project.id, request.params.columnId, request.body),
+  );
+
+  app.delete(
+    "/api/columns/:columnId",
+    {
+      preHandler: requireProject("project.update"),
+      schema: { params: columnParams, querystring: z.object({ moveTo: z.string().optional() }) },
+    },
+    async (request, reply) => {
+      await deleteColumn(
+        app.deps.db,
+        request.project.id,
+        request.params.columnId,
+        request.query.moveTo,
+      );
+      return reply.status(204).send();
+    },
+  );
+}

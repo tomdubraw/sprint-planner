@@ -105,8 +105,80 @@ export function requireWorkspace(permission?: Permission) {
   };
 }
 
+export type ProjectRef = { id: string; workspaceId: string };
+
+/**
+ * Résout chaque paramètre de ressource présent ; tous doivent désigner le même projet,
+ * sinon `null` (→ 404). Aucun paramètre présent : erreur de programmation de la route.
+ */
+async function resolveProject(db: Db, params: Record<string, string | undefined>) {
+  const { projectId, columnId, taskId, sprintId } = params;
+  const pick = { id: schema.project.id, workspaceId: schema.project.workspaceId };
+  const lookups: Promise<ProjectRef[]>[] = [];
+  if (projectId) {
+    lookups.push(db.select(pick).from(schema.project).where(eq(schema.project.id, projectId)));
+  }
+  if (columnId) {
+    lookups.push(
+      db
+        .select(pick)
+        .from(schema.column)
+        .innerJoin(schema.project, eq(schema.project.id, schema.column.projectId))
+        .where(eq(schema.column.id, columnId)),
+    );
+  }
+  if (taskId) {
+    lookups.push(
+      db
+        .select(pick)
+        .from(schema.task)
+        .innerJoin(schema.project, eq(schema.project.id, schema.task.projectId))
+        .where(eq(schema.task.id, taskId)),
+    );
+  }
+  if (sprintId) {
+    lookups.push(
+      db
+        .select(pick)
+        .from(schema.sprint)
+        .innerJoin(schema.project, eq(schema.project.id, schema.sprint.projectId))
+        .where(eq(schema.sprint.id, sprintId)),
+    );
+  }
+  if (lookups.length === 0) {
+    throw new Error("requireProject: route has no projectId/columnId/taskId/sprintId param");
+  }
+  const found = (await Promise.all(lookups)).map((rows) => rows[0]);
+  const [first] = found;
+  if (!first || found.some((p) => p?.id !== first.id)) return null;
+  return first;
+}
+
+/**
+ * preHandler : retrouve le projet depuis `params.projectId`, `columnId`, `taskId`
+ * ou `sprintId`, puis charge `request.project` et `request.membership`.
+ * Ressource absente, non-membre ou projet hors accès → 404 ; permission manquante → 403.
+ * Les permissions à portée `own` sont tranchées par le service.
+ */
+export function requireProject(permission?: Permission) {
+  return async (request: FastifyRequest, reply: Parameters<typeof requireSession>[1]) => {
+    if (!request.user) await requireSession(request, reply);
+    const db = request.server.deps.db;
+    const project = await resolveProject(db, request.params as Record<string, string | undefined>);
+    if (!project) throw notFound("Project not found");
+    const membership = await loadMembership(db, request.user.id, project.workspaceId);
+    if (!membership || !canSeeProject(membership, project.id)) throw notFound("Project not found");
+    if (permission && !can(membership.grants, permission)) {
+      throw forbidden("Missing permission");
+    }
+    request.project = project;
+    request.membership = membership;
+  };
+}
+
 declare module "fastify" {
   interface FastifyRequest {
     membership: Membership;
+    project: ProjectRef;
   }
 }
