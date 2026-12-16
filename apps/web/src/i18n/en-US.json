@@ -1,0 +1,50 @@
+{
+  "common": {
+    "appName": "Sprint Planner",
+    "loading": "Loading…",
+    "error": "Something went wrong. Please try again."
+  },
+  "header": {
+    "language": "Language",
+    "signOut": "Sign out"
+  },
+  "languages": {
+    "fr-FR": "Français",
+    "en-US": "English"
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "editor": "Editor",
+    "reader": "Reader"
+  },
+  "auth": {
+    "login": {
+      "title": "Sign in",
+      "email": "Email",
+      "password": "Password",
+      "submit": "Sign in",
+      "invalid": "Incorrect email or password."
+    }
+  },
+  "invitation": {
+    "title": "Join the {{workspace}} workspace",
+    "name": "Name",
+    "password": "Password (at least 8 characters)",
+    "passwordTooShort": "The password must be at least 8 characters long.",
+    "accept": "Accept invitation",
+    "signInToAccept": "Sign in to accept the invitation.",
+    "signedInAs": "Signed in as {{email}}.",
+    "expired": "This invitation has expired.",
+    "notFound": "This invitation could not be found.",
+    "wrongAccount": "This invitation is meant for another account. Sign out, then sign in with the right account."
+  },
+  "workspaces": {
+    "title": "My workspaces",
+    "empty": "You don't have access to any workspace yet.",
+    "createTitle": "Create a workspace",
+    "name": "Workspace name",
+    "ownerEmail": "Owner email",
+    "create": "Create"
+  }
+}

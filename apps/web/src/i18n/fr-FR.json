@@ -1,0 +1,50 @@
+{
+  "common": {
+    "appName": "Sprint Planner",
+    "loading": "Chargement…",
+    "error": "Une erreur est survenue. Veuillez réessayer."
+  },
+  "header": {
+    "language": "Langue",
+    "signOut": "Se déconnecter"
+  },
+  "languages": {
+    "fr-FR": "Français",
+    "en-US": "English"
+  },
+  "roles": {
+    "owner": "Propriétaire",
+    "admin": "Administrateur",
+    "editor": "Éditeur",
+    "reader": "Lecteur"
+  },
+  "auth": {
+    "login": {
+      "title": "Connexion",
+      "email": "E-mail",
+      "password": "Mot de passe",
+      "submit": "Se connecter",
+      "invalid": "E-mail ou mot de passe incorrect."
+    }
+  },
+  "invitation": {
+    "title": "Rejoindre l'espace {{workspace}}",
+    "name": "Nom",
+    "password": "Mot de passe (8 caractères minimum)",
+    "passwordTooShort": "Le mot de passe doit contenir au moins 8 caractères.",
+    "accept": "Accepter l'invitation",
+    "signInToAccept": "Connectez-vous pour accepter l'invitation.",
+    "signedInAs": "Connecté en tant que {{email}}.",
+    "expired": "Cette invitation a expiré.",
+    "notFound": "Cette invitation est introuvable.",
+    "wrongAccount": "Cette invitation est destinée à un autre compte. Déconnectez-vous puis reconnectez-vous avec le bon compte."
+  },
+  "workspaces": {
+    "title": "Mes espaces",
+    "empty": "Vous n'avez accès à aucun espace pour le moment.",
+    "createTitle": "Créer un espace",
+    "name": "Nom de l'espace",
+    "ownerEmail": "E-mail du propriétaire",
+    "create": "Créer"
+  }
+}

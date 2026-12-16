@@ -1,0 +1,110 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HttpResponse, http } from "msw";
+import { describe, expect, it } from "vitest";
+import en from "../../i18n/en-US.json";
+import { renderApp } from "../../test/render";
+import { server } from "../../test/setup";
+
+const me = { id: "u1", email: "a@b.c", name: "A", image: null, isSuperAdmin: false };
+const unauth = () =>
+  HttpResponse.json({ error: { code: "UNAUTHENTICATED", message: "x" } }, { status: 401 });
+
+describe("accept invitation page", () => {
+  it("asks for name and password when no account exists, then accepts", async () => {
+    let body: unknown;
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "new@b.c", accountExists: false }),
+      ),
+      http.post("/api/invitations/tok/accept", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ok: true });
+      }),
+      http.get("/api/me", () => HttpResponse.json(me)),
+      http.get("/api/workspaces", () => HttpResponse.json([])),
+    );
+    const { router } = await renderApp("/invitations/tok");
+    await userEvent.type(await screen.findByLabelText(en.invitation.name), "Newbie");
+    await userEvent.type(screen.getByLabelText(en.invitation.password), "longenough1");
+    await userEvent.click(screen.getByRole("button", { name: en.invitation.accept }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(body).toEqual({ name: "Newbie", password: "longenough1" });
+  });
+
+  it("rejects a password shorter than 8 characters without calling the API", async () => {
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "new@b.c", accountExists: false }),
+      ),
+    );
+    await renderApp("/invitations/tok");
+    await userEvent.type(await screen.findByLabelText(en.invitation.name), "Newbie");
+    await userEvent.type(screen.getByLabelText(en.invitation.password), "short");
+    await userEvent.click(screen.getByRole("button", { name: en.invitation.accept }));
+    expect(await screen.findByText(en.invitation.passwordTooShort)).toBeInTheDocument();
+  });
+
+  it("shows the expired message on 410", async () => {
+    server.use(
+      http.get("/api/invitations/old", () =>
+        HttpResponse.json({ error: { code: "GONE", message: "x" } }, { status: 410 }),
+      ),
+    );
+    await renderApp("/invitations/old");
+    expect(await screen.findByText(en.invitation.expired)).toBeInTheDocument();
+  });
+
+  it("shows the not-found message on 404", async () => {
+    server.use(
+      http.get("/api/invitations/nope", () =>
+        HttpResponse.json({ error: { code: "NOT_FOUND", message: "x" } }, { status: 404 }),
+      ),
+    );
+    await renderApp("/invitations/nope");
+    expect(await screen.findByText(en.invitation.notFound)).toBeInTheDocument();
+  });
+
+  it("existing account, signed out: email is read-only, signs in then accepts", async () => {
+    let signedIn = false;
+    let accepted = false;
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "a@b.c", accountExists: true }),
+      ),
+      http.get("/api/me", () => (signedIn ? HttpResponse.json(me) : unauth())),
+      http.post("/api/auth/sign-in/email", () => {
+        signedIn = true;
+        return HttpResponse.json({ ok: true });
+      }),
+      http.post("/api/invitations/tok/accept", () => {
+        accepted = true;
+        return HttpResponse.json({ ok: true });
+      }),
+      http.get("/api/workspaces", () => HttpResponse.json([])),
+    );
+    const { router } = await renderApp("/invitations/tok");
+    const email = await screen.findByLabelText(en.auth.login.email);
+    expect(email).toHaveValue("a@b.c");
+    expect(email).toHaveAttribute("readonly");
+    await userEvent.type(screen.getByLabelText(en.auth.login.password), "secret-password");
+    await userEvent.click(screen.getByRole("button", { name: en.auth.login.submit }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(accepted).toBe(true);
+  });
+
+  it("existing account, signed in as someone else: 403 shows wrongAccount", async () => {
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "x@b.c", accountExists: true }),
+      ),
+      http.get("/api/me", () => HttpResponse.json(me)),
+      http.post("/api/invitations/tok/accept", () =>
+        HttpResponse.json({ error: { code: "FORBIDDEN", message: "x" } }, { status: 403 }),
+      ),
+    );
+    await renderApp("/invitations/tok");
+    await userEvent.click(await screen.findByRole("button", { name: en.invitation.accept }));
+    expect(await screen.findByText(en.invitation.wrongAccount)).toBeInTheDocument();
+  });
+});

@@ -7,7 +7,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "dev": "tsx watch --env-file=../../.env src/server.ts",
-    "bootstrap-superadmin": "tsx --env-file=../../.env src/admin/bootstrap-superadmin.ts"
+    "bootstrap-superadmin": "tsx --env-file=../../.env src/admin/bootstrap-superadmin.ts",
+    "api:openapi:dump": "tsx src/openapi-dump.ts"
   },
   "dependencies": {
     "@better-auth/core": "1.7.30",
