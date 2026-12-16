@@ -10,14 +10,14 @@ Légende : les points marqués **[proposition]** sont des choix faits lors de la
 
 ## 1. Intention
 
-Remplacer Jira par un outil interne plus simple. Kaneo couvre l'essentiel du besoin mais n'a pas de sprints, alors que c'est indispensable à notre façon de travailler : dans le backlog, on crée des sprints numérotés (1, 2, 3…) et on y range directement des tâches. Contourner le manque avec une « tâche sprint » et des sous-tâches est trop lourd au quotidien.
+Outil de gestion de projet en sprints, alternative légère à Jira, pour une équipe qui veut ouvrir certains projets à des personnes extérieures (clients, partenaires). Kaneo couvre l'essentiel du besoin mais n'a pas de sprints, pourtant indispensables au flux de travail visé : dans le backlog, on crée des sprints numérotés (1, 2, 3…) et on y range directement des tâches. Contourner le manque avec une « tâche sprint » et des sous-tâches est trop lourd au quotidien.
 
 L'outil sert deux publics :
 
 - **l'équipe**, qui organise son travail en sprints ;
 - **les clients** qui le souhaitent, invités dans des espaces partagés avec l'équipe.
 
-On réécrit un outil à nous, en TypeScript, en reprenant de Kaneo les idées et, ponctuellement, des morceaux de code.
+Le projet est un outil réécrit en TypeScript, qui reprend de Kaneo les idées et, ponctuellement, des morceaux de code.
 
 ## 2. Objectifs, non-objectifs, anti-objectifs
 
@@ -47,7 +47,7 @@ On réécrit un outil à nous, en TypeScript, en reprenant de Kaneo les idées e
 
 ## 3. Utilisateurs et organisation
 
-- **Instance** : l'unique déploiement, qui contient tous les utilisateurs (équipe et clients). Les **super-admins** de l'instance (nous) ont la vue globale : tous les espaces, tous les utilisateurs.
+- **Instance** : l'unique déploiement, qui contient tous les utilisateurs (équipe et clients). Les **super-admins** de l'instance ont la vue globale : tous les espaces, tous les utilisateurs.
 - **Espace de travail** : conteneur d'équipe. Exemples : un espace « Équipe » interne, et des espaces partagés avec un ou plusieurs clients. Un utilisateur ne voit que les espaces dont il est membre ; il ignore l'existence des autres espaces et des personnes qui n'en font pas partie.
 - **Projet** : appartient à un espace ; contient tâches, backlog, sprints, colonnes, champs personnalisés.
 - **Membre** : un utilisateur dans un espace, avec un rôle et un périmètre de projets.
@@ -256,11 +256,11 @@ Une seule page, de haut en bas :
 ### 4.10 Authentification
 
 - E-mail + mot de passe (avec réinitialisation). Le compte est créé en acceptant une invitation.
-- SSO : **OIDC générique**, configurable par le super-admin (URL de l'émetteur, client id/secret). Cible à terme : **Authentik**, qui sert de référence pour les tests. Autres fournisseurs (Google, Microsoft, GitHub) hors v1 ; un annuaire client passe aussi par OIDC.
+- SSO : **OIDC générique**, configurable par le super-admin (URL de l'émetteur, client id/secret). Tout fournisseur OIDC convient (ex. Authentik, Keycloak). Autres fournisseurs (Google, Microsoft, GitHub) hors v1 ; un annuaire client passe aussi par OIDC.
 - **Identité SSO** : une identité externe est identifiée par le couple stable `(émetteur iss, sujet sub)` du fournisseur, jamais par l'adresse e-mail seule (un e-mail peut changer, et un fournisseur ne fait pas autorité sur les adresses d'un autre).
 - **Rattachement d'une identité SSO à un compte**, deux voies seulement :
   1. **explicite** : l'utilisateur, déjà connecté à son compte, lie lui-même son identité SSO depuis ses réglages ;
-  2. **préautorisé** : le super-admin associe un fournisseur à une liste de domaines e-mail qu'il contrôle (ex. Authentik ↔ `@notre-societe.fr`). Pour ces domaines seulement, une première connexion SSO avec un e-mail vérifié se rattache au compte ou à l'invitation correspondante.
+  2. **préautorisé** : le super-admin associe un fournisseur à une liste de domaines e-mail qu'il contrôle (ex. un fournisseur OIDC ↔ `@exemple.fr`). Pour ces domaines seulement, une première connexion SSO avec un e-mail vérifié se rattache au compte ou à l'invitation correspondante.
 - Le SSO ne contourne pas l'invitation : sans rattachement existant, une connexion SSO n'aboutit que via la voie préautorisée et une invitation en attente ou un compte existant.
 - Tests obligatoires : un fournisseur B ne peut ni se connecter à un compte rattaché au fournisseur A, ni rattacher un compte d'un domaine qui ne lui est pas préautorisé, même avec un e-mail « vérifié » identique.
 - Sessions : liste des appareils connectés, déconnexion à distance.
@@ -286,7 +286,7 @@ Une seule page, de haut en bas :
 | Fichiers | **[proposition]** abstraction de stockage : disque local par défaut, S3 compatible (MinIO…) en option |
 | E-mails | SMTP, envoi par une file de jobs en base ou Redis (au choix du constructeur) |
 | Tests | Vitest ; tests d'intégration de l'API sur un vrai PostgreSQL |
-| Déploiement | Une instance hébergée par nous ; Docker Compose (API, web, PostgreSQL) |
+| Déploiement | Une instance auto-hébergée ; Docker Compose (API, web, PostgreSQL) |
 
 **Ordres de grandeur visés** **[proposition]** : moins de 200 utilisateurs, quelques dizaines d'espaces, jusqu'à 20 000 tâches par projet, pièces jointes jusqu'à 25 Mo chacune (configurable). La recherche plein texte de PostgreSQL suffit à cette échelle ; le backlog et la liste sont paginés ou virtualisés.
 
@@ -312,8 +312,8 @@ Rien ne se reprend « tel quel » : Kaneo n'a pas de sprints, son API est en Hon
 | Logique métier des routes | `apps/api/src/*/controllers/` | À adapter | Peu liée à Hono (ex. `move-task.ts` n'importe que `HTTPException`) ; remplacer les erreurs Hono par les nôtres, ajouter les règles de sprint |
 | Modèle de permissions | `packages/permissions/` | À adapter | Il décrit les ressources de Kaneo ; ajouter le sprint et les actions de §4.5 |
 | Diffusion temps réel | `apps/api/src/ws/` | À adapter | Transposer sur `@fastify/websocket` |
-| Serveur MCP | `packages/mcp/` | À adapter | Lié au contrat de l'API Kaneo (ex. `task-helpers.ts` construit le corps de `PUT /api/task/:id`) ; à réécrire sur notre API, ajouter les outils de sprint |
-| Couche réseau du front | `apps/web/src/fetchers/`, `packages/libs/` | Non reprise | Dépend du client RPC Hono (`hc<AppType>`) ; remplacée par notre client généré depuis l'OpenAPI |
+| Serveur MCP | `packages/mcp/` | À adapter | Lié au contrat de l'API Kaneo (ex. `task-helpers.ts` construit le corps de `PUT /api/task/:id`) ; à réécrire sur l'API du projet, ajouter les outils de sprint |
+| Couche réseau du front | `apps/web/src/fetchers/`, `packages/libs/` | Non reprise | Dépend du client RPC Hono (`hc<AppType>`) ; remplacée par un client généré depuis l'OpenAPI |
 | Composants du front | `apps/web/src/components/`, `packages/editor/` | Au cas par cas | Candidats : board avec dnd-kit, éditeur de description, puces de filtres, sélecteurs (assigné, labels, priorité). Chaque composant est audité avant reprise (dépendances aux types et hooks de Kaneo) |
 | Traductions | `i18n/en-US.json`, `i18n/fr-FR.json` | Au cas par cas | Reprendre les libellés utiles, pas les clés en bloc |
 
@@ -325,15 +325,15 @@ Rien ne se reprend « tel quel » : Kaneo n'a pas de sprints, son API est en Hon
 |---|---|---|
 | Contribuer à Kaneo | Proposer les sprints en amont | Écartée : demande ouverte depuis 2 mois sans validation ([feedback #78](https://feedback.kaneo.app/requests/78)) ; deux PR de sprints déjà fermées (#2014, #2243) ; le produit assume aujourd'hui de ne pas avoir de sprints |
 | Plugin Kaneo | Vue « Sprints » via `@kaneo/plugin-sdk` | Écartée : le board natif ne peut pas être filtré sur le sprint actif ; on reste dépendant de la feuille de route de Kaneo |
-| Fork de Kaneo | Copier et modifier le cœur | Écartée : environ 200 commits par mois en amont, le fork dérive vite ; on embarque tout ce qui ne nous sert pas |
-| **Réécriture inspirée de Kaneo** | Outil à nous, reprise ponctuelle de code | **Retenue** : outil taillé pour notre besoin, périmètre maîtrisé, stack maîtrisée par l'équipe |
+| Fork de Kaneo | Copier et modifier le cœur | Écartée : environ 200 commits par mois en amont, le fork dérive vite ; on embarque tout ce qui ne sert pas |
+| **Réécriture inspirée de Kaneo** | Outil propre, reprise ponctuelle de code | **Retenue** : outil taillé pour le besoin, périmètre et stack maîtrisés |
 
 **Framework d'API**
 
 | Option | Pour | Contre | Décision |
 |---|---|---|---|
-| Hono | Reprise directe des routes et de la couche réseau du front Kaneo | L'équipe ne le connaît pas | Écartée |
-| **Fastify** | Connu de l'équipe, écosystème mûr (multipart, websocket, rate-limit, swagger), logs pino | Couche réseau du front Kaneo non réutilisable | **Retenue** : on refait notre propre front et on ne pioche que des composants, donc cette couche aurait été réécrite de toute façon |
+| Hono | Reprise directe des routes et de la couche réseau du front Kaneo | Couche réseau du front Kaneo non réutilisable de toute façon (voir Fastify) | Écartée |
+| **Fastify** | Écosystème mûr (multipart, websocket, rate-limit, swagger), logs pino | Couche réseau du front Kaneo non réutilisable | **Retenue** : le front est refait et on ne pioche que des composants, donc cette couche aurait été réécrite de toute façon |
 
 ## 8. Laissé au constructeur
 

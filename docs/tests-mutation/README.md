@@ -34,7 +34,7 @@ Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte).
 4. Survivants triés : tests pour les trous, [equivalents.md](equivalents.md), [to-decide.md](to-decide.md).
 5. Re-mesure des seuls lots touchés, sans mode incrémental, avec un nouveau tag.
 
-`<skill>` = le skill koul-mutation-testing. Les rapports JSON (`reports/`) ne sont pas versionnés.
+`<skill>` = le dossier des scripts de lots (`run-batches.sh`, `score.py`). Les rapports JSON (`reports/`) ne sont pas versionnés.
 
 :::warning
 Stryker mute les sources **en place** pendant une mesure. Ne jamais lancer `run-batches.sh` avec un délai qui peut le tuer, ni éditer les sources pendant qu'il tourne. Après une interruption : `git status` ; restaurer les sources instrumentées (`// @ts-nocheck` en tête) et supprimer les `stryker-setup-*.js`.

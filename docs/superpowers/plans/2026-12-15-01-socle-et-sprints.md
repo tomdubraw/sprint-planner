@@ -515,7 +515,7 @@ Exécutée par l'agent principal, en pilotant Chrome (outils chrome-devtools), s
 
 ### Task 15: Tests de mutation (Stryker)
 
-Suivre le skill `koul-mutation-testing` (lots throttlés, dossier de suivi, tri des survivants).
+Tests de mutation par lots (Stryker), suivis dans `docs/tests-mutation` (tri des survivants).
 
 **Files:**
 - Create: `stryker.config.mjs` (par package), `docs/tests-mutation/{README.md,journal.md,to-decide.md,equivalents.md,batches/}`

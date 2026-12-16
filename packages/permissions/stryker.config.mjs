@@ -1,6 +1,6 @@
 /**
- * Stryker (mutation testing). Measured section by section with the koul-mutation-testing batch
- * scripts; tracking in docs/tests-mutation/.
+ * Stryker (mutation testing). Measured section by section in small batches with the
+ * batch scripts; tracking in docs/tests-mutation/.
  * @type {import('@stryker-mutator/api/core').PartialStrykerOptions}
  */
 export default {
