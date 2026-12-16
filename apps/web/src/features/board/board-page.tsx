@@ -17,11 +17,12 @@ import { applyBoardMove, boardQuery, type MoveBoardBody } from "../../api/querie
 import { membersQuery } from "../../api/queries/members";
 import { projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
+import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { ListView } from "../list/list-view";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { TaskPanel } from "../tasks/task-panel";
 import { BoardColumn } from "./board-column";
-import { resolveBoardDrop } from "./board-drop";
+import { columnDropId, resolveBoardDrop } from "./board-drop";
 
 type View = "board" | "list";
 const viewKey = (projectId: string) => `sp.view.${projectId}`;
@@ -65,6 +66,15 @@ export function BoardPage({ projectId }: { projectId: string }) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const key = boardQuery(projectId).queryKey;
+  const accessibility = useDndAccessibility(() => {
+    const tasks = new Map<string, string>();
+    const targets = new Map<string, string>();
+    for (const column of board.data?.columns ?? []) {
+      targets.set(columnDropId(column.id), column.name);
+      for (const task of column.tasks) tasks.set(task.id, task.key);
+    }
+    return { tasks, targets };
+  });
   const move = useMutation({
     mutationFn: async ({ taskId, body }: { taskId: string; body: MoveBoardBody }) => {
       const { response } = await api.POST("/api/tasks/{taskId}/move-board", {
@@ -96,13 +106,15 @@ export function BoardPage({ projectId }: { projectId: string }) {
       <div className="flex flex-col items-start gap-3">
         <p>{t("board.empty")}</p>
         <div className="flex gap-2">
-          <Link
-            to="/p/$projectId/backlog"
-            params={{ projectId }}
-            className="rounded bg-neutral-900 px-3 py-1 text-sm text-white"
-          >
-            {t("board.startNext")}
-          </Link>
+          {can("sprint.start") && (
+            <Link
+              to="/p/$projectId/backlog"
+              params={{ projectId }}
+              className="rounded bg-neutral-900 px-3 py-1 text-sm text-white"
+            >
+              {t("board.startNext")}
+            </Link>
+          )}
           <Link
             to="/p/$projectId/backlog"
             params={{ projectId }}
@@ -169,7 +181,12 @@ export function BoardPage({ projectId }: { projectId: string }) {
       </header>
       {error && <ErrorText>{error}</ErrorText>}
       {view === "board" ? (
-        <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={dragEnd}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          accessibility={accessibility}
+          onDragEnd={dragEnd}
+        >
           <div className="flex gap-3 overflow-x-auto">
             {columns.map((column) => (
               <BoardColumn

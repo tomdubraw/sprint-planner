@@ -61,6 +61,16 @@ describe("project layout", () => {
     expect(await screen.findByText(en.common.notFound)).toBeInTheDocument();
   });
 
+  it("keeps a single main landmark when settings is not permitted", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    await renderApp("/p/p1/settings");
+    expect(await screen.findByText(en.common.notFound)).toBeInTheDocument();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+  });
+
   it("shows the settings tab only with project.update", async () => {
     server.use(
       ...capabilityHandlers("editor"),

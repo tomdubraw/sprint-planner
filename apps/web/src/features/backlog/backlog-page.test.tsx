@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/en-US.json";
+import fr from "../../i18n/fr-FR.json";
 import { capabilityHandlers, ownMoveHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
@@ -218,6 +219,28 @@ describe("backlog page", () => {
     await userEvent.keyboard(" ");
     await screen.findByText(en.backlog.moveError);
     expect(screen.getByText("Backlog item")).toBeInTheDocument();
+  });
+
+  it("describes and announces drags in French without raw ids", async () => {
+    setup("admin", true, [
+      http.post("/api/tasks/t3/move-plan", () => HttpResponse.json(task("t3", 3, "x", "s3"))),
+    ]);
+    await renderApp("/p/p1/backlog", "fr-FR");
+    const handle = await screen.findByRole("button", {
+      name: fr.backlog.dragHandle.replace("{{key}}", "APP-3"),
+    });
+    const describedBy = handle.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(describedBy)).toHaveTextContent(fr.dnd.instructions);
+    handle.focus();
+    await userEvent.keyboard(" ");
+    await userEvent.keyboard("{ArrowUp}");
+    await userEvent.keyboard(" ");
+    await waitFor(() => {
+      const live = document.querySelector("[aria-live]")?.textContent ?? "";
+      expect(live).toContain("APP-3");
+      expect(live).toMatch(/Sprint \d|APP-\d/);
+      expect(live).not.toMatch(/section:|\bt\d\b|\bs\d\b|Draggable/);
+    });
   });
 
   it('lets a task.move "own" member move and select only their own tasks', async () => {

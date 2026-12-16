@@ -186,6 +186,15 @@
     "dragHandle": "Drag {{key}}",
     "moveError": "The move was refused. The board has been restored."
   },
+  "dnd": {
+    "instructions": "To pick up a task, press the space bar. Move it with the arrow keys, then press space again to drop it, or Escape to cancel.",
+    "task": "task",
+    "pickedUp": "Picked up {{key}}.",
+    "movedOver": "{{key}} is over {{target}}.",
+    "droppedOn": "{{key}} dropped on {{target}}.",
+    "droppedNowhere": "{{key}} dropped outside a drop area.",
+    "cancelled": "Move cancelled. {{key}} returned to its place."
+  },
   "list": {
     "key": "Key",
     "title": "Title",

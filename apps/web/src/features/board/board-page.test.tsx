@@ -1,7 +1,9 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/en-US.json";
+import fr from "../../i18n/fr-FR.json";
 import { capabilityHandlers, ownMoveHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
@@ -92,6 +94,48 @@ describe("board page", () => {
     expect(await screen.findByText(en.board.empty)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: en.board.startNext })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: en.board.goBacklog })).toBeInTheDocument();
+  });
+
+  it("hides « start next sprint » from users without sprint.start", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+      http.get("/api/projects/p1/board", () => HttpResponse.json({ sprint: null, columns: [] })),
+    );
+    await renderApp("/p/p1/board");
+    expect(await screen.findByRole("link", { name: en.board.goBacklog })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: en.board.startNext })).not.toBeInTheDocument();
+  });
+
+  it("shows « start next sprint » to editors", async () => {
+    server.use(
+      ...capabilityHandlers("editor"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+      http.get("/api/projects/p1/board", () => HttpResponse.json({ sprint: null, columns: [] })),
+    );
+    await renderApp("/p/p1/board");
+    expect(await screen.findByRole("link", { name: en.board.startNext })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: en.board.goBacklog })).toBeInTheDocument();
+  });
+
+  it("announces keyboard drags in French with task keys and task keys", async () => {
+    setup(board(utcDay(3)));
+    await renderApp("/p/p1/board", "fr-FR");
+    const handle = await screen.findByRole("button", {
+      name: fr.board.dragHandle.replace("{{key}}", "APP-1"),
+    });
+    const describedBy = handle.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(describedBy)).toHaveTextContent(fr.dnd.instructions);
+    handle.focus();
+    await userEvent.keyboard(" ");
+    await userEvent.keyboard("{ArrowRight}");
+    await userEvent.keyboard(" ");
+    await waitFor(() => {
+      const live = document.querySelector("[aria-live]")?.textContent ?? "";
+      expect(live).toContain("APP-1");
+      expect(live).toMatch(/déposée/);
+      expect(live).not.toMatch(/column:|\bt1\b|\bc2\b/);
+    });
   });
 
   it("remembers the list view per project", async () => {

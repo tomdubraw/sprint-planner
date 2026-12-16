@@ -186,6 +186,15 @@
     "dragHandle": "Déplacer {{key}}",
     "moveError": "Le déplacement a été refusé. Le tableau a été restauré."
   },
+  "dnd": {
+    "instructions": "Pour saisir une tâche, appuyez sur la barre d'espace. Déplacez-la avec les flèches, puis appuyez de nouveau sur espace pour la déposer, ou sur Échap pour annuler.",
+    "task": "tâche",
+    "pickedUp": "{{key}} saisie.",
+    "movedOver": "{{key}} est au-dessus de {{target}}.",
+    "droppedOn": "{{key}} déposée sur {{target}}.",
+    "droppedNowhere": "{{key}} déposée hors d'une zone de dépôt.",
+    "cancelled": "Déplacement annulé. {{key}} est revenue à sa place."
+  },
   "list": {
     "key": "Clé",
     "title": "Titre",

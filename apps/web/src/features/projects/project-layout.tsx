@@ -46,11 +46,7 @@ function Tabs({ projectId, workspaceId }: { projectId: string; workspaceId: stri
 
 export function NotFound() {
   const { t } = useTranslation();
-  return (
-    <main className="mx-auto max-w-2xl px-4 py-8">
-      <p>{t("common.notFound")}</p>
-    </main>
-  );
+  return <p className="mx-auto max-w-2xl px-4 py-8">{t("common.notFound")}</p>;
 }
 
 export function ProjectLayout({ projectId }: { projectId: string }) {
@@ -59,7 +55,12 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
 
   if (project.isPending) return <p className="px-4 py-8">{t("common.loading")}</p>;
   if (project.isError) {
-    if (project.error instanceof ApiError && project.error.status === 404) return <NotFound />;
+    if (project.error instanceof ApiError && project.error.status === 404)
+      return (
+        <main>
+          <NotFound />
+        </main>
+      );
     return <ErrorText>{t("common.error")}</ErrorText>;
   }
   return (

@@ -22,11 +22,12 @@ import {
 import { membersQuery } from "../../api/queries/members";
 import { projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
+import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { TaskPanel } from "../tasks/task-panel";
 import { BacklogSection } from "./backlog-section";
 import { type CloseDestination, CloseSprintDialog } from "./close-sprint-dialog";
-import { resolveDrop } from "./drop-target";
+import { resolveDrop, sectionDropId } from "./drop-target";
 import { SprintSection, sectionButtonClass } from "./sprint-section";
 import { StartSprintDialog } from "./start-sprint-dialog";
 
@@ -84,6 +85,16 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const accessibility = useDndAccessibility(() => {
+    const tasks = new Map<string, string>();
+    const targets = new Map<string, string>([[sectionDropId(null), t("backlog.title")]]);
+    for (const task of backlog.data?.backlog.tasks ?? []) tasks.set(task.id, task.key);
+    for (const sprint of backlog.data?.sprints ?? []) {
+      targets.set(sectionDropId(sprint.id), sprint.name);
+      for (const task of sprint.tasks) tasks.set(task.id, task.key);
+    }
+    return { tasks, targets };
+  });
   const refresh = () => client.invalidateQueries({ queryKey: backlogQuery(projectId).queryKey });
   const fail = () => setError(t("backlog.actionError"));
   const create = useMutation({
@@ -228,7 +239,12 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           </select>
         </label>
       )}
-      <DndContext sensors={sensors} collisionDetection={closestCorners} onDragEnd={dragEnd}>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCorners}
+        accessibility={accessibility}
+        onDragEnd={dragEnd}
+      >
         {sprints.map((sprint) => (
           <SprintSection
             key={sprint.id}
