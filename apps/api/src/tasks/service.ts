@@ -1,10 +1,11 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { can, type Permission } from "@sp/permissions";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { generateNKeysBetween } from "fractional-indexing";
 import { badRequest, forbidden, notFound } from "../errors";
 import { canSeeProject, loadMembership, type Membership } from "../http/access";
-import { rankAtEnd } from "./ranking";
+import { rankAtEnd, rankBetween } from "./ranking";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type TaskRow = typeof schema.task.$inferSelect;
@@ -16,7 +17,7 @@ export type TaskDto = Omit<TaskRow, "createdAt" | "updatedAt"> & {
   updatedAt: string;
 };
 
-function toDto(row: TaskRow, projectKey: string): TaskDto {
+export function toDto(row: TaskRow, projectKey: string): TaskDto {
   return {
     ...row,
     key: `${projectKey}-${row.number}`,
@@ -25,7 +26,7 @@ function toDto(row: TaskRow, projectKey: string): TaskDto {
   };
 }
 
-async function projectKey(db: Pick<Db, "select">, projectId: string): Promise<string> {
+export async function projectKey(db: Pick<Db, "select">, projectId: string): Promise<string> {
   const [p] = await db
     .select({ key: schema.project.key })
     .from(schema.project)
@@ -274,5 +275,202 @@ export async function moveTaskToProject(
       .where(eq(schema.task.id, taskId))
       .returning();
     return toDto(row as TaskRow, await projectKey(tx, target.id));
+  });
+}
+
+type Neighbours = { afterTaskId?: string; beforeTaskId?: string };
+type Ranked = { id: string; rank: string };
+
+/**
+ * Position d'insertion parmi `visible` (sans la tâche déplacée, triée) et rangs voisins.
+ * `afterTaskId` précède immédiatement la tâche déplacée, `beforeTaskId` la suit.
+ */
+function locate(
+  visible: Ranked[],
+  movedId: string,
+  { afterTaskId, beforeTaskId }: Neighbours,
+): { index: number } {
+  if (afterTaskId === movedId || beforeTaskId === movedId) {
+    throw badRequest("A task cannot be its own neighbour");
+  }
+  const find = (id: string) => {
+    const i = visible.findIndex((t) => t.id === id);
+    if (i < 0) throw badRequest("Neighbour is not in the target section");
+    return i;
+  };
+  const afterIdx = afterTaskId === undefined ? null : find(afterTaskId);
+  const beforeIdx = beforeTaskId === undefined ? null : find(beforeTaskId);
+  if (afterIdx !== null && beforeIdx !== null) {
+    if (beforeIdx !== afterIdx + 1) throw badRequest("Neighbours are not adjacent");
+    return { index: beforeIdx };
+  }
+  if (afterIdx !== null) return { index: afterIdx + 1 };
+  if (beforeIdx !== null) return { index: beforeIdx };
+  return { index: visible.length };
+}
+
+/**
+ * Calcule le rang de la tâche déplacée. `full` est l'ordre complet de la section ou colonne
+ * (sans la tâche) ; `visible` en est le sous-ensemble où se jugent voisins et adjacence
+ * (mêmes objets). Des rangs voisins égaux ou inversés déclenchent un rééquilibrage de `full`.
+ * `noop` : la position demandée est la position actuelle (rien à écrire).
+ */
+async function placeRank(
+  full: Ranked[],
+  visible: Ranked[],
+  movedId: string,
+  currentRank: string,
+  neighbours: Neighbours,
+  writeRank: (id: string, rank: string) => Promise<unknown>,
+): Promise<{ rank: string; noop: boolean }> {
+  const { index } = locate(visible, movedId, neighbours);
+  const lower = visible[index - 1]?.rank ?? null;
+  const upper = visible[index]?.rank ?? null;
+  if (lower === null || upper === null || lower < upper) {
+    const currentIndex = visible.filter((t) => t.rank < currentRank).length;
+    return { rank: rankBetween(lower, upper), noop: currentIndex === index };
+  }
+  const keys = generateNKeysBetween(null, null, full.length);
+  for (const [i, t] of full.entries()) {
+    t.rank = keys[i] as string;
+    await writeRank(t.id, t.rank);
+  }
+  return {
+    rank: rankBetween(visible[index - 1]?.rank ?? null, visible[index]?.rank ?? null),
+    noop: false,
+  };
+}
+
+async function lockedTask(tx: Tx, m: Membership, taskId: string) {
+  const first = await loadTask(tx, taskId);
+  await lockProjects(tx, [first.projectId]);
+  const task = await loadTask(tx, taskId);
+  if (task.projectId !== first.projectId) throw notFound("Task not found");
+  assertCan(m, "task.move", task.authorId);
+  return task;
+}
+
+/** Sprint cible : du même projet et non clôturé (`null` = backlog). */
+async function assertOpenSprint(tx: Tx, projectId: string, sprintId: string | null) {
+  if (sprintId === null) return;
+  const [sp] = await tx
+    .select({ projectId: schema.sprint.projectId, status: schema.sprint.status })
+    .from(schema.sprint)
+    .where(eq(schema.sprint.id, sprintId));
+  if (!sp || sp.projectId !== projectId) throw badRequest("Sprint not found in this project");
+  if (sp.status === "closed") throw badRequest("Sprint is closed");
+}
+
+function sectionTasks(tx: Tx, projectId: string, sprintId: string | null) {
+  return tx
+    .select({ id: schema.task.id, rank: schema.task.planRank })
+    .from(schema.task)
+    .where(
+      and(
+        eq(schema.task.projectId, projectId),
+        sprintId === null ? isNull(schema.task.sprintId) : eq(schema.task.sprintId, sprintId),
+      ),
+    )
+    .orderBy(sql`${schema.task.planRank} COLLATE "C" ASC`, asc(schema.task.id));
+}
+
+export async function moveTaskPlan(
+  db: Db,
+  m: Membership,
+  taskId: string,
+  input: Neighbours & { sprintId: string | null },
+): Promise<TaskDto> {
+  return db.transaction(async (tx) => {
+    const task = await lockedTask(tx, m, taskId);
+    await assertOpenSprint(tx, task.projectId, input.sprintId);
+    const section = await sectionTasks(tx, task.projectId, input.sprintId);
+    const others = section.filter((t) => t.id !== taskId);
+    const { rank, noop } = await placeRank(others, others, taskId, task.planRank, input, (id, r) =>
+      tx.update(schema.task).set({ planRank: r }).where(eq(schema.task.id, id)),
+    );
+    const key = await projectKey(tx, task.projectId);
+    if (task.sprintId === input.sprintId && noop) return toDto(task, key);
+    const [row] = await tx
+      .update(schema.task)
+      .set({ sprintId: input.sprintId, planRank: rank })
+      .where(eq(schema.task.id, taskId))
+      .returning();
+    return toDto(row as TaskRow, key);
+  });
+}
+
+export async function moveTaskBoard(
+  db: Db,
+  m: Membership,
+  taskId: string,
+  input: Neighbours & { columnId: string },
+): Promise<TaskDto> {
+  return db.transaction(async (tx) => {
+    const task = await lockedTask(tx, m, taskId);
+    const [col] = await tx
+      .select({ projectId: schema.column.projectId })
+      .from(schema.column)
+      .where(eq(schema.column.id, input.columnId));
+    if (!col || col.projectId !== task.projectId)
+      throw badRequest("Column not found in this project");
+    const column = await tx
+      .select({ id: schema.task.id, rank: schema.task.boardRank, sprintId: schema.task.sprintId })
+      .from(schema.task)
+      .where(eq(schema.task.columnId, input.columnId))
+      .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
+    const others = column.filter((t) => t.id !== taskId);
+    // Le board n'affiche que les tâches du sprint de la tâche déplacée.
+    const visible = others.filter((t) => t.sprintId === task.sprintId);
+    const { rank, noop } = await placeRank(
+      others,
+      visible,
+      taskId,
+      task.boardRank,
+      input,
+      (id, r) => tx.update(schema.task).set({ boardRank: r }).where(eq(schema.task.id, id)),
+    );
+    const key = await projectKey(tx, task.projectId);
+    if (task.columnId === input.columnId && noop) return toDto(task, key);
+    const [row] = await tx
+      .update(schema.task)
+      .set({ columnId: input.columnId, boardRank: rank })
+      .where(eq(schema.task.id, taskId))
+      .returning();
+    return toDto(row as TaskRow, key);
+  });
+}
+
+export async function bulkMoveTasksPlan(
+  db: Db,
+  m: Membership,
+  projectId: string,
+  input: { taskIds: string[]; sprintId: string | null },
+): Promise<TaskDto[]> {
+  if (new Set(input.taskIds).size !== input.taskIds.length) {
+    throw badRequest("Duplicate task ids");
+  }
+  return db.transaction(async (tx) => {
+    await lockProjects(tx, [projectId]);
+    const rows = await tx
+      .select()
+      .from(schema.task)
+      .where(and(eq(schema.task.projectId, projectId), inArray(schema.task.id, input.taskIds)));
+    if (rows.length !== input.taskIds.length) throw badRequest("Unknown task in this project");
+    for (const t of rows) assertCan(m, "task.move", t.authorId);
+    await assertOpenSprint(tx, projectId, input.sprintId);
+
+    const key = await projectKey(tx, projectId);
+    let last = await lastPlanRank(tx, projectId, input.sprintId);
+    const moved: TaskDto[] = [];
+    for (const id of input.taskIds) {
+      last = rankAtEnd(last);
+      const [row] = await tx
+        .update(schema.task)
+        .set({ sprintId: input.sprintId, planRank: last })
+        .where(eq(schema.task.id, id))
+        .returning();
+      moved.push(toDto(row as TaskRow, key));
+    }
+    return moved;
   });
 }

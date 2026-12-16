@@ -3,10 +3,13 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireProject } from "../http/access";
 import {
+  bulkMoveTasksPlan,
   createTask,
   deleteTask,
   getTask,
   getTaskByNumber,
+  moveTaskBoard,
+  moveTaskPlan,
   moveTaskToProject,
   updateTask,
 } from "./service";
@@ -16,7 +19,7 @@ const taskParams = z.object({ taskId: z.string() });
 const priority = z.enum(["none", "low", "medium", "high", "urgent"]);
 const date = z.iso.date();
 
-const taskDto = z.object({
+export const taskDto = z.object({
   id: z.string(),
   projectId: z.string(),
   key: z.string(),
@@ -127,5 +130,52 @@ export async function taskRoutes(root: FastifyInstance) {
         request.params.taskId,
         request.body.projectId,
       ),
+  );
+
+  const neighbours = {
+    beforeTaskId: z.string().optional(),
+    afterTaskId: z.string().optional(),
+  };
+
+  app.post(
+    "/api/tasks/:taskId/move-plan",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: taskParams,
+        body: z.object({ sprintId: z.string().nullable(), ...neighbours }),
+        response: { 200: taskDto },
+      },
+    },
+    async (request) =>
+      moveTaskPlan(app.deps.db, request.membership, request.params.taskId, request.body),
+  );
+
+  app.post(
+    "/api/tasks/:taskId/move-board",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: taskParams,
+        body: z.object({ columnId: z.string(), ...neighbours }),
+        response: { 200: taskDto },
+      },
+    },
+    async (request) =>
+      moveTaskBoard(app.deps.db, request.membership, request.params.taskId, request.body),
+  );
+
+  app.post(
+    "/api/projects/:projectId/tasks/bulk-move-plan",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: projectParams,
+        body: z.object({ taskIds: z.array(z.string()).min(1), sprintId: z.string().nullable() }),
+        response: { 200: z.array(taskDto) },
+      },
+    },
+    async (request) =>
+      bulkMoveTasksPlan(app.deps.db, request.membership, request.project.id, request.body),
   );
 }

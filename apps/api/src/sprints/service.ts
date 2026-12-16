@@ -25,7 +25,7 @@ export type CloseResult = {
 
 const DAY_MS = 86_400_000;
 
-function toDto(row: SprintRow): SprintDto {
+export function toDto(row: SprintRow): SprintDto {
   return {
     ...row,
     startedAt: row.startedAt?.toISOString() ?? null,

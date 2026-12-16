@@ -15,7 +15,7 @@ const projectParams = z.object({ projectId: z.string() });
 const sprintParams = z.object({ sprintId: z.string() });
 const date = z.iso.date();
 
-const sprintDto = z.object({
+export const sprintDto = z.object({
   id: z.string(),
   projectId: z.string(),
   number: z.number().int(),

@@ -18,6 +18,7 @@ import type { Mailer } from "./mailer";
 import { projectRoutes } from "./projects/routes";
 import { sprintRoutes } from "./sprints/routes";
 import { taskRoutes } from "./tasks/routes";
+import { viewRoutes } from "./views/routes";
 import { workspaceRoutes } from "./workspaces/routes";
 
 function clientErrorCode(status: number): ErrorCode {
@@ -98,6 +99,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(projectRoutes);
   await app.register(taskRoutes);
   await app.register(sprintRoutes);
+  await app.register(viewRoutes);
 
   return app;
 }

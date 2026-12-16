@@ -24,7 +24,7 @@ const projectDto = z.object({
   defaultSprintDays: z.number().int(),
   archivedAt: z.string().nullable(),
 });
-const columnDto = z.object({
+export const columnDto = z.object({
   id: z.string(),
   projectId: z.string(),
   name: z.string(),
