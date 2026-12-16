@@ -8,6 +8,13 @@
       "when": 1797404174893,
       "tag": "0000_mushy_anthem",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797421137385,
+      "tag": "0001_worthless_starjammers",
+      "breakpoints": true
     }
   ]
 }

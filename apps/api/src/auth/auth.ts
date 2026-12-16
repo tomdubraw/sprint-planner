@@ -23,6 +23,8 @@ export function createAuth(db: Db, config: Config) {
 
 export type Auth = ReturnType<typeof createAuth>;
 
+export const MIN_PASSWORD_LENGTH = 8;
+
 export interface NewCredentialUser {
   email: string;
   name: string;
@@ -36,6 +38,9 @@ export interface NewCredentialUser {
  * d'invitation prouve la boîte mail.
  */
 export async function createCredentialUser(auth: Auth, input: NewCredentialUser) {
+  if (input.password.length < MIN_PASSWORD_LENGTH) {
+    throw new Error(`password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  }
   const ctx = await auth.$context;
   const hash = await ctx.password.hash(input.password);
   return runWithTransaction(ctx.adapter, async () => {

@@ -162,7 +162,7 @@ it("autorise un sprint actif dans chacun de deux projets", async () => { /* … 
   - `requireSession` (preHandler) : place `request.user = { id, email, name, isSuperAdmin }` ou lève `UNAUTHENTICATED`.
   - `GET /api/me → { id, email, name, image, isSuperAdmin }`.
   - `interface Mailer { send(msg: { to: string; subject: string; html: string; text: string }): Promise<void> }` ; `SmtpMailer` (nodemailer, `SMTP_URL`) ; `MemoryMailer` (tests, propriété `sent`).
-  - Script `pnpm --filter @sp/api bootstrap-superadmin --email <e> --name <n> --password <p>` : crée l'utilisateur super-admin via `createCredentialUser`.
+  - Script `pnpm --filter @sp/api bootstrap-superadmin --email <e> --name <n>` (mot de passe lu dans `SUPERADMIN_PASSWORD` ou sur l'entrée standard) : crée l'utilisateur super-admin via `createCredentialUser`.
   - Fabriques de test : `createUser(ctx, { email, name?, superAdmin? }): Promise<User>` (via `createCredentialUser`, mot de passe `"password-123"`), `signIn(ctx.app, email): Promise<string>` (renvoie l'en-tête `cookie`).
 
 - [ ] **Step 1: Failing tests**

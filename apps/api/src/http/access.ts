@@ -2,7 +2,7 @@ import { type Db, schema } from "@sp/db";
 import { BUILT_IN_ROLES, can, type Grants, type Permission, validateGrants } from "@sp/permissions";
 import { and, eq } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
-import { forbidden, notFound } from "../errors";
+import { badRequest, forbidden, notFound } from "../errors";
 import { requireSession } from "./auth-hooks";
 
 export type ProjectAccess = "all" | { projectIds: string[] };
@@ -103,6 +103,17 @@ export function requireWorkspace(permission?: Permission) {
     }
     request.membership = membership;
   };
+}
+
+/**
+ * Un acteur limité ne peut accorder que des projets de son propre périmètre : jamais
+ * « tous », et un projet hors périmètre se déclare « inconnu » pour ne rien révéler.
+ */
+export function assertWithinActorScope(actor: Membership, requested: string[] | null) {
+  if (actor.projectAccess === "all") return;
+  if (requested === null) throw forbidden("Missing permission");
+  const scope = actor.projectAccess.projectIds;
+  if (requested.some((id) => !scope.includes(id))) throw badRequest("Unknown project");
 }
 
 export type ProjectRef = { id: string; workspaceId: string };

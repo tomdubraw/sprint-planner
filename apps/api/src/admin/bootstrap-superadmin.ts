@@ -13,17 +13,31 @@ export function bootstrapSuperadmin(auth: Auth, input: BootstrapInput) {
   return createCredentialUser(auth, { ...input, isSuperAdmin: true });
 }
 
+/** Mot de passe depuis `SUPERADMIN_PASSWORD`, sinon depuis l'entrée standard (jamais en argument). */
+export async function readPassword(
+  env: Record<string, string | undefined>,
+  readStdin: () => Promise<string>,
+): Promise<string | undefined> {
+  const password = env.SUPERADMIN_PASSWORD ?? (await readStdin()).replace(/\r?\n$/, "");
+  return password === "" ? undefined : password;
+}
+
+async function stdinText() {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
 async function main() {
   const { values } = parseArgs({
-    options: {
-      email: { type: "string" },
-      name: { type: "string" },
-      password: { type: "string" },
-    },
+    options: { email: { type: "string" }, name: { type: "string" } },
   });
-  const { email, name, password } = values;
+  const { email, name } = values;
+  const password = email && name ? await readPassword(process.env, stdinText) : undefined;
   if (!email || !name || !password) {
-    console.error("Usage: bootstrap-superadmin --email <e> --name <n> --password <p>");
+    console.error(
+      "Usage: SUPERADMIN_PASSWORD=<p> bootstrap-superadmin --email <e> --name <n>\n   or: echo <p> | bootstrap-superadmin --email <e> --name <n>",
+    );
     process.exit(2);
   }
   const config = loadConfig(process.env);

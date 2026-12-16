@@ -37,6 +37,7 @@ export async function invitationRoutes(root: FastifyInstance) {
         ...request.body,
         workspaceId: request.params.workspaceId,
         invitedBy: request.user.id,
+        actor: request.membership,
       });
       return reply.status(201).send(created);
     },
@@ -61,7 +62,7 @@ export async function invitationRoutes(root: FastifyInstance) {
         },
       },
     },
-    async (request) => listPendingInvitations(app.deps.db, request.params.workspaceId),
+    async (request) => listPendingInvitations(app.deps.db, request.membership),
   );
 
   app.delete(

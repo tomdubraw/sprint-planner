@@ -85,4 +85,16 @@ describe("schéma", () => {
     await setActive(s1.id);
     await expect(setActive(s2.id)).resolves.toBeDefined();
   });
+
+  it("donne à un rôle sans grants un objet vide, pas un tableau", async () => {
+    const [ws] = await t.db
+      .insert(schema.workspace)
+      .values({ id: createId(), name: "ws-grants" })
+      .returning();
+    const [role] = await t.db
+      .insert(schema.role)
+      .values({ id: createId(), workspaceId: must(ws).id, key: "custom", name: "Custom" })
+      .returning();
+    expect(must(role).grants).toEqual({});
+  });
 });

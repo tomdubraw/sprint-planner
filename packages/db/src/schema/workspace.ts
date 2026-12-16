@@ -21,7 +21,7 @@ export const role = pgTable(
     grants: jsonb("grants")
       .$type<Record<string, "all" | "own">>()
       .notNull()
-      .default(sql`'[]'::jsonb`),
+      .default(sql`'{}'::jsonb`),
     builtIn: boolean("built_in").notNull().default(false),
   },
   (t) => [unique("role_workspace_key_unique").on(t.workspaceId, t.key)],

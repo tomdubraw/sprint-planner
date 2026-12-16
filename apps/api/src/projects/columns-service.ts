@@ -1,7 +1,8 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { badRequest, notFound } from "../errors";
+import { rankAtEnd } from "../tasks/ranking";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Col = typeof schema.column.$inferSelect;
@@ -117,10 +118,26 @@ export async function deleteColumn(
     }
     if (hasTask) {
       if (moveTo === undefined) throw badRequest("Column contains tasks: moveTo is required");
-      await tx
-        .update(schema.task)
-        .set({ columnId: moveTo })
-        .where(eq(schema.task.columnId, columnId));
+      // Les rangs sont propres à chaque colonne : les tâches déplacées passent après celles de la cible.
+      const [last] = await tx
+        .select({ rank: schema.task.boardRank })
+        .from(schema.task)
+        .where(eq(schema.task.columnId, moveTo))
+        .orderBy(sql`${schema.task.boardRank} COLLATE "C" DESC`)
+        .limit(1);
+      const moved = await tx
+        .select({ id: schema.task.id })
+        .from(schema.task)
+        .where(eq(schema.task.columnId, columnId))
+        .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
+      let rank = last?.rank ?? null;
+      for (const t of moved) {
+        rank = rankAtEnd(rank);
+        await tx
+          .update(schema.task)
+          .set({ columnId: moveTo, boardRank: rank })
+          .where(eq(schema.task.id, t.id));
+      }
     }
     await tx.delete(schema.column).where(eq(schema.column.id, columnId));
     await renumber(tx, remaining);

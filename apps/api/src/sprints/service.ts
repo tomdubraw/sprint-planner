@@ -1,7 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
-import { badRequest, conflict, notFound } from "../errors";
+import { AppError, badRequest, conflict, notFound } from "../errors";
 import { rankAtEnd } from "../tasks/ranking";
 import { lastPlanRank, lockProjects, type Tx } from "../tasks/service";
 
@@ -182,7 +182,10 @@ export async function deleteSprint(db: Db, sprintId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const sprint = await loadSprint(tx, sprintId);
     await lockProjects(tx, [sprint.projectId]);
-    const current = await loadSprint(tx, sprintId).catch(() => null);
+    const current = await loadSprint(tx, sprintId).catch((err) => {
+      if (err instanceof AppError && err.code === "NOT_FOUND") return null;
+      throw err;
+    });
     if (!current) return;
     if (current.status !== "planned") throw conflict("Only a planned sprint can be deleted");
     const tasks = await tx

@@ -1,0 +1,1 @@
+ALTER TABLE "role" ALTER COLUMN "grants" SET DEFAULT '{}'::jsonb;

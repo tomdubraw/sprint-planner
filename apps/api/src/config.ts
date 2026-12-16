@@ -5,7 +5,7 @@ const configSchema = z.object({
   APP_URL: z.url(),
   API_URL: z.url(),
   SMTP_URL: z.string().min(1),
-  AUTH_SECRET: z.string().min(16),
+  AUTH_SECRET: z.string().min(32),
 });
 
 export type Config = z.infer<typeof configSchema>;

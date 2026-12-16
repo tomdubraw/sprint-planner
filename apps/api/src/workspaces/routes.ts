@@ -78,7 +78,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     async (request) => {
       const withEmail =
         request.user.isSuperAdmin || can(request.membership.grants, "member.update");
-      return listMembers(app.deps.db, request.params.workspaceId, withEmail);
+      return listMembers(app.deps.db, request.membership, withEmail);
     },
   );
 

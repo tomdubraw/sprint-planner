@@ -4,13 +4,13 @@ import { type Db, schema } from "@sp/db";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { AppDeps } from "../app";
 import type { Auth } from "../auth/auth";
-import { createCredentialUser } from "../auth/auth";
+import { createCredentialUser, MIN_PASSWORD_LENGTH } from "../auth/auth";
 import { badRequest, conflict, forbidden, gone, notFound } from "../errors";
+import { assertWithinActorScope, canSeeProject, type Membership } from "../http/access";
 import { toHeaders } from "../http/auth-hooks";
 import type { Mailer } from "../mailer";
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-export const MIN_PASSWORD_LENGTH = 8;
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
 
@@ -61,6 +61,8 @@ export async function createInvitation(
     roleKey: string;
     projectIds: string[] | null;
     invitedBy: string;
+    /** Membre qui invite : borne les projets accordés à son propre périmètre. */
+    actor?: Membership;
     /** Seule la création d'espace peut inviter un propriétaire. */
     allowOwner?: boolean;
   },
@@ -72,6 +74,7 @@ export async function createInvitation(
   }
   const role = await findRole(db, input.workspaceId, input.roleKey);
   if (!role) throw badRequest("Unknown role");
+  if (input.actor) assertWithinActorScope(input.actor, input.projectIds);
   const projectIds = input.projectIds
     ? await projectIdsInWorkspace(db, input.workspaceId, input.projectIds)
     : null;
@@ -107,7 +110,8 @@ export async function createInvitation(
   return { id };
 }
 
-export async function listPendingInvitations(db: Db, workspaceId: string) {
+export async function listPendingInvitations(db: Db, viewer: Membership) {
+  const { workspaceId } = viewer;
   const rows = await db
     .select({
       id: schema.invitation.id,
@@ -125,7 +129,11 @@ export async function listPendingInvitations(db: Db, workspaceId: string) {
         isNull(schema.invitation.revokedAt),
       ),
     );
-  return rows.map((r) => ({ ...r, expiresAt: r.expiresAt.toISOString() }));
+  return rows.map((r) => ({
+    ...r,
+    projectIds: r.projectIds?.filter((id) => canSeeProject(viewer, id)) ?? null,
+    expiresAt: r.expiresAt.toISOString(),
+  }));
 }
 
 async function loadScopedInvitation(db: Db, workspaceId: string, id: string) {
@@ -197,12 +205,37 @@ export type AcceptInput = {
 
 export type AcceptResult = { setCookie: string[] };
 
+/** Nom et mot de passe d'un compte à créer, ou 400. */
+function newAccountInput(body: AcceptInput["body"]) {
+  const name = body?.name?.trim();
+  const password = body?.password;
+  if (!name) throw badRequest("name is required");
+  if (password === undefined || password.length < MIN_PASSWORD_LENGTH) {
+    throw badRequest(`password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+  }
+  return { name, password };
+}
+
 export async function acceptInvitation(
   deps: Deps & { auth: Auth },
   input: AcceptInput,
 ): Promise<AcceptResult> {
   const { db, auth } = deps;
   const tokenHash = hashToken(input.token);
+
+  // 0. Sans compte, un corps invalide est refusé avant de réserver l'invitation.
+  const [pending] = await db
+    .select({ email: schema.invitation.email })
+    .from(schema.invitation)
+    .where(
+      and(
+        eq(schema.invitation.tokenHash, tokenHash),
+        isNull(schema.invitation.acceptedAt),
+        isNull(schema.invitation.revokedAt),
+        gt(schema.invitation.expiresAt, sql`now()`),
+      ),
+    );
+  if (pending && !(await userByEmail(db, pending.email))) newAccountInput(input.body);
 
   // 1. Réservation atomique : une seule requête obtient la ligne.
   const [inv] = await db
@@ -225,6 +258,7 @@ export async function acceptInvitation(
     throw known ? gone("Invitation is no longer valid") : notFound("Invitation not found");
   }
 
+  let createdUserId: string | null = null;
   try {
     let userId: string;
     let setCookie: string[] = [];
@@ -239,14 +273,10 @@ export async function acceptInvitation(
       userId = account.id;
     } else {
       // 3. Pas de compte : création, puis ouverture de session.
-      const name = input.body?.name?.trim();
-      const password = input.body?.password;
-      if (!name) throw badRequest("name is required");
-      if (password === undefined || password.length < MIN_PASSWORD_LENGTH) {
-        throw badRequest(`password must be at least ${MIN_PASSWORD_LENGTH} characters`);
-      }
+      const { name, password } = newAccountInput(input.body);
       const created = await createCredentialUser(auth, { email: inv.email, name, password });
       userId = created.id;
+      createdUserId = created.id;
       const { headers } = await auth.api.signInEmail({
         body: { email: inv.email, password },
         returnHeaders: true,
@@ -275,14 +305,27 @@ export async function acceptInvitation(
         projectAccess: inv.projectIds ? "selected" : "all",
       });
       if (inv.projectIds?.length) {
-        await tx
-          .insert(schema.workspaceMemberProject)
-          .values(inv.projectIds.map((projectId) => ({ memberId, projectId })));
+        // Les projets supprimés depuis l'invitation n'ont plus de clé étrangère à honorer.
+        const existing = await tx
+          .select({ id: schema.project.id })
+          .from(schema.project)
+          .where(
+            and(
+              eq(schema.project.workspaceId, inv.workspaceId),
+              inArray(schema.project.id, inv.projectIds),
+            ),
+          );
+        if (existing.length > 0) {
+          await tx
+            .insert(schema.workspaceMemberProject)
+            .values(existing.map((p) => ({ memberId, projectId: p.id })));
+        }
       }
     });
     return { setCookie };
   } catch (err) {
-    // 5. Le lien reste utilisable.
+    // 5. Aucun compte orphelin, et le lien reste utilisable.
+    if (createdUserId) await db.delete(schema.user).where(eq(schema.user.id, createdUserId));
     await db
       .update(schema.invitation)
       .set({ acceptedAt: null })

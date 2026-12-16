@@ -1,10 +1,15 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { BUILT_IN_ROLES } from "@sp/permissions";
-import { and, eq, inArray, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import type { AppDeps } from "../app";
-import { badRequest, notFound } from "../errors";
-import type { Membership, ProjectAccess } from "../http/access";
+import { badRequest, forbidden, notFound } from "../errors";
+import {
+  assertWithinActorScope,
+  canSeeProject,
+  type Membership,
+  type ProjectAccess,
+} from "../http/access";
 import { createInvitation, findRole } from "../invitations/service";
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
@@ -86,7 +91,9 @@ export async function listWorkspaces(db: Db, userId: string, isSuperAdmin: boole
     .orderBy(schema.workspace.name);
 }
 
-export async function listMembers(db: Db, workspaceId: string, withEmail: boolean) {
+/** Membres de l'espace ; un appelant limité ne voit que les projets de son périmètre. */
+export async function listMembers(db: Db, viewer: Membership, withEmail: boolean) {
+  const { workspaceId } = viewer;
   const rows = await db
     .select({
       memberId: schema.workspaceMember.id,
@@ -119,7 +126,9 @@ export async function listMembers(db: Db, workspaceId: string, withEmail: boolea
       projectAccess === "all"
         ? ("all" as const)
         : {
-            projectIds: links.filter((l) => l.memberId === memberId).map((l) => l.projectId),
+            projectIds: links
+              .filter((l) => l.memberId === memberId && canSeeProject(viewer, l.projectId))
+              .map((l) => l.projectId),
           },
     ...(withEmail ? { email } : {}),
   }));
@@ -140,6 +149,7 @@ async function loadMember(db: Db, workspaceId: string, userId: string) {
       id: schema.workspaceMember.id,
       userId: schema.workspaceMember.userId,
       roleKey: schema.role.key,
+      projectAccess: schema.workspaceMember.projectAccess,
     })
     .from(schema.workspaceMember)
     .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
@@ -192,6 +202,18 @@ export async function transferOwnership(db: Db, workspaceId: string, newOwnerUse
   const adminRole = await findRole(db, workspaceId, "admin");
   if (!ownerRole || !adminRole) throw new Error("Built-in roles missing");
   await db.transaction(async (tx) => {
+    // Un seul propriétaire : une invitation « owner » en attente ne doit plus pouvoir aboutir.
+    await tx
+      .update(schema.invitation)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(schema.invitation.workspaceId, workspaceId),
+          eq(schema.invitation.roleId, ownerRole.id),
+          isNull(schema.invitation.acceptedAt),
+          isNull(schema.invitation.revokedAt),
+        ),
+      );
     await tx
       .update(schema.workspaceMember)
       .set({ roleId: adminRole.id })
@@ -227,6 +249,16 @@ export async function updateMember(
   if (patch.roleKey && !role) throw badRequest("Unknown role");
 
   let projectIds: string[] | undefined;
+  if (patch.projectAccess) {
+    // Réduire un accès « tous » retirerait des projets que l'acteur ne voit pas.
+    if (actor.projectAccess !== "all" && target.projectAccess === "all") {
+      throw forbidden("Missing permission");
+    }
+    assertWithinActorScope(
+      actor,
+      patch.projectAccess === "all" ? null : patch.projectAccess.projectIds,
+    );
+  }
   if (patch.projectAccess && patch.projectAccess !== "all") {
     projectIds = [...new Set(patch.projectAccess.projectIds)];
     if (projectIds.length > 0) {
@@ -237,6 +269,19 @@ export async function updateMember(
           and(eq(schema.project.workspaceId, workspaceId), inArray(schema.project.id, projectIds)),
         );
       if (found.length !== projectIds.length) throw badRequest("Unknown project");
+    }
+    if (actor.projectAccess !== "all") {
+      // Les projets de la cible que l'acteur ne voit pas ne lui appartiennent pas : on les conserve.
+      const current = await db
+        .select({ projectId: schema.workspaceMemberProject.projectId })
+        .from(schema.workspaceMemberProject)
+        .where(eq(schema.workspaceMemberProject.memberId, target.id));
+      projectIds = [
+        ...new Set([
+          ...projectIds,
+          ...current.map((l) => l.projectId).filter((id) => !canSeeProject(actor, id)),
+        ]),
+      ];
     }
   }
 

@@ -37,7 +37,7 @@ export async function getBacklog(db: Db, projectId: string): Promise<BacklogView
       .select()
       .from(schema.task)
       .where(eq(schema.task.projectId, projectId))
-      .orderBy(sql`${schema.task.planRank} COLLATE "C" ASC`),
+      .orderBy(sql`${schema.task.planRank} COLLATE "C" ASC`, asc(schema.task.id)),
   ]);
   const columnsById = new Map(columns.map((c) => [c.id, c]));
   const bySprint = new Map<string | null, TaskDto[]>();
@@ -87,7 +87,7 @@ export async function getBoard(db: Db, projectId: string): Promise<BoardView> {
     .select()
     .from(schema.task)
     .where(eq(schema.task.sprintId, active.id))
-    .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`);
+    .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
   return {
     sprint: toSprintDto(active),
     columns: columns.map((c) => ({

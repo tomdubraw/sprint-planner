@@ -3,7 +3,7 @@ import { type Db, schema } from "@sp/db";
 import { can, type Permission } from "@sp/permissions";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
-import { badRequest, forbidden, notFound } from "../errors";
+import { badRequest, conflict, forbidden, notFound } from "../errors";
 import { canSeeProject, loadMembership, type Membership } from "../http/access";
 import { rankAtEnd, rankBetween } from "./ranking";
 
@@ -102,7 +102,20 @@ function assertCan(m: Membership, permission: Permission, authorId?: string) {
 
 async function hasProjectAccess(db: Db, userId: string, workspaceId: string, projectId: string) {
   const m = await loadMembership(db, userId, workspaceId);
-  return m !== null && canSeeProject(m, projectId);
+  // Un super-admin extérieur à l'espace a une appartenance synthétique : il n'est pas assignable.
+  return m !== null && m.memberId !== null && canSeeProject(m, projectId);
+}
+
+/** Un sprint clôturé est figé : ses tâches ne bougent plus (ni plan, ni board, ni projet). */
+async function assertNotInClosedSprint(tx: Pick<Db, "select">, sprintIds: (string | null)[]) {
+  const ids = [...new Set(sprintIds.filter((id): id is string => id !== null))];
+  if (ids.length === 0) return;
+  const [closed] = await tx
+    .select({ id: schema.sprint.id })
+    .from(schema.sprint)
+    .where(and(inArray(schema.sprint.id, ids), eq(schema.sprint.status, "closed")))
+    .limit(1);
+  if (closed) throw conflict("Task belongs to a closed sprint");
 }
 
 async function loadTask(db: Pick<Db, "select">, taskId: string) {
@@ -259,6 +272,7 @@ export async function moveTaskToProject(
     await lockProjects(tx, [task.projectId, target.id]);
     const current = await loadTask(tx, taskId);
     if (current.projectId !== task.projectId) throw notFound("Task not found");
+    await assertNotInClosedSprint(tx, [current.sprintId]);
     const number = await nextNumber(tx, target.id);
     const columnId = await firstOpenColumn(tx, target.id);
     const [row] = await tx
@@ -347,6 +361,7 @@ async function lockedTask(tx: Tx, m: Membership, taskId: string) {
   const task = await loadTask(tx, taskId);
   if (task.projectId !== first.projectId) throw notFound("Task not found");
   assertCan(m, "task.move", task.authorId);
+  await assertNotInClosedSprint(tx, [task.sprintId]);
   return task;
 }
 
@@ -457,6 +472,10 @@ export async function bulkMoveTasksPlan(
       .where(and(eq(schema.task.projectId, projectId), inArray(schema.task.id, input.taskIds)));
     if (rows.length !== input.taskIds.length) throw badRequest("Unknown task in this project");
     for (const t of rows) assertCan(m, "task.move", t.authorId);
+    await assertNotInClosedSprint(
+      tx,
+      rows.map((t) => t.sprintId),
+    );
     await assertOpenSprint(tx, projectId, input.sprintId);
 
     const key = await projectKey(tx, projectId);
