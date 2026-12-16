@@ -1,0 +1,64 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ApiError, api } from "../../api/client";
+import { invitationsQuery } from "../../api/queries/members";
+import { ErrorText, Field, SubmitButton } from "../../components/field";
+import { AccessPicker, type AccessValue } from "./access-picker";
+import { ASSIGNABLE_ROLES, RoleSelect } from "./role-select";
+
+export function InviteForm({
+  workspaceId,
+  projects,
+}: {
+  workspaceId: string;
+  projects: { id: string; name: string }[];
+}) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [email, setEmail] = useState("");
+  const [roleKey, setRoleKey] = useState<string>(ASSIGNABLE_ROLES[2]);
+  const [access, setAccess] = useState<AccessValue>("all");
+  const invite = useMutation({
+    mutationFn: async () => {
+      const { response } = await api.POST("/api/workspaces/{workspaceId}/invitations", {
+        params: { path: { workspaceId } },
+        body: { email, roleKey, projectIds: access === "all" ? null : access },
+      });
+      if (!response.ok) throw new ApiError(response.status);
+    },
+    onSuccess: async () => {
+      setEmail("");
+      setAccess("all");
+      await queryClient.invalidateQueries({ queryKey: invitationsQuery(workspaceId).queryKey });
+    },
+  });
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    invite.mutate();
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="flex flex-col gap-4 rounded border border-neutral-200 bg-white p-4"
+    >
+      <h2 className="text-lg font-medium">{t("members.invite.title")}</h2>
+      <Field
+        label={t("members.invite.email")}
+        type="email"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+      />
+      <div className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
+        {t("members.invite.role")}
+        <RoleSelect label={t("members.invite.role")} value={roleKey} onChange={setRoleKey} />
+      </div>
+      <AccessPicker value={access} onChange={setAccess} projects={projects} />
+      {invite.isError && <ErrorText>{t("common.error")}</ErrorText>}
+      <SubmitButton disabled={invite.isPending}>{t("members.invite.submit")}</SubmitButton>
+    </form>
+  );
+}

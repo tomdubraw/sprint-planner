@@ -230,6 +230,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@sp/permissions':
+        specifier: workspace:*
+        version: link:../../packages/permissions
       '@tanstack/react-query':
         specifier: ^5.90.0
         version: 5.108.7(@types/react@19.3.4)(react@19.3.1)

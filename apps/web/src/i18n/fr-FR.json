@@ -2,7 +2,8 @@
   "common": {
     "appName": "Sprint Planner",
     "loading": "Chargement…",
-    "error": "Une erreur est survenue. Veuillez réessayer."
+    "error": "Une erreur est survenue. Veuillez réessayer.",
+    "notFound": "Introuvable"
   },
   "header": {
     "language": "Langue",
@@ -46,5 +47,66 @@
     "name": "Nom de l'espace",
     "ownerEmail": "E-mail du propriétaire",
     "create": "Créer"
+  },
+  "projects": {
+    "title": "Projets",
+    "empty": "Aucun projet pour le moment.",
+    "createTitle": "Créer un projet",
+    "name": "Nom du projet",
+    "key": "Clé (ex. APP)",
+    "create": "Créer le projet",
+    "membersLink": "Membres"
+  },
+  "project": {
+    "tabs": {
+      "backlog": "Backlog",
+      "board": "Tableau",
+      "settings": "Réglages"
+    }
+  },
+  "members": {
+    "title": "Membres",
+    "name": "Nom",
+    "email": "E-mail",
+    "role": "Rôle",
+    "access": "Accès",
+    "accessAll": "Tous les projets",
+    "accessSome_one": "{{count}} projet",
+    "accessSome_other": "{{count}} projets",
+    "noAccess": "Aucun projet",
+    "remove": "Retirer",
+    "editAccess": "Modifier l'accès",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "invite": {
+      "title": "Inviter un membre",
+      "email": "E-mail",
+      "role": "Rôle",
+      "accessAll": "Tous les projets",
+      "accessSelected": "Projets sélectionnés",
+      "submit": "Inviter"
+    },
+    "pending": {
+      "title": "Invitations en attente",
+      "empty": "Aucune invitation en attente.",
+      "revoke": "Révoquer",
+      "resend": "Renvoyer",
+      "expires": "Expire le {{date}}"
+    }
+  },
+  "settings": {
+    "columns": {
+      "title": "Colonnes",
+      "name": "Nom de la colonne",
+      "newName": "Nom de la nouvelle colonne",
+      "isDone": "Terminé",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "add": "Ajouter une colonne",
+      "delete": "Supprimer",
+      "moveTo": "Déplacer les tâches vers",
+      "noDestination": "Aucune destination",
+      "invariantError": "Ce changement n'est pas autorisé : le tableau doit garder au moins une colonne « terminé » et une colonne non terminée."
+    }
   }
 }

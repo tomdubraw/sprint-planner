@@ -2,7 +2,8 @@
   "common": {
     "appName": "Sprint Planner",
     "loading": "Loading…",
-    "error": "Something went wrong. Please try again."
+    "error": "Something went wrong. Please try again.",
+    "notFound": "Not found"
   },
   "header": {
     "language": "Language",
@@ -46,5 +47,66 @@
     "name": "Workspace name",
     "ownerEmail": "Owner email",
     "create": "Create"
+  },
+  "projects": {
+    "title": "Projects",
+    "empty": "No projects yet.",
+    "createTitle": "Create a project",
+    "name": "Project name",
+    "key": "Key (e.g. APP)",
+    "create": "Create project",
+    "membersLink": "Members"
+  },
+  "project": {
+    "tabs": {
+      "backlog": "Backlog",
+      "board": "Board",
+      "settings": "Settings"
+    }
+  },
+  "members": {
+    "title": "Members",
+    "name": "Name",
+    "email": "E-mail",
+    "role": "Role",
+    "access": "Access",
+    "accessAll": "All projects",
+    "accessSome_one": "{{count}} project",
+    "accessSome_other": "{{count}} projects",
+    "noAccess": "No project",
+    "remove": "Remove",
+    "editAccess": "Edit access",
+    "save": "Save",
+    "cancel": "Cancel",
+    "invite": {
+      "title": "Invite a member",
+      "email": "E-mail",
+      "role": "Role",
+      "accessAll": "All projects",
+      "accessSelected": "Selected projects",
+      "submit": "Invite"
+    },
+    "pending": {
+      "title": "Pending invitations",
+      "empty": "No pending invitations.",
+      "revoke": "Revoke",
+      "resend": "Resend",
+      "expires": "Expires {{date}}"
+    }
+  },
+  "settings": {
+    "columns": {
+      "title": "Columns",
+      "name": "Column name",
+      "newName": "New column name",
+      "isDone": "Done",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "add": "Add column",
+      "delete": "Delete",
+      "moveTo": "Move tasks to",
+      "noDestination": "No destination",
+      "invariantError": "This change is not allowed: the board needs at least one done column and one column that is not done."
+    }
   }
 }

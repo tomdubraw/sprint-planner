@@ -1,0 +1,123 @@
+import { BUILT_IN_ROLES } from "@sp/permissions";
+import { screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { delay, HttpResponse, http } from "msw";
+import { describe, expect, it } from "vitest";
+import en from "../../i18n/en-US.json";
+import { capabilityHandlers, me, project } from "../../test/fixtures";
+import { renderApp } from "../../test/render";
+import { server } from "../../test/setup";
+
+const columns = [
+  { id: "c2", projectId: "p1", name: "Doing", isDone: false, position: 1 },
+  { id: "c1", projectId: "p1", name: "Todo", isDone: false, position: 0 },
+  { id: "c3", projectId: "p1", name: "Done", isDone: true, position: 2 },
+];
+
+function setup(extra: Parameters<typeof server.use>) {
+  server.use(
+    ...capabilityHandlers("admin"),
+    http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    http.get("/api/projects/p1/columns", () => HttpResponse.json(columns)),
+    ...extra,
+  );
+}
+
+describe("column settings", () => {
+  it("lists columns ordered by position, verbatim names", async () => {
+    setup([]);
+    await renderApp("/p/p1/settings");
+    await screen.findByDisplayValue("Todo");
+    const names = screen
+      .getAllByLabelText(en.settings.columns.name)
+      .map((input) => (input as HTMLInputElement).value);
+    expect(names).toEqual(["Todo", "Doing", "Done"]);
+  });
+
+  it("renames, toggles done and moves a column", async () => {
+    const patches: Record<string, unknown> = {};
+    const patch = http.patch("/api/columns/:id", async ({ request, params }) => {
+      patches[`${params.id}:${Object.keys((await request.clone().json()) as object)[0]}`] =
+        await request.json();
+      return HttpResponse.json({});
+    });
+    setup([patch]);
+    await renderApp("/p/p1/settings");
+    const input = await screen.findByDisplayValue("Todo");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Backlog{Enter}");
+    await waitFor(() => expect(patches["c1:name"]).toEqual({ name: "Backlog" }));
+
+    const doing = screen.getByDisplayValue("Doing").closest("li") as HTMLElement;
+    await userEvent.click(within(doing).getByLabelText(en.settings.columns.isDone));
+    await waitFor(() => expect(patches["c2:isDone"]).toEqual({ isDone: true }));
+    await userEvent.click(within(doing).getByRole("button", { name: en.settings.columns.moveUp }));
+    await waitFor(() => expect(patches["c2:position"]).toEqual({ position: 0 }));
+  });
+
+  it("adds a column", async () => {
+    let body: unknown;
+    setup([
+      http.post("/api/projects/p1/columns", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ...columns[0], id: "c4" }, { status: 201 });
+      }),
+    ]);
+    await renderApp("/p/p1/settings");
+    await userEvent.type(await screen.findByLabelText(en.settings.columns.newName), "Review");
+    await userEvent.click(screen.getByRole("button", { name: en.settings.columns.add }));
+    await waitFor(() => expect(body).toEqual({ name: "Review", isDone: false }));
+  });
+
+  it("deletes with a destination column", async () => {
+    let moveTo: string | null = null;
+    setup([
+      http.delete("/api/columns/c1", ({ request }) => {
+        moveTo = new URL(request.url).searchParams.get("moveTo");
+        return new HttpResponse(null, { status: 200 });
+      }),
+    ]);
+    await renderApp("/p/p1/settings");
+    const todo = (await screen.findByDisplayValue("Todo")).closest("li") as HTMLElement;
+    await userEvent.selectOptions(within(todo).getByLabelText(en.settings.columns.moveTo), "c2");
+    await userEvent.click(within(todo).getByRole("button", { name: en.settings.columns.delete }));
+    await waitFor(() => expect(moveTo).toBe("c2"));
+  });
+
+  it("shows the translated invariant error on API 400", async () => {
+    setup([
+      http.patch("/api/columns/c3", () =>
+        HttpResponse.json(
+          { error: { code: "BAD_REQUEST", message: "raw api text" } },
+          { status: 400 },
+        ),
+      ),
+    ]);
+    await renderApp("/p/p1/settings");
+    const done = (await screen.findByDisplayValue("Done")).closest("li") as HTMLElement;
+    await userEvent.click(within(done).getByLabelText(en.settings.columns.isDone));
+    expect(await screen.findByRole("alert")).toHaveTextContent(en.settings.columns.invariantError);
+    expect(screen.queryByText("raw api text")).not.toBeInTheDocument();
+  });
+
+  it("never shows not-found while capabilities load, nor requests an empty workspace id", async () => {
+    const badRequests: string[] = [];
+    server.events.on("request:unhandled", ({ request }) => badRequests.push(request.url));
+    server.use(
+      http.get("/api/me", () => HttpResponse.json(me)),
+      http.get("/api/workspaces/w1/capabilities", async () => {
+        await delay(100);
+        return HttpResponse.json({ roleKey: "admin", grants: BUILT_IN_ROLES.admin.grants });
+      }),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+      http.get("/api/projects/p1/columns", () => HttpResponse.json(columns)),
+    );
+    await renderApp("/p/p1/settings");
+    await screen.findByText("APP");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByText(en.common.notFound)).not.toBeInTheDocument();
+    expect(await screen.findByDisplayValue("Todo")).toBeInTheDocument();
+    expect(screen.queryByText(en.common.notFound)).not.toBeInTheDocument();
+    expect(badRequests).toEqual([]);
+  });
+});

@@ -12,6 +12,10 @@ import { AcceptInvitationPage } from "./features/auth/accept-invitation-page";
 import { AppHeader } from "./features/auth/app-header";
 import { LoginPage } from "./features/auth/login-page";
 import { meQuery } from "./features/auth/me";
+import { MembersPage } from "./features/members/members-page";
+import { PlaceholderPage } from "./features/projects/placeholder-page";
+import { ProjectLayout } from "./features/projects/project-layout";
+import { ProjectSettingsPage } from "./features/settings/project-settings-page";
 import { WorkspaceListPage } from "./features/workspaces/workspace-list-page";
 import { WorkspacePage } from "./features/workspaces/workspace-page";
 
@@ -70,10 +74,58 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     },
   });
 
+  const membersRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/w/$workspaceId/members",
+    component: function MembersRoute() {
+      const { workspaceId } = membersRoute.useParams();
+      return <MembersPage workspaceId={workspaceId} />;
+    },
+  });
+
+  const projectRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/p/$projectId",
+    component: function ProjectRoute() {
+      const { projectId } = projectRoute.useParams();
+      return <ProjectLayout projectId={projectId} />;
+    },
+  });
+  const projectIndexRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/",
+    beforeLoad: ({ params }) => {
+      throw redirect({ to: "/p/$projectId/backlog", params });
+    },
+  });
+  const backlogRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/backlog",
+    component: () => <PlaceholderPage tab="backlog" />,
+  });
+  const boardRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/board",
+    component: () => <PlaceholderPage tab="board" />,
+  });
+  const settingsRoute = createRoute({
+    getParentRoute: () => projectRoute,
+    path: "/settings",
+    component: function SettingsRoute() {
+      const { projectId } = settingsRoute.useParams();
+      return <ProjectSettingsPage projectId={projectId} />;
+    },
+  });
+
   const routeTree = rootRoute.addChildren([
     loginRoute,
     invitationRoute,
-    authedRoute.addChildren([indexRoute, workspaceRoute]),
+    authedRoute.addChildren([
+      indexRoute,
+      workspaceRoute,
+      membersRoute,
+      projectRoute.addChildren([projectIndexRoute, backlogRoute, boardRoute, settingsRoute]),
+    ]),
   ]);
 
   return createRouter({ routeTree, history });
