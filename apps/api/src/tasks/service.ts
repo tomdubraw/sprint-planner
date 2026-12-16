@@ -6,7 +6,7 @@ import { badRequest, forbidden, notFound } from "../errors";
 import { canSeeProject, loadMembership, type Membership } from "../http/access";
 import { rankAtEnd } from "./ranking";
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type TaskRow = typeof schema.task.$inferSelect;
 type Priority = TaskRow["priority"];
 
@@ -33,7 +33,7 @@ async function projectKey(db: Pick<Db, "select">, projectId: string): Promise<st
   return (p as { key: string }).key;
 }
 
-async function lockProjects(tx: Tx, ids: string[]) {
+export async function lockProjects(tx: Tx, ids: string[]) {
   for (const id of [...ids].sort()) {
     await tx
       .select({ id: schema.project.id })
@@ -65,7 +65,7 @@ async function firstOpenColumn(tx: Tx, projectId: string): Promise<string> {
 }
 
 // Les rangs sont comparés octet par octet : collation "C" obligatoire.
-async function lastPlanRank(tx: Tx, projectId: string, sprintId: string | null) {
+export async function lastPlanRank(tx: Tx, projectId: string, sprintId: string | null) {
   const [r] = await tx
     .select({ rank: schema.task.planRank })
     .from(schema.task)

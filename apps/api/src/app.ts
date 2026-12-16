@@ -16,6 +16,7 @@ import { AppError, type ErrorCode } from "./errors";
 import { invitationRoutes } from "./invitations/routes";
 import type { Mailer } from "./mailer";
 import { projectRoutes } from "./projects/routes";
+import { sprintRoutes } from "./sprints/routes";
 import { taskRoutes } from "./tasks/routes";
 import { workspaceRoutes } from "./workspaces/routes";
 
@@ -96,6 +97,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(invitationRoutes);
   await app.register(projectRoutes);
   await app.register(taskRoutes);
+  await app.register(sprintRoutes);
 
   return app;
 }
