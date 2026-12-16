@@ -1,0 +1,5 @@
+# Run from apps/api. name | files to mutate | tests (all api tests: services are covered across route test files)
+api-tasks       | src/tasks/service.ts,src/tasks/ranking.ts                      | src/**/*.test.ts
+api-sprints     | src/sprints/service.ts,src/views/service.ts                    | src/**/*.test.ts
+api-workspaces  | src/workspaces/service.ts,src/invitations/service.ts           | src/**/*.test.ts
+api-projects    | src/projects/service.ts,src/projects/columns-service.ts        | src/**/*.test.ts

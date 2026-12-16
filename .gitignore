@@ -3,3 +3,9 @@ node_modules
 dist
 .env
 coverage
+.stryker-tmp*
+stryker.batch-*
+vitest.batch-*
+reports/mutation/
+docs/tests-mutation/reports/
+docs/tests-mutation/logs/

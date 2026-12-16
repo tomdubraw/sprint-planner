@@ -1,0 +1,2 @@
+# Run from packages/permissions. name | files to mutate | tests
+permissions | src/can.ts,src/roles.ts,src/catalog.ts | src/**/*.test.ts

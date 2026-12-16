@@ -1,0 +1,2 @@
+# Run from apps/web. name | files to mutate | tests
+web-logique | src/features/backlog/drop-target.ts,src/features/board/board-drop.ts,src/dnd/list-drop.ts,src/features/permissions/use-can.ts,src/features/dnd/use-dnd-accessibility.ts | src/**/*.test.ts src/**/*.test.tsx

@@ -1,0 +1,2 @@
+# Run from apps/api. name | files to mutate | tests
+api-http | src/http/access.ts,src/http/auth-hooks.ts,src/errors.ts | src/**/*.test.ts
