@@ -13,8 +13,8 @@ import { AppHeader } from "./features/auth/app-header";
 import { LoginPage } from "./features/auth/login-page";
 import { meQuery } from "./features/auth/me";
 import { BacklogPage } from "./features/backlog/backlog-page";
+import { BoardPage } from "./features/board/board-page";
 import { MembersPage } from "./features/members/members-page";
-import { PlaceholderPage } from "./features/projects/placeholder-page";
 import { ProjectLayout } from "./features/projects/project-layout";
 import { ProjectSettingsPage } from "./features/settings/project-settings-page";
 import { WorkspaceListPage } from "./features/workspaces/workspace-list-page";
@@ -110,7 +110,10 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   const boardRoute = createRoute({
     getParentRoute: () => projectRoute,
     path: "/board",
-    component: () => <PlaceholderPage tab="board" />,
+    component: function BoardRoute() {
+      const { projectId } = boardRoute.useParams();
+      return <BoardPage projectId={projectId} />;
+    },
   });
   const settingsRoute = createRoute({
     getParentRoute: () => projectRoute,

@@ -20,3 +20,13 @@ export const project = {
   defaultSprintDays: 14,
   archivedAt: null,
 };
+
+/** A custom role that may only move the tasks it authored. */
+export function ownMoveHandlers(workspaceId = "w1") {
+  return [
+    http.get("/api/me", () => HttpResponse.json(me)),
+    http.get(`/api/workspaces/${workspaceId}/capabilities`, () =>
+      HttpResponse.json({ roleKey: "custom", grants: { "task.move": "own" } }),
+    ),
+  ];
+}

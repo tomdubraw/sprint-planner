@@ -172,5 +172,47 @@
       "confirmOnly": "All tasks are done. Close this sprint?",
       "confirm": "Close sprint"
     }
+  },
+  "board": {
+    "loadError": "The board could not be loaded.",
+    "empty": "No sprint is active.",
+    "startNext": "Start the next sprint",
+    "goBacklog": "Go to the backlog",
+    "overdue_one": "{{count}} day overdue",
+    "overdue_other": "{{count}} days overdue",
+    "viewBoard": "Board",
+    "viewList": "List",
+    "emptyColumn": "No task",
+    "dragHandle": "Drag {{key}}",
+    "moveError": "The move was refused. The board has been restored."
+  },
+  "list": {
+    "key": "Key",
+    "title": "Title",
+    "status": "Status",
+    "priority": "Priority",
+    "assignee": "Assignee"
+  },
+  "task": {
+    "panel": "Task",
+    "close": "Close",
+    "loadError": "The task could not be loaded.",
+    "title": "Title",
+    "description": "Description",
+    "status": "Status",
+    "priorityLabel": "Priority",
+    "assignee": "Assignee",
+    "unassigned": "Unassigned",
+    "startDate": "Start date",
+    "dueDate": "Due date",
+    "saveError": "The change could not be saved.",
+    "assigneeError": "This person does not have access to the project.",
+    "priority": {
+      "none": "None",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "urgent": "Urgent"
+    }
   }
 }

@@ -62,19 +62,21 @@ export function BacklogSection({
   projectId,
   tasks,
   assigneeNames,
-  canMove,
+  canMoveTask,
   canCreate,
   selectedIds,
   onToggle,
+  onOpen,
   onError,
 }: {
   projectId: string;
   tasks: BacklogTask[];
   assigneeNames: Map<string, string>;
-  canMove: boolean;
+  canMoveTask: (task: BacklogTask) => boolean;
   canCreate: boolean;
   selectedIds: Set<string>;
   onToggle: (taskId: string) => void;
+  onOpen: (taskId: string) => void;
   onError: (error: unknown) => void;
 }) {
   const { t } = useTranslation();
@@ -89,9 +91,10 @@ export function BacklogSection({
         sectionId={null}
         tasks={tasks}
         assigneeNames={assigneeNames}
-        canMove={canMove}
+        canMoveTask={canMoveTask}
         selectedIds={selectedIds}
         onToggle={onToggle}
+        onOpen={onOpen}
         empty={t("backlog.emptyBacklog")}
       />
     </SectionFrame>

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/en-US.json";
-import { capabilityHandlers, project } from "../../test/fixtures";
+import { capabilityHandlers, ownMoveHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
 
@@ -53,7 +53,7 @@ function backlog(withActive: boolean) {
       ...(withActive
         ? [sprint("s1", 1, "active", [task("t1", 1, "<b>Export</b> PDF", "s1")])]
         : []),
-      sprint("s2", 2, "planned", [task("t2", 2, "Fix header", "s2")]),
+      sprint("s2", 2, "planned", [task("t2", 2, "Fix header", "s2", { authorId: "u2" })]),
       sprint("s3", 3, "planned"),
     ],
     backlog: { tasks: [task("t3", 3, "Backlog item", null, { assigneeId: "u9" })] },
@@ -218,5 +218,27 @@ describe("backlog page", () => {
     await userEvent.keyboard(" ");
     await screen.findByText(en.backlog.moveError);
     expect(screen.getByText("Backlog item")).toBeInTheDocument();
+  });
+
+  it('lets a task.move "own" member move and select only their own tasks', async () => {
+    server.use(
+      ...ownMoveHandlers(),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+      http.get("/api/projects/p1/backlog", () => HttpResponse.json(backlog(true))),
+      http.get("/api/workspaces/w1/members", () => HttpResponse.json([])),
+    );
+    await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    // Task t3 is authored by u1 (the current user); t2 by someone else.
+    expect(
+      screen.getByRole("button", { name: en.backlog.dragHandle.replace("{{key}}", "APP-3") }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole("button", { name: en.backlog.dragHandle.replace("{{key}}", "APP-2") }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText(en.backlog.select.replace("{{key}}", "APP-3"))).toBeEnabled();
+    expect(
+      screen.queryByLabelText(en.backlog.select.replace("{{key}}", "APP-2")),
+    ).not.toBeInTheDocument();
   });
 });

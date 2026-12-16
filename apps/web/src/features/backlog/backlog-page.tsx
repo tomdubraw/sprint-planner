@@ -23,6 +23,7 @@ import { membersQuery } from "../../api/queries/members";
 import { projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
+import { TaskPanel } from "../tasks/task-panel";
 import { BacklogSection } from "./backlog-section";
 import { type CloseDestination, CloseSprintDialog } from "./close-sprint-dialog";
 import { resolveDrop } from "./drop-target";
@@ -78,6 +79,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const [starting, setStarting] = useState<BacklogSprint | null>(null);
   const [closing, setClosing] = useState<BacklogSprint | null>(null);
   const [deleting, setDeleting] = useState<BacklogSprint | null>(null);
+  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -175,7 +177,11 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const planned = sprints.filter((s) => s.status === "planned");
   const hasActive = sprints.some((s) => s.status === "active");
   const names = new Map((members.data ?? []).map((member) => [member.userId, member.name]));
-  const canMove = can("task.move");
+  const canMoveTask = (task: { authorId: string }) =>
+    !move.isPending && can("task.move", { authorId: task.authorId });
+  const canMoveAny = [...sprints.flatMap((s) => s.tasks), ...data.backlog.tasks].some((task) =>
+    can("task.move", { authorId: task.authorId }),
+  );
   function toggle(id: string) {
     setSelected((old) => {
       const next = new Set(old);
@@ -185,7 +191,10 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     });
   }
   function dragEnd(event: DragEndEvent) {
-    if (!event.over || move.isPending || !canMove) return;
+    const active = [...sprints.flatMap((s) => s.tasks), ...data.backlog.tasks].find(
+      (task) => task.id === String(event.active.id),
+    );
+    if (!event.over || !active || !canMoveTask(active)) return;
     const sections = [
       ...sprints.map((s) => ({ id: s.id, tasks: s.tasks })),
       { id: null, tasks: data.backlog.tasks },
@@ -196,7 +205,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   return (
     <div className="flex flex-col gap-3">
       {error && <ErrorText>{error}</ErrorText>}
-      {canMove && selected.size > 0 && (
+      {canMoveAny && selected.size > 0 && (
         <label className="flex items-center gap-2 text-sm">
           {t("backlog.selected", { count: selected.size })}
           <select
@@ -225,13 +234,14 @@ export function BacklogPage({ projectId }: { projectId: string }) {
             key={sprint.id}
             sprint={sprint}
             assigneeNames={names}
-            canMove={canMove && !move.isPending}
+            canMoveTask={canMoveTask}
             canStart={can("sprint.start")}
             canClose={can("sprint.close")}
             canDelete={can("sprint.delete")}
             hasActive={hasActive}
             selectedIds={selected}
             onToggle={toggle}
+            onOpen={setOpenTaskId}
             onStart={setStarting}
             onClose={setClosing}
             onDelete={setDeleting}
@@ -251,10 +261,11 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           projectId={projectId}
           tasks={data.backlog.tasks}
           assigneeNames={names}
-          canMove={canMove && !move.isPending}
+          canMoveTask={canMoveTask}
           canCreate={can("task.create_backlog")}
           selectedIds={selected}
           onToggle={toggle}
+          onOpen={setOpenTaskId}
           onError={fail}
         />
       </DndContext>
@@ -268,6 +279,14 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           ))}
         </ul>
       </details>
+      {openTaskId && (
+        <TaskPanel
+          taskId={openTaskId}
+          projectId={projectId}
+          workspaceId={workspaceId}
+          onClose={() => setOpenTaskId(null)}
+        />
+      )}
       {starting && (
         <StartSprintDialog
           sprint={starting}

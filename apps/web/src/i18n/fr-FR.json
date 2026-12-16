@@ -172,5 +172,47 @@
       "confirmOnly": "Toutes les tâches sont terminées. Clôturer ce sprint ?",
       "confirm": "Clôturer"
     }
+  },
+  "board": {
+    "loadError": "Le tableau n'a pas pu être chargé.",
+    "empty": "Aucun sprint n'est actif.",
+    "startNext": "Démarrer le prochain sprint",
+    "goBacklog": "Aller au backlog",
+    "overdue_one": "en retard de {{count}} jour",
+    "overdue_other": "en retard de {{count}} jours",
+    "viewBoard": "Tableau",
+    "viewList": "Liste",
+    "emptyColumn": "Aucune tâche",
+    "dragHandle": "Déplacer {{key}}",
+    "moveError": "Le déplacement a été refusé. Le tableau a été restauré."
+  },
+  "list": {
+    "key": "Clé",
+    "title": "Titre",
+    "status": "Statut",
+    "priority": "Priorité",
+    "assignee": "Assigné"
+  },
+  "task": {
+    "panel": "Tâche",
+    "close": "Fermer",
+    "loadError": "La tâche n'a pas pu être chargée.",
+    "title": "Titre",
+    "description": "Description",
+    "status": "Statut",
+    "priorityLabel": "Priorité",
+    "assignee": "Assigné",
+    "unassigned": "Non assignée",
+    "startDate": "Date de début",
+    "dueDate": "Date d'échéance",
+    "saveError": "La modification n'a pas pu être enregistrée.",
+    "assigneeError": "Cette personne n'a pas accès au projet.",
+    "priority": {
+      "none": "Aucune",
+      "low": "Basse",
+      "medium": "Moyenne",
+      "high": "Haute",
+      "urgent": "Urgente"
+    }
   }
 }

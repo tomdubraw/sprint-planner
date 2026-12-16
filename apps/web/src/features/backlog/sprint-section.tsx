@@ -15,12 +15,14 @@ function TaskRow({
   canMove,
   selected,
   onToggle,
+  onOpen,
 }: {
   task: BacklogTask;
   assigneeName?: string;
   canMove: boolean;
   selected: boolean;
   onToggle: (taskId: string) => void;
+  onOpen: (taskId: string) => void;
 }) {
   const { t } = useTranslation();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -55,7 +57,9 @@ function TaskRow({
         </>
       )}
       <span className="font-mono text-neutral-500">{task.key}</span>
-      <span className="flex-1">{task.title}</span>
+      <button type="button" className="flex-1 text-left" onClick={() => onOpen(task.id)}>
+        {task.title}
+      </button>
       {task.priority !== "none" && (
         <span className="text-xs text-neutral-600">{t(`backlog.priority.${task.priority}`)}</span>
       )}
@@ -71,20 +75,22 @@ export function TaskList({
   sectionId,
   tasks,
   assigneeNames,
-  canMove,
+  canMoveTask,
   selectedIds,
   onToggle,
+  onOpen,
   empty,
 }: {
   sectionId: string | null;
   tasks: BacklogTask[];
   assigneeNames: Map<string, string>;
-  canMove: boolean;
+  canMoveTask: (task: BacklogTask) => boolean;
   selectedIds: Set<string>;
   onToggle: (taskId: string) => void;
+  onOpen: (taskId: string) => void;
   empty: string;
 }) {
-  const { setNodeRef } = useDroppable({ id: sectionDropId(sectionId), disabled: !canMove });
+  const { setNodeRef } = useDroppable({ id: sectionDropId(sectionId) });
   return (
     <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
       <ul ref={setNodeRef} className="min-h-8">
@@ -94,9 +100,10 @@ export function TaskList({
             key={task.id}
             task={task}
             assigneeName={task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined}
-            canMove={canMove}
+            canMove={canMoveTask(task)}
             selected={selectedIds.has(task.id)}
             onToggle={onToggle}
+            onOpen={onOpen}
           />
         ))}
       </ul>
@@ -141,26 +148,28 @@ function daysLate(endDate: string | null, today = new Date()) {
 export function SprintSection({
   sprint,
   assigneeNames,
-  canMove,
+  canMoveTask,
   canStart,
   canClose,
   canDelete,
   hasActive,
   selectedIds,
   onToggle,
+  onOpen,
   onStart,
   onClose,
   onDelete,
 }: {
   sprint: BacklogSprint;
   assigneeNames: Map<string, string>;
-  canMove: boolean;
+  canMoveTask: (task: BacklogTask) => boolean;
   canStart: boolean;
   canClose: boolean;
   canDelete: boolean;
   hasActive: boolean;
   selectedIds: Set<string>;
   onToggle: (taskId: string) => void;
+  onOpen: (taskId: string) => void;
   onStart: (sprint: BacklogSprint) => void;
   onClose: (sprint: BacklogSprint) => void;
   onDelete: (sprint: BacklogSprint) => void;
@@ -216,9 +225,10 @@ export function SprintSection({
         sectionId={sprint.id}
         tasks={sprint.tasks}
         assigneeNames={assigneeNames}
-        canMove={canMove}
+        canMoveTask={canMoveTask}
         selectedIds={selectedIds}
         onToggle={onToggle}
+        onOpen={onOpen}
         empty={t("backlog.emptySprint")}
       />
     </SectionFrame>
