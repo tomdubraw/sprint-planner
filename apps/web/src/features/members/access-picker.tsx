@@ -9,29 +9,36 @@ export function AccessPicker({
   value,
   onChange,
   projects,
+  allowAll = true,
 }: {
   value: AccessValue;
   onChange: (value: AccessValue) => void;
   projects: Project[];
+  /** False for a limited actor, who may not grant "all projects". */
+  allowAll?: boolean;
 }) {
   const { t } = useTranslation();
   const selected = value === "all" ? [] : value;
   return (
     <div className="flex flex-col gap-1 text-sm">
-      <label className="flex items-center gap-2">
-        <input type="radio" checked={value === "all"} onChange={() => onChange("all")} />
-        {t("members.invite.accessAll")}
-      </label>
-      <label className="flex items-center gap-2">
-        <input
-          type="radio"
-          checked={value !== "all"}
-          onChange={() => onChange(value === "all" ? [] : value)}
-        />
-        {t("members.invite.accessSelected")}
-      </label>
+      {allowAll && (
+        <>
+          <label className="flex items-center gap-2">
+            <input type="radio" checked={value === "all"} onChange={() => onChange("all")} />
+            {t("members.invite.accessAll")}
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              checked={value !== "all"}
+              onChange={() => onChange(value === "all" ? [] : value)}
+            />
+            {t("members.invite.accessSelected")}
+          </label>
+        </>
+      )}
       {value !== "all" && (
-        <div className="ml-6 flex flex-col gap-1">
+        <div className={allowAll ? "ml-6 flex flex-col gap-1" : "flex flex-col gap-1"}>
           {projects.map((p) => (
             <label key={p.id} className="flex items-center gap-2">
               <input

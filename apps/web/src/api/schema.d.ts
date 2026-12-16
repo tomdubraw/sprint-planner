@@ -183,6 +183,7 @@ export interface paths {
                             projectAccess: "all" | {
                                 projectIds: string[];
                             };
+                            hasHiddenProjects: boolean;
                             email?: string;
                         }[];
                     };
@@ -439,6 +440,7 @@ export interface paths {
                             email: string;
                             roleKey: string;
                             projectIds: string[] | null;
+                            hasHiddenProjects: boolean;
                             expiresAt: string;
                         }[];
                     };

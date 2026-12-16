@@ -10,15 +10,19 @@ import { ASSIGNABLE_ROLES, RoleSelect } from "./role-select";
 export function InviteForm({
   workspaceId,
   projects,
+  limited,
 }: {
   workspaceId: string;
   projects: { id: string; name: string }[];
+  limited: boolean;
 }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
   const [roleKey, setRoleKey] = useState<string>(ASSIGNABLE_ROLES[2]);
-  const [access, setAccess] = useState<AccessValue>("all");
+  const [chosen, setChosen] = useState<AccessValue>("all");
+  // A limited actor never invites to "all projects": it starts from an empty selection.
+  const access: AccessValue = limited && chosen === "all" ? [] : chosen;
   const invite = useMutation({
     mutationFn: async () => {
       const { response } = await api.POST("/api/workspaces/{workspaceId}/invitations", {
@@ -29,7 +33,7 @@ export function InviteForm({
     },
     onSuccess: async () => {
       setEmail("");
-      setAccess("all");
+      setChosen("all");
       await queryClient.invalidateQueries({ queryKey: invitationsQuery(workspaceId).queryKey });
     },
   });
@@ -56,12 +60,14 @@ export function InviteForm({
         {t("members.invite.role")}
         <RoleSelect label={t("members.invite.role")} value={roleKey} onChange={setRoleKey} />
       </div>
-      <AccessPicker value={access} onChange={setAccess} projects={projects} />
+      <AccessPicker value={access} onChange={setChosen} projects={projects} allowAll={!limited} />
       {invite.isError && (
         <ErrorText>
           {invite.error instanceof ApiError && invite.error.status === 409
             ? t("members.invite.alreadyMember")
-            : t("common.error")}
+            : invite.error instanceof ApiError && invite.error.status === 403
+              ? t("members.forbiddenAccess")
+              : t("common.error")}
         </ErrorText>
       )}
       <SubmitButton disabled={invite.isPending}>{t("members.invite.submit")}</SubmitButton>

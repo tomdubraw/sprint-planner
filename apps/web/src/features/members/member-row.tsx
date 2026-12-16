@@ -5,6 +5,7 @@ import { ApiError, api } from "../../api/client";
 import { membersQuery } from "../../api/queries/members";
 import { ErrorText } from "../../components/field";
 import { meQuery } from "../auth/me";
+import { accessSummary, canManageAccess, type Scope } from "./access";
 import { AccessPicker, type AccessValue } from "./access-picker";
 import { RoleSelect } from "./role-select";
 
@@ -13,6 +14,7 @@ export type Member = {
   name: string;
   roleKey: string;
   projectAccess: "all" | { projectIds: string[] };
+  hasHiddenProjects: boolean;
   email?: string;
 };
 
@@ -23,6 +25,7 @@ export function MemberRow({
   member,
   projects,
   showEmail,
+  scope,
   canUpdate,
   canRemove,
 }: {
@@ -30,6 +33,7 @@ export function MemberRow({
   member: Member;
   projects: { id: string; name: string }[];
   showEmail: boolean;
+  scope: Scope;
   canUpdate: boolean;
   canRemove: boolean;
 }) {
@@ -76,22 +80,30 @@ export function MemberRow({
     },
   });
 
-  const editable = !isOwner && !isSelf;
-  const summary =
-    member.projectAccess === "all"
-      ? t("members.accessAll")
-      : member.projectAccess.projectIds.length === 0
-        ? t("members.noAccess")
-        : member.projectAccess.projectIds
-            .map((id) => projects.find((p) => p.id === id)?.name)
-            .filter((name): name is string => name !== undefined)
-            .join(", ");
+  const manageable = canManageAccess(scope, {
+    all: member.projectAccess === "all",
+    hasHiddenProjects: member.hasHiddenProjects,
+  });
+  const editable = !isOwner && !isSelf && manageable;
+  const summary = accessSummary(
+    t,
+    projects,
+    member.projectAccess === "all" ? null : member.projectAccess.projectIds,
+    member.hasHiddenProjects,
+  );
+  const mutationError = patch.error ?? remove.error;
 
   return (
     <tr className="border-t border-neutral-200 align-top">
       <td className="px-3 py-2 font-medium">
         {member.name}
-        {(patch.isError || remove.isError) && <ErrorText>{t("common.error")}</ErrorText>}
+        {(patch.isError || remove.isError) && (
+          <ErrorText>
+            {mutationError instanceof ApiError && mutationError.status === 403
+              ? t("members.forbiddenAccess")
+              : t("common.error")}
+          </ErrorText>
+        )}
       </td>
       {showEmail && <td className="px-3 py-2">{member.email}</td>}
       <td className="px-3 py-2">
@@ -108,7 +120,12 @@ export function MemberRow({
       <td className="px-3 py-2">
         {editing ? (
           <div className="flex flex-col gap-2">
-            <AccessPicker value={access} onChange={setAccess} projects={projects} />
+            <AccessPicker
+              value={access}
+              onChange={setAccess}
+              projects={projects}
+              allowAll={!scope.limited}
+            />
             <div className="flex gap-2">
               <button
                 type="button"

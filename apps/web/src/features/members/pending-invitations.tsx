@@ -3,10 +3,19 @@ import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { invitationsQuery } from "../../api/queries/members";
 import { ErrorText } from "../../components/field";
+import { accessSummary, canManageAccess, type Scope } from "./access";
 
 const buttonClass = "rounded border border-neutral-300 px-2 py-1 text-sm";
 
-export function PendingInvitations({ workspaceId }: { workspaceId: string }) {
+export function PendingInvitations({
+  workspaceId,
+  projects,
+  scope,
+}: {
+  workspaceId: string;
+  projects: { id: string; name: string }[];
+  scope: Scope;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const invitations = useQuery(invitationsQuery(workspaceId));
@@ -37,7 +46,14 @@ export function PendingInvitations({ workspaceId }: { workspaceId: string }) {
       <h2 className="text-lg font-medium">{t("members.pending.title")}</h2>
       {invitations.isError && <ErrorText>{t("common.error")}</ErrorText>}
       {invitations.data?.length === 0 && <p>{t("members.pending.empty")}</p>}
-      {(revoke.isError || resend.isError) && <ErrorText>{t("common.error")}</ErrorText>}
+      {revoke.isError && (
+        <ErrorText>
+          {revoke.error instanceof ApiError && revoke.error.status === 403
+            ? t("members.forbiddenAccess")
+            : t("common.error")}
+        </ErrorText>
+      )}
+      {resend.isError && <ErrorText>{t("common.error")}</ErrorText>}
       <ul className="flex flex-col gap-2">
         {invitations.data?.map((invitation) => (
           <li
@@ -46,6 +62,9 @@ export function PendingInvitations({ workspaceId }: { workspaceId: string }) {
           >
             <span className="font-medium">{invitation.email}</span>
             <span>{t(`roles.${invitation.roleKey}`, { defaultValue: invitation.roleKey })}</span>
+            <span>
+              {accessSummary(t, projects, invitation.projectIds, invitation.hasHiddenProjects)}
+            </span>
             <span className="text-neutral-500">
               {t("members.pending.expires", {
                 date: new Date(invitation.expiresAt).toLocaleDateString(),
@@ -59,13 +78,18 @@ export function PendingInvitations({ workspaceId }: { workspaceId: string }) {
               >
                 {t("members.pending.resend")}
               </button>
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => revoke.mutate(invitation.id)}
-              >
-                {t("members.pending.revoke")}
-              </button>
+              {canManageAccess(scope, {
+                all: invitation.projectIds === null,
+                hasHiddenProjects: invitation.hasHiddenProjects,
+              }) && (
+                <button
+                  type="button"
+                  className={buttonClass}
+                  onClick={() => revoke.mutate(invitation.id)}
+                >
+                  {t("members.pending.revoke")}
+                </button>
+              )}
             </span>
           </li>
         ))}
