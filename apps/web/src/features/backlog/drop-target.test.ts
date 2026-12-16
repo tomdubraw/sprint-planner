@@ -18,7 +18,16 @@ describe("resolveDrop", () => {
   });
 
   it("drops on the first task of another section without afterTaskId", () => {
-    expect(resolveDrop(sections, "x", "t1")).toEqual({ sprintId: "s2", beforeTaskId: "t1" });
+    expect(resolveDrop(sections, "x", "t1")).toStrictEqual({ sprintId: "s2", beforeTaskId: "t1" });
+  });
+
+  it("moves the last task of a section onto another section container", () => {
+    expect(resolveDrop(sections, "c", sectionDropId("s3"))).toEqual({ sprintId: "s3" });
+    expect(resolveDrop(sections, "y", sectionDropId("s1"))).toEqual({ sprintId: "s1" });
+  });
+
+  it("moves a task that is not last to the end of its own section via the container", () => {
+    expect(resolveDrop(sections, "a", sectionDropId("s1"))).toEqual({ sprintId: "s1" });
   });
 
   it("drops on an empty section container", () => {
@@ -35,7 +44,7 @@ describe("resolveDrop", () => {
       afterTaskId: "b",
       beforeTaskId: "c",
     });
-    expect(resolveDrop(sections, "a", "c")).toEqual({ sprintId: "s1", afterTaskId: "c" });
+    expect(resolveDrop(sections, "a", "c")).toStrictEqual({ sprintId: "s1", afterTaskId: "c" });
   });
 
   it("moving up inside a section inserts before the hovered task", () => {
@@ -44,7 +53,7 @@ describe("resolveDrop", () => {
       afterTaskId: "a",
       beforeTaskId: "b",
     });
-    expect(resolveDrop(sections, "c", "a")).toEqual({ sprintId: "s1", beforeTaskId: "a" });
+    expect(resolveDrop(sections, "c", "a")).toStrictEqual({ sprintId: "s1", beforeTaskId: "a" });
   });
 
   it("returns null when the order would not change", () => {

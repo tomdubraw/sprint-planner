@@ -13,6 +13,13 @@ describe("can", () => {
     expect(can(g, "task.update", { actorId: "u1", authorId: "u2" })).toBe(false);
     expect(can(g, "task.update")).toBe(false);
   });
+
+  it("denies a missing grant even on the actor's own resource", () => {
+    expect(can({}, "task.update", { actorId: "u1", authorId: "u1" })).toBe(false);
+    expect(can({ "task.move": "own" }, "task.update", { actorId: "u1", authorId: "u1" })).toBe(
+      false,
+    );
+  });
 });
 
 describe("validateGrants", () => {
@@ -24,9 +31,21 @@ describe("validateGrants", () => {
   });
   it("rejects invalid scopes and non-objects", () => {
     expect(() => validateGrants({ "task.update": "some" })).toThrow(/task\.update/);
-    expect(() => validateGrants(null)).toThrow();
+    expect(() => validateGrants(null)).toThrow("Grants must be an object");
+    expect(() => validateGrants("task.update")).toThrow("Grants must be an object");
+    expect(() => validateGrants([])).toThrow("Grants must be an object");
   });
   it("returns valid grants", () => {
     expect(validateGrants({ "task.update": "own" })).toEqual({ "task.update": "own" });
+  });
+  it("accepts 'own' on every scopable permission", () => {
+    const own = {
+      "task.update": "own",
+      "task.move": "own",
+      "task.delete": "own",
+      "comment.update": "own",
+      "comment.delete": "own",
+    };
+    expect(validateGrants(own)).toEqual(own);
   });
 });
