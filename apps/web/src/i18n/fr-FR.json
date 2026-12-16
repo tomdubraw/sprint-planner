@@ -108,5 +108,69 @@
       "noDestination": "Aucune destination",
       "invariantError": "Ce changement n'est pas autorisé : le tableau doit garder au moins une colonne « terminé » et une colonne non terminée."
     }
+  },
+  "backlog": {
+    "title": "Backlog",
+    "loadError": "Impossible de charger le backlog.",
+    "sprintTitle": "{{name}}",
+    "status": {
+      "planned": "planifié",
+      "active": "actif",
+      "closed": "clôturé"
+    },
+    "late_one": "en retard de {{count}} jour",
+    "late_other": "en retard de {{count}} jours",
+    "count": "{{done}} / {{total}} terminées",
+    "emptySprint": "Vide — glisser des tâches ici",
+    "emptyBacklog": "Le backlog est vide.",
+    "dragHandle": "Déplacer {{key}}",
+    "select": "Sélectionner {{key}}",
+    "unassigned": "Non assignée",
+    "priority": {
+      "low": "Basse",
+      "medium": "Moyenne",
+      "high": "Haute",
+      "urgent": "Urgente"
+    },
+    "createSprint": "+ Créer un sprint",
+    "backlogTitle": "Backlog ({{count}})",
+    "addTask": "+ Tâche",
+    "newTaskTitle": "Titre de la tâche",
+    "createTask": "Ajouter",
+    "start": "Démarrer",
+    "close": "Clôturer",
+    "delete": "Supprimer",
+    "deleteConfirm": "Supprimer ce sprint ? Ses tâches ({{count}}) retourneront dans le backlog.",
+    "deleteConfirmAction": "Supprimer le sprint",
+    "cancel": "Annuler",
+    "moveTo": "Déplacer vers…",
+    "moveToBacklog": "Backlog",
+    "selected": "{{count}} sélectionnée(s)",
+    "moveError": "Le déplacement a été refusé. Le backlog a été restauré.",
+    "actionError": "Cette action a échoué. Veuillez réessayer.",
+    "alreadyActive": "Un autre sprint est déjà actif.",
+    "closedSprints": "Sprints clôturés ({{count}})",
+    "expand": "Afficher {{name}}",
+    "collapse": "Masquer {{name}}",
+    "snapshotEmpty": "Aucune tâche dans ce sprint.",
+    "doneMark": "Terminée",
+    "startDialog": {
+      "title": "Démarrer {{name}}",
+      "name": "Nom",
+      "goal": "Objectif",
+      "startDate": "Date de début",
+      "endDate": "Date de fin",
+      "confirm": "Démarrer le sprint",
+      "invalidDates": "La date de fin ne peut pas précéder la date de début."
+    },
+    "closeDialog": {
+      "title": "Clôturer {{name}}",
+      "summary": "{{done}} tâche(s) terminée(s), {{unfinished}} non terminée(s).",
+      "destination": "Déplacer les tâches non terminées vers",
+      "newSprint": "Nouveau sprint",
+      "backlog": "Backlog",
+      "confirmOnly": "Toutes les tâches sont terminées. Clôturer ce sprint ?",
+      "confirm": "Clôturer"
+    }
   }
 }

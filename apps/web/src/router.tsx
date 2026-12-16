@@ -12,6 +12,7 @@ import { AcceptInvitationPage } from "./features/auth/accept-invitation-page";
 import { AppHeader } from "./features/auth/app-header";
 import { LoginPage } from "./features/auth/login-page";
 import { meQuery } from "./features/auth/me";
+import { BacklogPage } from "./features/backlog/backlog-page";
 import { MembersPage } from "./features/members/members-page";
 import { PlaceholderPage } from "./features/projects/placeholder-page";
 import { ProjectLayout } from "./features/projects/project-layout";
@@ -101,7 +102,10 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   const backlogRoute = createRoute({
     getParentRoute: () => projectRoute,
     path: "/backlog",
-    component: () => <PlaceholderPage tab="backlog" />,
+    component: function BacklogRoute() {
+      const { projectId } = backlogRoute.useParams();
+      return <BacklogPage projectId={projectId} />;
+    },
   });
   const boardRoute = createRoute({
     getParentRoute: () => projectRoute,

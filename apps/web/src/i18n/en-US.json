@@ -108,5 +108,69 @@
       "noDestination": "No destination",
       "invariantError": "This change is not allowed: the board needs at least one done column and one column that is not done."
     }
+  },
+  "backlog": {
+    "title": "Backlog",
+    "loadError": "The backlog could not be loaded.",
+    "sprintTitle": "{{name}}",
+    "status": {
+      "planned": "planned",
+      "active": "active",
+      "closed": "closed"
+    },
+    "late_one": "{{count}} day late",
+    "late_other": "{{count}} days late",
+    "count": "{{done}} / {{total}} done",
+    "emptySprint": "Empty — drag tasks here",
+    "emptyBacklog": "The backlog is empty.",
+    "dragHandle": "Drag {{key}}",
+    "select": "Select {{key}}",
+    "unassigned": "Unassigned",
+    "priority": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "createSprint": "+ Create a sprint",
+    "backlogTitle": "Backlog ({{count}})",
+    "addTask": "+ Task",
+    "newTaskTitle": "Task title",
+    "createTask": "Add",
+    "start": "Start",
+    "close": "Close sprint",
+    "delete": "Delete",
+    "deleteConfirm": "Delete this sprint? Its tasks ({{count}}) will return to the backlog.",
+    "deleteConfirmAction": "Delete the sprint",
+    "cancel": "Cancel",
+    "moveTo": "Move to…",
+    "moveToBacklog": "Backlog",
+    "selected": "{{count}} selected",
+    "moveError": "The move was refused. The backlog has been restored.",
+    "actionError": "This action failed. Please try again.",
+    "alreadyActive": "Another sprint is already active.",
+    "closedSprints": "Closed sprints ({{count}})",
+    "expand": "Show {{name}}",
+    "collapse": "Hide {{name}}",
+    "snapshotEmpty": "No task in this sprint.",
+    "doneMark": "Done",
+    "startDialog": {
+      "title": "Start {{name}}",
+      "name": "Name",
+      "goal": "Goal",
+      "startDate": "Start date",
+      "endDate": "End date",
+      "confirm": "Start the sprint",
+      "invalidDates": "The end date must not be before the start date."
+    },
+    "closeDialog": {
+      "title": "Close {{name}}",
+      "summary": "{{done}} task(s) done, {{unfinished}} not done.",
+      "destination": "Move unfinished tasks to",
+      "newSprint": "New sprint",
+      "backlog": "Backlog",
+      "confirmOnly": "All tasks are done. Close this sprint?",
+      "confirm": "Close sprint"
+    }
   }
 }

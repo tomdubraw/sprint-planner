@@ -1,0 +1,69 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { I18nextProvider } from "react-i18next";
+import { describe, expect, it, vi } from "vitest";
+import i18n from "../../i18n";
+import en from "../../i18n/en-US.json";
+import { CloseSprintDialog } from "./close-sprint-dialog";
+
+const planned = [
+  { id: "s3", name: "Sprint 3" },
+  { id: "s2", name: "Sprint 2" },
+];
+
+async function renderDialog(props: Partial<Parameters<typeof CloseSprintDialog>[0]> = {}) {
+  await i18n.changeLanguage("en-US");
+  const onConfirm = vi.fn();
+  render(
+    <I18nextProvider i18n={i18n}>
+      <CloseSprintDialog
+        sprintName="Sprint 1"
+        done={2}
+        unfinished={3}
+        plannedSprints={planned}
+        pending={false}
+        onConfirm={onConfirm}
+        onCancel={() => {}}
+        {...props}
+      />
+    </I18nextProvider>,
+  );
+  return onConfirm;
+}
+
+describe("CloseSprintDialog", () => {
+  it("preselects the first (next) planned sprint", async () => {
+    const onConfirm = await renderDialog({ plannedSprints: [...planned].reverse() });
+    expect(screen.getByLabelText(en.backlog.closeDialog.destination)).toHaveDisplayValue(
+      "Sprint 2",
+    );
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.closeDialog.confirm }));
+    expect(onConfirm).toHaveBeenCalledWith({ type: "sprint", sprintId: "s2" });
+  });
+
+  it("preselects a new sprint when none is planned", async () => {
+    const onConfirm = await renderDialog({ plannedSprints: [] });
+    expect(screen.getByLabelText(en.backlog.closeDialog.destination)).toHaveDisplayValue(
+      en.backlog.closeDialog.newSprint,
+    );
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.closeDialog.confirm }));
+    expect(onConfirm).toHaveBeenCalledWith({ type: "new-sprint" });
+  });
+
+  it("can send unfinished tasks back to the backlog", async () => {
+    const onConfirm = await renderDialog();
+    await userEvent.selectOptions(
+      screen.getByLabelText(en.backlog.closeDialog.destination),
+      en.backlog.closeDialog.backlog,
+    );
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.closeDialog.confirm }));
+    expect(onConfirm).toHaveBeenCalledWith({ type: "backlog" });
+  });
+
+  it("only asks for confirmation when every task is done", async () => {
+    const onConfirm = await renderDialog({ unfinished: 0 });
+    expect(screen.queryByLabelText(en.backlog.closeDialog.destination)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.closeDialog.confirm }));
+    expect(onConfirm).toHaveBeenCalledWith({ type: "backlog" });
+  });
+});
