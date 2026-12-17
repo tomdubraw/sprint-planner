@@ -50,6 +50,13 @@
       "when": 1797501550778,
       "tag": "0006_sour_golden_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797502704917,
+      "tag": "0007_funny_hiroim",
+      "breakpoints": true
     }
   ]
 }

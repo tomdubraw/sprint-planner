@@ -146,3 +146,22 @@ export const taskFieldValue = pgTable(
     index("task_field_value_field_idx").on(t.fieldId),
   ],
 );
+
+/** Commentaire d'une tâche, en Markdown. `seq` donne l'ordre d'écriture, même à la même milliseconde. */
+export const comment = pgTable(
+  "comment",
+  {
+    id: text("id").primaryKey(),
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity().notNull(),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    authorId: text("author_id")
+      .notNull()
+      .references(() => user.id),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    editedAt: timestamp("edited_at"),
+  },
+  (t) => [index("comment_task_created_idx").on(t.taskId, t.createdAt, t.seq)],
+);

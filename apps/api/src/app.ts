@@ -12,6 +12,7 @@ import { z } from "zod";
 import { activityRoutes } from "./activity/routes";
 import { type Auth, createAuth } from "./auth/auth";
 import { authRoutes } from "./auth/routes";
+import { commentRoutes } from "./comments/routes";
 import type { Config } from "./config";
 import { AppError, type ErrorCode } from "./errors";
 import { fieldRoutes } from "./fields/routes";
@@ -106,6 +107,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(labelRoutes);
   await app.register(relationRoutes);
   await app.register(fieldRoutes);
+  await app.register(commentRoutes);
   await app.register(sprintRoutes);
   await app.register(viewRoutes);
 
