@@ -1,11 +1,11 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { can, type Permission } from "@sp/permissions";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { type ActivityEntry, recordActivity } from "../activity/service";
-import { badRequest, conflict, forbidden, notFound } from "../errors";
-import { canSeeProject, loadMembership, type Membership } from "../http/access";
+import { badRequest, conflict, notFound } from "../errors";
+import { assertCan, canSeeProject, loadMembership, type Membership } from "../http/access";
+import { labelIdsByTask } from "../labels/service";
 import { rankAtEnd, rankBetween } from "./ranking";
 
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -93,15 +93,6 @@ async function lastBoardRank(tx: Tx, columnId: string) {
   return r?.rank ?? null;
 }
 
-function assertCan(m: Membership, permission: Permission, authorId?: string) {
-  const ok = can(
-    m.grants,
-    permission,
-    authorId === undefined ? undefined : { actorId: m.userId, authorId },
-  );
-  if (!ok) throw forbidden("Missing permission");
-}
-
 async function hasProjectAccess(
   db: Pick<Db, "select">,
   userId: string,
@@ -174,11 +165,12 @@ export function groupByParent(rows: TaskRow[]): Map<string, TaskRow[]> {
 export type TaskDetail = TaskDto & {
   parent: { id: string; key: string; title: string } | null;
   subtasks: Array<TaskDto & { done: boolean }>;
+  labelIds: string[];
 };
 
 async function toDetail(db: Db, t: TaskRow): Promise<TaskDetail> {
   const key = await projectKey(db, t.projectId);
-  const [parent, subtasks, columns] = await Promise.all([
+  const [parent, subtasks, columns, labels] = await Promise.all([
     t.parentId === null ? null : loadTask(db, t.parentId),
     db
       .select()
@@ -189,12 +181,14 @@ async function toDetail(db: Db, t: TaskRow): Promise<TaskDetail> {
       .select({ id: schema.column.id, isDone: schema.column.isDone })
       .from(schema.column)
       .where(eq(schema.column.projectId, t.projectId)),
+    labelIdsByTask(db, [t.id]),
   ]);
   const columnsById = new Map(columns.map((c) => [c.id, c]));
   return {
     ...toDto(t, key),
     parent: parent ? { id: parent.id, key: `${key}-${parent.number}`, title: parent.title } : null,
     subtasks: subtasks.map((s) => ({ ...toDto(s, key), done: isTaskDone(s, columnsById) })),
+    labelIds: labels.get(t.id) ?? [],
   };
 }
 

@@ -10,7 +10,8 @@ export type ActivityType =
   | "status_changed"
   | "sprint_changed"
   | "project_moved"
-  | "subtask_added";
+  | "subtask_added"
+  | "labels_changed";
 
 export type ActivityEntry = {
   taskId: string;

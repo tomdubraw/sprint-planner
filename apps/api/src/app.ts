@@ -15,6 +15,7 @@ import { authRoutes } from "./auth/routes";
 import type { Config } from "./config";
 import { AppError, type ErrorCode } from "./errors";
 import { invitationRoutes } from "./invitations/routes";
+import { labelRoutes } from "./labels/routes";
 import type { Mailer } from "./mailer";
 import { projectRoutes } from "./projects/routes";
 import { sprintRoutes } from "./sprints/routes";
@@ -100,6 +101,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(projectRoutes);
   await app.register(taskRoutes);
   await app.register(activityRoutes);
+  await app.register(labelRoutes);
   await app.register(sprintRoutes);
   await app.register(viewRoutes);
 

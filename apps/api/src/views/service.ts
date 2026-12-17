@@ -1,5 +1,6 @@
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, sql } from "drizzle-orm";
+import { labelIdsWhere } from "../labels/service";
 import { type SprintDto, toDto as toSprintDto } from "../sprints/service";
 import {
   groupByParent,
@@ -16,6 +17,7 @@ type TaskRow = typeof schema.task.$inferSelect;
 export type ViewTask = TaskDto & {
   parent: { id: string; key: string; title: string } | null;
   subtasks: { total: number; done: number };
+  labelIds: string[];
 };
 
 export type BacklogView = {
@@ -36,6 +38,7 @@ function viewTasks(
   subtasksOf: Map<string, TaskRow[]>,
   key: string,
   columnsById: Map<string, ColumnRow>,
+  labelsOf: Map<string, string[]>,
 ): Map<string, ViewTask> {
   const byId = new Map(all.map((t) => [t.id, t]));
   return new Map(
@@ -53,6 +56,7 @@ function viewTasks(
             total: subtasks.length,
             done: subtasks.filter((s) => isTaskDone(s, columnsById)).length,
           },
+          labelIds: labelsOf.get(t.id) ?? [],
         },
       ];
     }),
@@ -86,7 +90,8 @@ export async function getBacklog(db: Db, projectId: string): Promise<BacklogView
   // Les sections ne listent que les parentes ; les sous-tâches ne servent qu'aux décomptes.
   const parents = tasks.filter((t) => t.parentId === null);
   const subtasksOf = groupByParent(tasks);
-  const view = viewTasks(parents, tasks, subtasksOf, key, columnsById);
+  const labelsOf = await labelIdsWhere(db, eq(schema.task.projectId, projectId));
+  const view = viewTasks(parents, tasks, subtasksOf, key, columnsById, labelsOf);
   const bySprint = new Map<string | null, TaskRow[]>();
   for (const t of parents) {
     const list = bySprint.get(t.sprintId) ?? [];
@@ -141,7 +146,8 @@ export async function getBoard(db: Db, projectId: string): Promise<BoardView> {
     .where(eq(schema.task.sprintId, active.id))
     .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
   // Une sous-tâche est toujours dans le sprint de sa parente : `tasks` contient les deux.
-  const view = viewTasks(tasks, tasks, groupByParent(tasks), key, columnsById);
+  const labelsOf = await labelIdsWhere(db, eq(schema.task.sprintId, active.id));
+  const view = viewTasks(tasks, tasks, groupByParent(tasks), key, columnsById, labelsOf);
   return {
     sprint: toSprintDto(active),
     columns: columns.map((c) => ({

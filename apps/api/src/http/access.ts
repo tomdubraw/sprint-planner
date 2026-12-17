@@ -84,6 +84,16 @@ export async function loadMembership(
   };
 }
 
+/** 403 si `m` n'a pas `permission` ; avec `authorId`, la portée « les miennes » est évaluée. */
+export function assertCan(m: Membership, permission: Permission, authorId?: string) {
+  const ok = can(
+    m.grants,
+    permission,
+    authorId === undefined ? undefined : { actorId: m.userId, authorId },
+  );
+  if (!ok) throw forbidden("Missing permission");
+}
+
 export function canSeeProject(m: Membership, projectId: string): boolean {
   return m.projectAccess === "all" || m.projectAccess.projectIds.includes(projectId);
 }

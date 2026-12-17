@@ -1,7 +1,17 @@
 import { sql } from "drizzle-orm";
-import { bigint, index, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { task } from "./project";
+import { workspace } from "./workspace";
 
 /** Historique d'une tâche. `data` porte les noms au moment du changement. */
 export const taskActivity = pgTable(
@@ -23,4 +33,35 @@ export const taskActivity = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [index("task_activity_task_created_idx").on(t.taskId, t.createdAt)],
+);
+
+/** Label de l'espace. Le nom est unique sans tenir compte de la casse. */
+export const label = pgTable(
+  "label",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    color: text("color").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("label_workspace_name_unique").on(t.workspaceId, sql`lower(${t.name})`)],
+);
+
+export const taskLabel = pgTable(
+  "task_label",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    labelId: text("label_id")
+      .notNull()
+      .references(() => label.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.labelId] }),
+    index("task_label_label_idx").on(t.labelId),
+  ],
 );

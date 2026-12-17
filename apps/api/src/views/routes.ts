@@ -13,6 +13,7 @@ const projectParams = z.object({ projectId: z.string() });
 const viewTaskDto = taskDto.extend({
   parent: taskRef.nullable(),
   subtasks: z.object({ total: z.number().int(), done: z.number().int() }),
+  labelIds: z.array(z.string()),
 });
 
 export async function viewRoutes(root: FastifyInstance) {

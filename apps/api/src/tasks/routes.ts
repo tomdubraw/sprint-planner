@@ -47,6 +47,7 @@ export const taskRef = z.object({ id: z.string(), key: z.string(), title: z.stri
 export const taskDetailDto = taskDto.extend({
   parent: taskRef.nullable(),
   subtasks: z.array(taskDto.extend({ done: z.boolean() })),
+  labelIds: z.array(z.string()),
 });
 
 export async function taskRoutes(root: FastifyInstance) {
@@ -203,7 +204,10 @@ export async function taskRoutes(root: FastifyInstance) {
       preHandler: requireProject(),
       schema: {
         params: projectParams,
-        body: z.object({ taskIds: z.array(z.string()).min(1), sprintId: z.string().nullable() }),
+        body: z.object({
+          taskIds: z.array(z.string()).min(1).max(500),
+          sprintId: z.string().nullable(),
+        }),
         response: { 200: z.array(taskDto) },
       },
     },
