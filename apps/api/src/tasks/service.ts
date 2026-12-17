@@ -4,10 +4,12 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { type ActivityEntry, recordActivity } from "../activity/service";
 import { badRequest, conflict, notFound } from "../errors";
+import { type FieldValues, fieldValuesByTask } from "../fields/service";
 import { assertCan, canSeeProject, loadMembership, type Membership } from "../http/access";
 import { labelIdsByTask } from "../labels/service";
 import { listTaskRelations, type RelationDto } from "../relations/service";
 import { isTaskDone, type Tx } from "./done";
+import { lockProjects } from "./locks";
 import { rankAtEnd, rankBetween } from "./ranking";
 
 type TaskRow = typeof schema.task.$inferSelect;
@@ -34,16 +36,6 @@ export async function projectKey(db: Pick<Db, "select">, projectId: string): Pro
     .from(schema.project)
     .where(eq(schema.project.id, projectId));
   return (p as { key: string }).key;
-}
-
-export async function lockProjects(tx: Tx, ids: string[]) {
-  for (const id of [...ids].sort()) {
-    await tx
-      .select({ id: schema.project.id })
-      .from(schema.project)
-      .where(eq(schema.project.id, id))
-      .for("update");
-  }
 }
 
 /** Prend le prochain numéro du projet (verrou de ligne déjà tenu par la transaction). */
@@ -147,11 +139,12 @@ export type TaskDetail = TaskDto & {
   subtasks: Array<TaskDto & { done: boolean }>;
   labelIds: string[];
   relations: RelationDto[];
+  fieldValues: FieldValues;
 };
 
 async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> {
   const key = await projectKey(db, t.projectId);
-  const [parent, subtasks, columns, labels, relations] = await Promise.all([
+  const [parent, subtasks, columns, labels, relations, fieldValues] = await Promise.all([
     t.parentId === null ? null : loadTask(db, t.parentId),
     db
       .select()
@@ -164,6 +157,7 @@ async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> 
       .where(eq(schema.column.projectId, t.projectId)),
     labelIdsByTask(db, [t.id]),
     listTaskRelations(db, m, t.id),
+    fieldValuesByTask(db, [t.id]),
   ]);
   const columnsById = new Map(columns.map((c) => [c.id, c]));
   return {
@@ -172,6 +166,7 @@ async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> 
     subtasks: subtasks.map((s) => ({ ...toDto(s, key), done: isTaskDone(s, columnsById) })),
     labelIds: labels.get(t.id) ?? [],
     relations,
+    fieldValues: fieldValues.get(t.id) ?? {},
   };
 }
 
@@ -473,6 +468,13 @@ export async function moveTaskToProject(
         },
       });
     }
+    // Les champs sont ceux du projet d'origine : leurs valeurs ne suivent pas.
+    await tx.delete(schema.taskFieldValue).where(
+      inArray(
+        schema.taskFieldValue.taskId,
+        [current, ...subtasks].map((t) => t.id),
+      ),
+    );
     await recordActivity(tx, activity);
     return toDto(moved as TaskRow, toKey);
   });

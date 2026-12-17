@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -12,7 +14,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
-import { task } from "./project";
+import { project, task } from "./project";
 import { workspace } from "./workspace";
 
 /** Historique d'une tâche. `data` porte les noms au moment du changement. */
@@ -97,5 +99,50 @@ export const taskRelation = pgTable(
     ),
     check("task_relation_distinct", sql`${t.sourceTaskId} <> ${t.targetTaskId}`),
     index("task_relation_target_idx").on(t.targetTaskId),
+  ],
+);
+
+export const FIELD_TYPES = [
+  "text",
+  "number",
+  "date",
+  "select",
+  "multi_select",
+  "checkbox",
+] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+export type FieldOption = { id: string; label: string };
+
+/** Champ personnalisé d'un projet. Le nom est unique dans le projet, sans tenir compte de la casse. */
+export const customField = pgTable(
+  "custom_field",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type").$type<FieldType>().notNull(),
+    options: jsonb("options").$type<FieldOption[]>().notNull().default(sql`'[]'::jsonb`),
+    required: boolean("required").notNull().default(false),
+    position: integer("position").notNull(),
+  },
+  (t) => [uniqueIndex("custom_field_project_name_unique").on(t.projectId, sql`lower(${t.name})`)],
+);
+
+export const taskFieldValue = pgTable(
+  "task_field_value",
+  {
+    taskId: text("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    fieldId: text("field_id")
+      .notNull()
+      .references(() => customField.id, { onDelete: "cascade" }),
+    value: jsonb("value").$type<string | number | boolean | string[]>().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.fieldId] }),
+    index("task_field_value_field_idx").on(t.fieldId),
   ],
 );

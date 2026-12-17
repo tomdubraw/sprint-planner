@@ -1,5 +1,6 @@
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, sql } from "drizzle-orm";
+import { type FieldValues, fieldValuesWhere } from "../fields/service";
 import type { Membership } from "../http/access";
 import { labelIdsWhere } from "../labels/service";
 import { blockedTaskIds } from "../relations/service";
@@ -17,6 +18,7 @@ export type ViewTask = TaskDto & {
   labelIds: string[];
   /** Une tâche visible et non terminée la bloque. */
   blocked: boolean;
+  fieldValues: FieldValues;
 };
 
 export type BacklogView = {
@@ -39,6 +41,7 @@ function viewTasks(
   columnsById: Map<string, ColumnRow>,
   labelsOf: Map<string, string[]>,
   blocked: Set<string>,
+  fieldsOf: Map<string, FieldValues>,
 ): Map<string, ViewTask> {
   const byId = new Map(all.map((t) => [t.id, t]));
   return new Map(
@@ -58,6 +61,7 @@ function viewTasks(
           },
           labelIds: labelsOf.get(t.id) ?? [],
           blocked: blocked.has(t.id),
+          fieldValues: fieldsOf.get(t.id) ?? {},
         },
       ];
     }),
@@ -91,11 +95,12 @@ export async function getBacklog(db: Db, m: Membership, projectId: string): Prom
   // Les sections ne listent que les parentes ; les sous-tâches ne servent qu'aux décomptes.
   const parents = tasks.filter((t) => t.parentId === null);
   const subtasksOf = groupByParent(tasks);
-  const [labelsOf, blocked] = await Promise.all([
+  const [labelsOf, blocked, fieldsOf] = await Promise.all([
     labelIdsWhere(db, eq(schema.task.projectId, projectId)),
     blockedTaskIds(db, m, eq(schema.task.projectId, projectId)),
+    fieldValuesWhere(db, eq(schema.task.projectId, projectId)),
   ]);
-  const view = viewTasks(parents, tasks, subtasksOf, key, columnsById, labelsOf, blocked);
+  const view = viewTasks(parents, tasks, subtasksOf, key, columnsById, labelsOf, blocked, fieldsOf);
   const bySprint = new Map<string | null, TaskRow[]>();
   for (const t of parents) {
     const list = bySprint.get(t.sprintId) ?? [];
@@ -150,11 +155,21 @@ export async function getBoard(db: Db, m: Membership, projectId: string): Promis
     .where(eq(schema.task.sprintId, active.id))
     .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
   // Une sous-tâche est toujours dans le sprint de sa parente : `tasks` contient les deux.
-  const [labelsOf, blocked] = await Promise.all([
+  const [labelsOf, blocked, fieldsOf] = await Promise.all([
     labelIdsWhere(db, eq(schema.task.sprintId, active.id)),
     blockedTaskIds(db, m, eq(schema.task.sprintId, active.id)),
+    fieldValuesWhere(db, eq(schema.task.sprintId, active.id)),
   ]);
-  const view = viewTasks(tasks, tasks, groupByParent(tasks), key, columnsById, labelsOf, blocked);
+  const view = viewTasks(
+    tasks,
+    tasks,
+    groupByParent(tasks),
+    key,
+    columnsById,
+    labelsOf,
+    blocked,
+    fieldsOf,
+  );
   return {
     sprint: toSprintDto(active),
     columns: columns.map((c) => ({

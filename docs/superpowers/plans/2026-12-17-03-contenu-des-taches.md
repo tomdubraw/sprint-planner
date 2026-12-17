@@ -199,6 +199,7 @@ apps/web/src/
   - `validateValue(field, value: unknown): FieldValue` dans `values.ts` : texte ≤ 2000 caractères, nombre fini, date ISO `YYYY-MM-DD`, `select` = id d'option, `multi_select` = ids d'options sans doublon, `checkbox` = booléen ; sinon 400.
   - `PUT /api/tasks/:taskId/fields/:fieldId { value: FieldValue | null }` (`task.update`, portée auteur) ; `null` efface la valeur, refusé (400) si le champ est obligatoire. Champ d'un autre projet → 404. Activité `field_value_changed { field: name }`.
   - « Obligatoire » : la valeur ne peut pas être effacée, et le panneau signale un champ obligatoire vide. La création rapide n'est pas bloquée (décision de ce plan).
+  - Décisions prises à l'implémentation : nom de champ unique par projet sans casse (409), 50 champs par projet et 100 options par champ au plus, libellés d'options uniques sans casse ; `[]` et `""` valent effacement ; positions contiguës ; valeurs modifiables dans un sprint clôturé (comme les autres champs) ; **une tâche déplacée vers un autre projet perd ses valeurs de champs** (et celles de ses sous-tâches), et la confirmation de déplacement du front le dit.
   - `TaskDetail.fieldValues`, `ViewTask.fieldValues` (clé = id du champ).
 
 - [ ] **Step 1: Failing tests**

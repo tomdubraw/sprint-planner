@@ -13,7 +13,8 @@ export type ActivityType =
   | "subtask_added"
   | "labels_changed"
   | "relation_added"
-  | "relation_removed";
+  | "relation_removed"
+  | "field_value_changed";
 
 export type ActivityEntry = {
   taskId: string;

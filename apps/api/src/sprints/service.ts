@@ -4,8 +4,9 @@ import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { recordActivity } from "../activity/service";
 import { AppError, badRequest, conflict, notFound } from "../errors";
 import { groupByParent, isTaskDone, type Tx } from "../tasks/done";
+import { lockProjects } from "../tasks/locks";
 import { rankAtEnd } from "../tasks/ranking";
-import { carrySubtasks, lastPlanRank, lockProjects } from "../tasks/service";
+import { carrySubtasks, lastPlanRank } from "../tasks/service";
 
 type SprintRow = typeof schema.sprint.$inferSelect;
 

@@ -1160,6 +1160,9 @@ export interface paths {
                                     done: boolean;
                                 };
                             }[];
+                            fieldValues: {
+                                [key: string]: string | number | boolean | string[];
+                            };
                         };
                     };
                 };
@@ -1256,6 +1259,9 @@ export interface paths {
                                     done: boolean;
                                 };
                             }[];
+                            fieldValues: {
+                                [key: string]: string | number | boolean | string[];
+                            };
                         };
                     };
                 };
@@ -1995,6 +2001,226 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{projectId}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                            options: {
+                                id: string;
+                                label: string;
+                            }[];
+                            required: boolean;
+                            position: number;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @enum {string} */
+                        type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                        options?: string[];
+                        required?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                            options: {
+                                id: string;
+                                label: string;
+                            }[];
+                            required: boolean;
+                            position: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}/fields/{fieldId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    fieldId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    fieldId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        required?: boolean;
+                        position?: number;
+                        options?: {
+                            id?: string;
+                            label: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                            options: {
+                                id: string;
+                                label: string;
+                            }[];
+                            required: boolean;
+                            position: number;
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/fields/{fieldId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                    fieldId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        value: (string | number | boolean | string[]) | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            value: (string | number | boolean | string[]) | null;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{projectId}/sprints": {
         parameters: {
             query?: never;
@@ -2385,6 +2611,9 @@ export interface paths {
                                     };
                                     labelIds: string[];
                                     blocked: boolean;
+                                    fieldValues: {
+                                        [key: string]: string | number | boolean | string[];
+                                    };
                                 }[];
                                 counts: {
                                     total: number;
@@ -2423,6 +2652,9 @@ export interface paths {
                                     };
                                     labelIds: string[];
                                     blocked: boolean;
+                                    fieldValues: {
+                                        [key: string]: string | number | boolean | string[];
+                                    };
                                 }[];
                             };
                             closedSprints: {
@@ -2519,6 +2751,9 @@ export interface paths {
                                     };
                                     labelIds: string[];
                                     blocked: boolean;
+                                    fieldValues: {
+                                        [key: string]: string | number | boolean | string[];
+                                    };
                                 }[];
                             }[];
                         };

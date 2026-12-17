@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { fieldValue } from "../fields/routes";
 import { requireProject } from "../http/access";
 import { columnDto } from "../projects/routes";
 import { sprintDto } from "../sprints/routes";
@@ -15,6 +16,7 @@ const viewTaskDto = taskDto.extend({
   subtasks: z.object({ total: z.number().int(), done: z.number().int() }),
   labelIds: z.array(z.string()),
   blocked: z.boolean(),
+  fieldValues: z.record(z.string(), fieldValue),
 });
 
 export async function viewRoutes(root: FastifyInstance) {

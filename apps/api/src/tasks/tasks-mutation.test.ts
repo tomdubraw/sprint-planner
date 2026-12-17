@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMembership } from "../http/access";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
-import { getTaskDetail, lockProjects, updateTask } from "./service";
+import { lockProjects } from "./locks";
+import { getTaskDetail, updateTask } from "./service";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 type Task = {

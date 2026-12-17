@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { fieldValue } from "../fields/routes";
 import { requireProject } from "../http/access";
 import { relationDto } from "../relations/routes";
 import {
@@ -50,6 +51,7 @@ export const taskDetailDto = taskDto.extend({
   subtasks: z.array(taskDto.extend({ done: z.boolean() })),
   labelIds: z.array(z.string()),
   relations: z.array(relationDto),
+  fieldValues: z.record(z.string(), fieldValue),
 });
 
 export async function taskRoutes(root: FastifyInstance) {
