@@ -325,5 +325,21 @@
   "filters": {
     "search": "Filtrer les tâches",
     "assignees": "Filtrer par assigné"
+  },
+  "richText": {
+    "toolbar": "Mise en forme",
+    "bold": "Gras",
+    "italic": "Italique",
+    "strike": "Barré",
+    "code": "Code en ligne",
+    "heading": "Titre",
+    "bulletList": "Liste à puces",
+    "orderedList": "Liste numérotée",
+    "taskList": "Liste de cases à cocher",
+    "quote": "Citation",
+    "codeBlock": "Bloc de code",
+    "link": "Lien",
+    "linkPrompt": "Adresse du lien (http, https ou mailto)",
+    "checkboxLabel": "Case à cocher : {{text}}"
   }
 }

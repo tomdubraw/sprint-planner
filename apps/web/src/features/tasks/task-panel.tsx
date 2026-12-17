@@ -7,14 +7,7 @@ import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
 import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, lazy, type ReactNode, Suspense, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ApiError, api } from "@/api/client";
@@ -42,6 +35,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { useCan } from "../permissions/use-can";
@@ -50,6 +44,14 @@ import { TaskDateProperty } from "./task-date-property";
 const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
 const UNASSIGNED = "__none__";
 const FIELD_ATTR = "data-task-field";
+
+// TipTap is heavy: it loads with the first open task panel, not with the app.
+const RichTextEditor = lazy(() =>
+  import("@/components/rich-text/rich-text-editor").then((m) => ({ default: m.RichTextEditor })),
+);
+const RichText = lazy(() =>
+  import("@/components/rich-text/rich-text").then((m) => ({ default: m.RichText })),
+);
 
 type Option = { value: string; label: string; icon: ReactNode };
 
@@ -195,44 +197,55 @@ function Header({
 
 function Description({
   value,
-  onChange,
-  onCommit,
-  onKeyDown,
-  disabled,
+  editable,
   label,
   placeholder,
+  onChange,
+  onCommit,
+  onCancel,
 }: {
   value: string;
-  onChange: (value: string) => void;
-  onCommit: () => void;
-  onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
-  disabled: boolean;
+  editable: boolean;
   label: string;
   placeholder: string;
+  onChange: (markdown: string) => void;
+  onCommit: () => void;
+  onCancel: () => void;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  // Grow with the content instead of scrolling inside a fixed box.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is what changes the height
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+  const fallback = <Skeleton className="h-24 w-full" />;
+  if (!editable)
+    return (
+      <section aria-label={label} className="px-2">
+        {value !== "" && (
+          <Suspense fallback={fallback}>
+            <RichText markdown={value} />
+          </Suspense>
+        )}
+      </section>
+    );
   return (
-    <textarea
-      ref={ref}
-      aria-label={label}
-      rows={3}
-      className="min-h-24 w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-1.5 text-sm outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:border-transparent"
-      placeholder={disabled ? undefined : placeholder}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={onKeyDown}
-      onBlur={onCommit}
+    // biome-ignore lint/a11y/noStaticElementInteractions: focusout bubbles from the editor and its toolbar
+    <div
       {...{ [FIELD_ATTR]: "" }}
-    />
+      // The description saves when focus leaves the whole editor (toolbar included).
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) onCommit();
+      }}
+    >
+      <Suspense fallback={fallback}>
+        <RichTextEditor
+          value={value}
+          placeholder={placeholder}
+          ariaLabel={label}
+          onChange={onChange}
+          onSubmit={() => {
+            // Leaving the field saves it; a second save path would send the same PATCH twice.
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          }}
+          onCancel={onCancel}
+        />
+      </Suspense>
+    </div>
   );
 }
 
@@ -258,7 +271,8 @@ function TaskBody({
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const cancelled = useRef(false);
-  const descCancelled = useRef(false);
+  // Bumped to remount the editor on its original text when an edit is cancelled.
+  const [descEpoch, setDescEpoch] = useState(0);
 
   const target = { authorId: task.authorId };
   const canUpdate = can("task.update", target);
@@ -412,22 +426,17 @@ function TaskBody({
             onBlur={commitTitle}
           />
           <Description
+            key={descEpoch}
             label={t("task.description")}
             placeholder={t("task.descriptionPlaceholder")}
-            value={description}
-            disabled={!canUpdate}
+            value={task.description ?? ""}
+            editable={canUpdate}
             onChange={setDescription}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              descCancelled.current = true;
+            onCancel={() => {
               setDescription(task.description ?? "");
-              e.currentTarget.blur();
+              setDescEpoch((n) => n + 1);
             }}
             onCommit={() => {
-              if (descCancelled.current) {
-                descCancelled.current = false;
-                return;
-              }
               if (description !== (task.description ?? ""))
                 patch.mutate({ description: description === "" ? null : description });
             }}
@@ -527,7 +536,7 @@ export function TaskPanel({
         className="w-full gap-0 sm:max-w-none md:w-[720px] md:max-w-[720px]"
         onEscapeKeyDown={(event) => {
           // Escape inside the title or description cancels the edit, it does not close the panel.
-          if (event.target instanceof HTMLElement && event.target.hasAttribute(FIELD_ATTR))
+          if (event.target instanceof HTMLElement && event.target.closest(`[${FIELD_ATTR}]`))
             event.preventDefault();
         }}
       >

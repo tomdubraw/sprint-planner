@@ -29,6 +29,17 @@ Element.prototype.scrollIntoView = () => {};
 Element.prototype.hasPointerCapture = () => false;
 Element.prototype.setPointerCapture = () => {};
 Element.prototype.releasePointerCapture = () => {};
+// ProseMirror (TipTap) measures the caret with these when it scrolls the selection into view.
+const emptyRects = () =>
+  ({
+    length: 0,
+    item: () => null,
+    [Symbol.iterator]: [][Symbol.iterator],
+  }) as unknown as DOMRectList;
+Element.prototype.getClientRects = emptyRects;
+Range.prototype.getClientRects = emptyRects;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+document.elementFromPoint = () => null;
 
 // The default 1000 ms is too tight on a loaded machine or CI.
 configure({ asyncUtilTimeout: 3000 });

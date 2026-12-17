@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -27,7 +27,11 @@ const base = {
   updatedAt: "2026-12-01T00:00:00.000Z",
 };
 
-function setup(role: "admin" | "reader", extra: Parameters<typeof server.use> = []) {
+function setup(
+  role: "admin" | "reader",
+  extra: Parameters<typeof server.use> = [],
+  detail: Omit<typeof base, "description"> & { description: string | null } = base,
+) {
   server.use(
     ...capabilityHandlers(role),
     http.get("/api/projects/p1", () => HttpResponse.json(project)),
@@ -44,7 +48,7 @@ function setup(role: "admin" | "reader", extra: Parameters<typeof server.use> = 
         { id: "c2", projectId: "p1", name: "Done", isDone: true, position: 1 },
       ]),
     ),
-    http.get("/api/tasks/t1", () => HttpResponse.json(base)),
+    http.get("/api/tasks/t1", () => HttpResponse.json(detail)),
     http.get("/api/workspaces/w1/members", () =>
       HttpResponse.json([
         { userId: "u9", name: "Marie", image: null, roleKey: "editor", projectAccess: "all" },
@@ -59,6 +63,14 @@ function setup(role: "admin" | "reader", extra: Parameters<typeof server.use> = 
     ),
     ...extra,
   );
+}
+
+function caretAtEnd(box: HTMLElement) {
+  const range = document.createRange();
+  range.selectNodeContents(box.lastElementChild ?? box);
+  range.collapse(false);
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(range);
 }
 
 const open = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
@@ -99,20 +111,114 @@ describe("task panel", () => {
     expect(bodies).toEqual([{ title: "Export CSV" }]);
   });
 
-  it("cancels the description edit on Escape without closing the panel", async () => {
-    let saved = false;
+  it("saves the description as Markdown when the field loses focus", async () => {
+    const bodies: unknown[] = [];
     setup("admin", [
-      http.patch("/api/tasks/t1", () => {
-        saved = true;
+      http.patch("/api/tasks/t1", async ({ request }) => {
+        bodies.push(await request.json());
         return HttpResponse.json(base);
       }),
     ]);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    await userEvent.type(description, "Ship it");
+    await userEvent.click(await screen.findByRole("button", { name: en.richText.bold }));
+    expect(bodies).toEqual([]);
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await waitFor(() => expect(bodies).toEqual([{ description: "Ship it" }]));
+  });
+
+  it("clears the description with null", async () => {
+    const bodies: unknown[] = [];
+    const detail = { ...base, description: "gone" };
+    setup(
+      "admin",
+      [
+        http.patch("/api/tasks/t1", async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json(base);
+        }),
+      ],
+      detail,
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    await userEvent.click(description);
+    await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await waitFor(() => expect(bodies).toEqual([{ description: null }]));
+  });
+
+  it("does not save a description that was only normalised by the editor", async () => {
+    let patched = 0;
+    const detail = { ...base, description: "* a\n* b\n\n__strong__ and *em*\n\n***" };
+    setup(
+      "admin",
+      [
+        http.patch("/api/tasks/t1", () => {
+          patched += 1;
+          return HttpResponse.json(base);
+        }),
+      ],
+      detail,
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    expect(description).toHaveTextContent("strong and em");
+    await userEvent.click(description);
+    expect(description).toHaveFocus();
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    expect(description).not.toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(patched).toBe(0);
+  });
+
+  it("cancels the description edit on Escape without closing the panel or saving", async () => {
+    let saved = false;
+    const detail = { ...base, description: "Original" };
+    setup(
+      "admin",
+      [
+        http.patch("/api/tasks/t1", () => {
+          saved = true;
+          return HttpResponse.json(base);
+        }),
+      ],
+      detail,
+    );
     const { router } = await renderApp("/p/p1/backlog?taskId=t1");
-    const description = await screen.findByLabelText(en.task.description);
-    await userEvent.type(description, "Draft{Escape}");
-    expect(description).toHaveValue("");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    await userEvent.click(description);
+    caretAtEnd(description);
+    await userEvent.keyboard(" draft");
+    expect(description).toHaveTextContent("Original draft");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: en.task.description })).toHaveTextContent(
+        /^Original$/,
+      ),
+    );
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(saved).toBe(false);
     expect(router.state.location.search).toMatchObject({ taskId: "t1" });
+  });
+
+  it("saves the description on Ctrl+Enter once", async () => {
+    const bodies: unknown[] = [];
+    setup("admin", [
+      http.patch("/api/tasks/t1", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(base);
+      }),
+    ]);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.type(await screen.findByRole("textbox", { name: en.task.description }), "Done");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(bodies).toEqual([{ description: "Done" }]);
   });
 
   it("sends nothing when the current status is picked again", async () => {
@@ -292,11 +398,22 @@ describe("task panel", () => {
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty("taskId"));
   });
 
+  it("shows the rendered description without any editing control to a reader", async () => {
+    setup("reader", [], { ...base, description: "**Bold** <img src=x onerror=alert(1)>" });
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const region = await screen.findByRole("region", { name: en.task.description });
+    expect(await within(region).findByText("Bold")).toBeInTheDocument();
+    expect(region.querySelector("strong")).not.toBeNull();
+    expect(region.querySelector("img")).toBeNull();
+    expect(region.querySelector("[contenteditable=true]")).toBeNull();
+    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: en.task.description })).not.toBeInTheDocument();
+  });
+
   it("disables every field and hides the menu for a reader", async () => {
     setup("reader");
     await renderApp("/p/p1/backlog?taskId=t1");
     expect(await screen.findByLabelText(en.task.title)).toBeDisabled();
-    expect(await screen.findByLabelText(en.task.description)).toBeDisabled();
     for (const label of [en.task.status, en.task.priorityLabel, en.task.assignee])
       expect(await open(label)).toBeDisabled();
     expect(await open(en.task.startDate)).toBeDisabled();

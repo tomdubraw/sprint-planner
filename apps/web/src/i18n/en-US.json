@@ -325,5 +325,21 @@
   "filters": {
     "search": "Filter tasks",
     "assignees": "Filter by assignee"
+  },
+  "richText": {
+    "toolbar": "Formatting",
+    "bold": "Bold",
+    "italic": "Italic",
+    "strike": "Strikethrough",
+    "code": "Inline code",
+    "heading": "Heading",
+    "bulletList": "Bulleted list",
+    "orderedList": "Numbered list",
+    "taskList": "Checklist",
+    "quote": "Quote",
+    "codeBlock": "Code block",
+    "link": "Link",
+    "linkPrompt": "Link address (http, https or mailto)",
+    "checkboxLabel": "Checkbox: {{text}}"
   }
 }
