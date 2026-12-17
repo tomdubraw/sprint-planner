@@ -43,7 +43,10 @@ import { useIconHover } from "@/lib/use-icon-hover";
 import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
 import { FIELD_ATTR } from "./field-attr";
+import { useOpenSubtasksWarning } from "./subtasks";
+import { SubtasksBlock } from "./subtasks-block";
 import { TaskDateProperty } from "./task-date-property";
+import { useTaskParam } from "./use-task-param";
 
 const UNASSIGNED = "__none__";
 
@@ -160,18 +163,38 @@ function MoreMenu({ onDelete }: { onDelete: () => void }) {
 
 function Header({
   taskKey,
+  parent,
   actions,
   onClose,
 }: {
   taskKey?: string;
+  /** Set on a subtask: a link back to its parent. */
+  parent?: { id: string; key: string; title: string } | null;
   actions?: ReactNode;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { ref, triggerProps } = useIconHover();
+  const { openTask } = useTaskParam();
   return (
     <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-      <span className="font-mono text-sm text-muted-foreground">{taskKey}</span>
+      <span className="flex items-center gap-1 font-mono text-sm text-muted-foreground">
+        {parent && (
+          <>
+            <button
+              type="button"
+              title={parent.title}
+              aria-label={t("subtasks.openParent", { key: parent.key })}
+              className="rounded underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => openTask(parent.id)}
+            >
+              {parent.key}
+            </button>
+            <span aria-hidden>/</span>
+          </>
+        )}
+        {taskKey}
+      </span>
       <div className="flex items-center gap-1">
         {actions}
         <Button
@@ -258,6 +281,7 @@ function TaskBody({
   const client = useQueryClient();
   const can = useCan(workspaceId);
   const columns = useQuery(columnsQuery(projectId));
+  const warnOpenSubtasks = useOpenSubtasksWarning();
   const members = useQuery({ ...membersQuery(workspaceId), enabled: workspaceId !== "" });
   const backlog = useQuery(backlogQuery(projectId));
   const [title, setTitle] = useState(task.title);
@@ -310,7 +334,13 @@ function TaskBody({
       if (!response.ok) throw new ApiError(response.status);
     },
     onMutate: () => setError(null),
-    onSuccess: refresh,
+    onSuccess: async (_data, columnId) => {
+      // Allowed, but the parent now looks done while some of its subtasks are not.
+      const isDone = (id: string) => columns.data?.find((c) => c.id === id)?.isDone === true;
+      if (isDone(columnId) && !isDone(task.columnId))
+        warnOpenSubtasks(task.subtasks.filter((subtask) => !subtask.done).length);
+      await refresh();
+    },
     onError: async () => {
       setError(t("task.saveError"));
       await refresh();
@@ -400,6 +430,7 @@ function TaskBody({
     <>
       <Header
         taskKey={task.key}
+        parent={task.parent}
         onClose={onClose}
         actions={
           <>
@@ -437,6 +468,9 @@ function TaskBody({
                 patch.mutate({ description: description === "" ? null : description });
             }}
           />
+          {task.parent === null && (
+            <SubtasksBlock task={task} workspaceId={workspaceId} projectId={projectId} />
+          )}
           <ActivityTabs taskId={task.id} workspaceId={workspaceId} />
         </div>
         <div className="flex shrink-0 flex-col gap-1 border-t p-4 md:w-64 md:border-t-0 md:border-l md:overflow-y-auto">
@@ -490,7 +524,11 @@ function TaskBody({
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("task.delete")}</DialogTitle>
-            <DialogDescription>{t("task.deleteDescription")}</DialogDescription>
+            <DialogDescription>
+              {task.subtasks.length > 0
+                ? t("subtasks.deleteDescription", { count: task.subtasks.length })
+                : t("task.deleteDescription")}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>

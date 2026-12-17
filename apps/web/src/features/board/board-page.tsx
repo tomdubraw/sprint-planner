@@ -30,6 +30,7 @@ import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { ListView } from "../list/list-view";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
+import { heldBackParents, useOpenSubtasksWarning } from "../tasks/subtasks";
 import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
 import { useTaskParam } from "../tasks/use-task-param";
 import { boardCollision } from "./board-collision";
@@ -77,8 +78,17 @@ export function BoardPage({ projectId }: { projectId: string }) {
     }
     return { tasks, targets };
   });
+  const warnOpenSubtasks = useOpenSubtasksWarning();
   const move = useMutation({
-    mutationFn: async ({ taskId, body }: { taskId: string; body: MoveBoardBody }) => {
+    mutationFn: async ({
+      taskId,
+      body,
+    }: {
+      taskId: string;
+      body: MoveBoardBody;
+      /** Open subtasks of a parent that enters a done column: warned about once the move is saved. */
+      openSubtasks: number;
+    }) => {
       const { response } = await api.POST("/api/tasks/{taskId}/move-board", {
         params: { path: { taskId } },
         body,
@@ -92,6 +102,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
       if (previous) client.setQueryData(key, applyBoardMove(previous, taskId, body));
       return { previous };
     },
+    onSuccess: (_data, { openSubtasks }) => warnOpenSubtasks(openSubtasks),
     onError: (_error, _variables, context) => {
       if (context?.previous) client.setQueryData(key, context.previous);
       setError(t("board.moveError"));
@@ -156,7 +167,12 @@ export function BoardPage({ projectId }: { projectId: string }) {
   }));
   const dragged = activeId ? flat.find((task) => task.id === activeId) : undefined;
   const visibleTasks = visible.flatMap((column) => column.tasks);
-  const done = columns.filter((c) => c.isDone).reduce((n, c) => n + c.tasks.length, 0);
+  // Subtasks are cards of their own, but the sprint counts (and the API) are about parents.
+  const parents = flat.filter((task) => task.parent === null);
+  const doneColumnIds = new Set(columns.filter((c) => c.isDone).map((c) => c.id));
+  const openSubtasks = heldBackParents(parents, doneColumnIds);
+  const done =
+    parents.filter((task) => doneColumnIds.has(task.columnId)).length - openSubtasks.length;
 
   function setView(next: View) {
     localStorage.setItem(viewKey(projectId), next);
@@ -207,7 +223,14 @@ export function BoardPage({ projectId }: { projectId: string }) {
           beforeTaskId: projected.beforeTaskId,
         }
       : resolveBoardDrop(columns, taskId, String(event.over.id));
-    if (body) move.mutate({ taskId, body });
+    if (!body) return;
+    // Entering a done column with subtasks still open is allowed, but worth a warning.
+    const enters = doneColumnIds.has(body.columnId) && !doneColumnIds.has(active.columnId);
+    move.mutate({
+      taskId,
+      body,
+      openSubtasks: enters ? active.subtasks.total - active.subtasks.done : 0,
+    });
   }
 
   return (
@@ -279,7 +302,8 @@ export function BoardPage({ projectId }: { projectId: string }) {
         <CloseSprintDialog
           sprintName={sprint.name}
           done={done}
-          unfinished={flat.length - done}
+          unfinished={parents.length - done}
+          openSubtasks={openSubtasks}
           plannedSprints={planned}
           pending={close.isPending}
           onCancel={() => setClosing(false)}

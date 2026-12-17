@@ -28,6 +28,8 @@ function task(id: string, number: number, title: string, sprintId: string | null
     dueDate: null,
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
+    parent: null,
+    subtasks: { total: 0, done: 0 },
     ...extra,
   };
 }
@@ -83,13 +85,20 @@ function setup(
     ...(typeof role === "string" ? capabilityHandlers(role) : grantHandlers(role)),
     http.get("/api/projects/p1", () => HttpResponse.json(project)),
     http.get("/api/projects/p1/backlog", () => HttpResponse.json(backlog(withActive))),
+    http.get("/api/projects/p1/columns", () =>
+      HttpResponse.json([
+        { id: "c1", projectId: "p1", name: "To do", isDone: false, position: 0 },
+        { id: "c2", projectId: "p1", name: "Done", isDone: true, position: 1 },
+      ]),
+    ),
     http.get("/api/workspaces/w1/members", () =>
       HttpResponse.json([
         { userId: "u9", name: "Marie", image: null, roleKey: "editor", projectAccess: "all" },
       ]),
     ),
-    ...extra,
   );
+  // A later `use` call wins over earlier handlers, so extras may override the defaults.
+  server.use(...extra);
 }
 
 describe("backlog page", () => {
@@ -604,6 +613,120 @@ describe("backlog page", () => {
       within(dialog).getByRole("button", { name: en.backlog.closeDialog.confirm }),
     );
     expect(await screen.findByText("Sprint 1 completed.")).toBeInTheDocument();
+  });
+
+  it("shows the subtask counter on a parent row only", async () => {
+    setup("admin", true, [
+      http.get("/api/projects/p1/backlog", () =>
+        HttpResponse.json({
+          sprints: [],
+          backlog: {
+            tasks: [
+              task("t1", 1, "Export PDF", null, { subtasks: { total: 3, done: 2 } }),
+              task("t2", 2, "Plain", null),
+            ],
+          },
+          closedSprints: [],
+        }),
+      ),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const parent = (await screen.findByText("Export PDF")).closest("li");
+    expect(parent).not.toBeNull();
+    expect(
+      within(parent as HTMLElement).getByLabelText(
+        en.subtasks.counter_other.replace("{{count}}", "2").replace("{{total}}", "3"),
+      ),
+    ).toHaveTextContent("2/3");
+    const plain = screen.getByText("Plain").closest("li");
+    expect(within(plain as HTMLElement).queryByLabelText(/subtasks done/)).not.toBeInTheDocument();
+  });
+
+  it("lists, in the close dialog, the done parents counted unfinished for their open subtasks", async () => {
+    const parent = task("t1", 1, "Export PDF", "s1", {
+      columnId: "c2",
+      subtasks: { total: 3, done: 1 },
+    });
+    const finished = task("t4", 4, "Finished", "s1", { columnId: "c2" });
+    const active = sprint("s1", 1, "active", [parent, finished]);
+    active.counts = { total: 2, done: 1 };
+    setup("admin", true, [
+      http.get("/api/projects/p1/backlog", () =>
+        HttpResponse.json({ sprints: [active], backlog: { tasks: [] }, closedSprints: [] }),
+      ),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const section = await screen.findByRole("region", { name: "Sprint 1" });
+    await userEvent.click(within(section).getByRole("button", { name: en.backlog.close }));
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      await within(dialog).findByText(
+        en.backlog.closeDialog.openSubtasks_other
+          .replace("{{key}}", "APP-1")
+          .replace("{{count}}", "2"),
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).queryByText(/APP-4/)).not.toBeInTheDocument();
+  });
+
+  describe("close dialog while the columns load", () => {
+    const parent = task("t1", 1, "Export PDF", "s1", {
+      columnId: "c2",
+      subtasks: { total: 3, done: 1 },
+    });
+    const active = { ...sprint("s1", 1, "active", [parent]), counts: { total: 1, done: 0 } };
+    let release = () => {};
+    function setupGated() {
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      setup("admin", true, [
+        http.get("/api/projects/p1/backlog", () =>
+          HttpResponse.json({ sprints: [active], backlog: { tasks: [] }, closedSprints: [] }),
+        ),
+        http.get("/api/projects/p1/columns", async () => {
+          await gate;
+          return HttpResponse.json([
+            { id: "c1", projectId: "p1", name: "To do", isDone: false, position: 0 },
+            { id: "c2", projectId: "p1", name: "Done", isDone: true, position: 1 },
+          ]);
+        }),
+      ]);
+    }
+    const openClose = async () => {
+      await renderApp("/p/p1/backlog");
+      const section = await screen.findByRole("region", { name: "Sprint 1" });
+      await userEvent.click(within(section).getByRole("button", { name: en.backlog.close }));
+      return screen.findByRole("dialog");
+    };
+    const heldBack = en.backlog.closeDialog.openSubtasks_other
+      .replace("{{key}}", "APP-1")
+      .replace("{{count}}", "2");
+
+    it("opens at once and lists the held-back parents when the columns arrive", async () => {
+      setupGated();
+      const dialog = await openClose();
+      expect(within(dialog).queryByText(heldBack)).not.toBeInTheDocument();
+      release();
+      expect(await within(dialog).findByText(heldBack)).toBeInTheDocument();
+    });
+
+    it("can be confirmed before the columns arrive", async () => {
+      let closed = false;
+      setupGated();
+      server.use(
+        http.post("/api/sprints/s1/close", () => {
+          closed = true;
+          return HttpResponse.json({});
+        }),
+      );
+      const dialog = await openClose();
+      await userEvent.click(
+        within(dialog).getByRole("button", { name: en.backlog.closeDialog.confirm }),
+      );
+      await waitFor(() => expect(closed).toBe(true));
+      release();
+    });
   });
 
   it("keeps the dialog open and toasts when completing a sprint fails", async () => {

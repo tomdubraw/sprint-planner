@@ -27,6 +27,9 @@ const base = {
   updatedAt: "2026-12-01T00:00:00.000Z",
 };
 
+/** The task as a backlog row. */
+const listed = { ...base, parent: null, subtasks: { total: 0, done: 0 } };
+
 function setup(
   role: "admin" | "reader",
   extra: Parameters<typeof server.use> = [],
@@ -38,7 +41,7 @@ function setup(
     http.get("/api/projects/p1/backlog", () =>
       HttpResponse.json({
         sprints: [],
-        backlog: { tasks: [base] },
+        backlog: { tasks: [listed] },
         closedSprints: [],
       }),
     ),
@@ -48,7 +51,7 @@ function setup(
         { id: "c2", projectId: "p1", name: "Done", isDone: true, position: 1 },
       ]),
     ),
-    http.get("/api/tasks/t1", () => HttpResponse.json(detail)),
+    http.get("/api/tasks/t1", () => HttpResponse.json({ parent: null, subtasks: [], ...detail })),
     http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
     http.get("/api/tasks/t1/activity", () =>
       HttpResponse.json([
@@ -349,7 +352,9 @@ describe("task panel", () => {
       }),
     ]);
     server.use(
-      http.get("/api/tasks/t1", () => HttpResponse.json({ ...base, dueDate: "2026-12-10" })),
+      http.get("/api/tasks/t1", () =>
+        HttpResponse.json({ ...base, parent: null, subtasks: [], dueDate: "2026-12-10" }),
+      ),
     );
     await renderApp("/p/p1/backlog?taskId=t1");
     expect(await open(en.task.startDate)).toHaveTextContent(en.task.noDate);
@@ -454,7 +459,11 @@ describe("task panel", () => {
         return HttpResponse.json(base);
       }),
     ]);
-    server.use(http.get("/api/tasks/t1", () => HttpResponse.json({ ...base, assigneeId: "u9" })));
+    server.use(
+      http.get("/api/tasks/t1", () =>
+        HttpResponse.json({ ...base, parent: null, subtasks: [], assigneeId: "u9" }),
+      ),
+    );
     await renderApp("/p/p1/backlog?taskId=t1");
     await userEvent.click(await open(en.task.assignee));
     await userEvent.click(await screen.findByRole("menuitemradio", { name: en.task.unassigned }));
@@ -487,7 +496,7 @@ describe("task panel", () => {
     server.use(
       http.get("/api/projects/p1/backlog", () => {
         backlogReads += 1;
-        return HttpResponse.json({ sprints: [], backlog: { tasks: [base] }, closedSprints: [] });
+        return HttpResponse.json({ sprints: [], backlog: { tasks: [listed] }, closedSprints: [] });
       }),
     );
     const { router } = await renderApp("/p/p1/backlog?taskId=t1");

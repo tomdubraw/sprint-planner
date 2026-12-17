@@ -139,6 +139,8 @@ describe("task panel driven by ?taskId=", () => {
     dueDate: null,
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
+    parent: null,
+    subtasks: [],
   };
 
   function setup(taskStatus = 200) {

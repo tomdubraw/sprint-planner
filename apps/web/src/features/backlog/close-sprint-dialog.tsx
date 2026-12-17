@@ -27,6 +27,7 @@ export function CloseSprintDialog({
   sprintName,
   done,
   unfinished,
+  openSubtasks,
   plannedSprints,
   pending,
   onConfirm,
@@ -35,6 +36,8 @@ export function CloseSprintDialog({
   sprintName: string;
   done: number;
   unfinished: number;
+  /** Done parents counted unfinished (so carried over) because of their open subtasks. */
+  openSubtasks: { key: string; open: number }[];
   /** Other planned sprints, next one first. */
   plannedSprints: { id: string; name: string }[];
   pending: boolean;
@@ -64,6 +67,13 @@ export function CloseSprintDialog({
         ) : (
           <>
             <p className="text-sm">{t("backlog.closeDialog.summary", { done, unfinished })}</p>
+            {openSubtasks.length > 0 && (
+              <ul className="list-disc pl-5 text-sm text-muted-foreground">
+                {openSubtasks.map(({ key, open }) => (
+                  <li key={key}>{t("backlog.closeDialog.openSubtasks", { key, count: open })}</li>
+                ))}
+              </ul>
+            )}
             <div className="grid gap-1.5">
               <Label htmlFor={selectId}>{t("backlog.closeDialog.destination")}</Label>
               <Select value={choice} onValueChange={setChoice}>

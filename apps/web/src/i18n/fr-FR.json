@@ -214,6 +214,8 @@
       "destination": "Déplacer les tâches non terminées vers",
       "newSprint": "Nouveau sprint",
       "backlog": "Backlog",
+      "openSubtasks_one": "{{key}} : terminée, mais {{count}} sous-tâche ouverte",
+      "openSubtasks_other": "{{key}} : terminée, mais {{count}} sous-tâches ouvertes",
       "confirmOnly": "Toutes les tâches sont terminées. Terminer ce sprint ?",
       "confirm": "Terminer"
     }
@@ -341,6 +343,21 @@
     "link": "Lien",
     "linkPrompt": "Adresse du lien (http, https ou mailto)",
     "checkboxLabel": "Case à cocher : {{text}}"
+  },
+  "subtasks": {
+    "title": "Sous-tâches",
+    "progress": "Avancement des sous-tâches",
+    "done": "Terminée",
+    "add": "Ajouter une sous-tâche",
+    "addError": "La sous-tâche n'a pas pu être ajoutée.",
+    "openParent": "Ouvrir la parente {{key}}",
+    "counter_one": "{{count}} sous-tâche terminée sur {{total}}",
+    "counter_other": "{{count}} sous-tâches terminées sur {{total}}",
+    "parentOf": "Sous-tâche de {{key}}",
+    "doneWarning_one": "Passée en terminé avec {{count}} sous-tâche ouverte.",
+    "doneWarning_other": "Passée en terminé avec {{count}} sous-tâches ouvertes.",
+    "deleteDescription_one": "Cette tâche et sa {{count}} sous-tâche seront supprimées définitivement.",
+    "deleteDescription_other": "Cette tâche et ses {{count}} sous-tâches seront supprimées définitivement."
   },
   "taskTabs": {
     "label": "Commentaires et historique",

@@ -214,6 +214,8 @@
       "destination": "Move unfinished tasks to",
       "newSprint": "New sprint",
       "backlog": "Backlog",
+      "openSubtasks_one": "{{key}}: done, but {{count}} open subtask",
+      "openSubtasks_other": "{{key}}: done, but {{count}} open subtasks",
       "confirmOnly": "All tasks are done. Complete this sprint?",
       "confirm": "Complete"
     }
@@ -341,6 +343,21 @@
     "link": "Link",
     "linkPrompt": "Link address (http, https or mailto)",
     "checkboxLabel": "Checkbox: {{text}}"
+  },
+  "subtasks": {
+    "title": "Subtasks",
+    "progress": "Subtask progress",
+    "done": "Done",
+    "add": "Add a subtask",
+    "addError": "The subtask could not be added.",
+    "openParent": "Open parent {{key}}",
+    "counter_one": "{{count}} of {{total}} subtasks done",
+    "counter_other": "{{count}} of {{total}} subtasks done",
+    "parentOf": "Subtask of {{key}}",
+    "doneWarning_one": "Moved to done with {{count}} open subtask.",
+    "doneWarning_other": "Moved to done with {{count}} open subtasks.",
+    "deleteDescription_one": "This task and its {{count}} subtask will be permanently deleted.",
+    "deleteDescription_other": "This task and its {{count}} subtasks will be permanently deleted."
   },
   "taskTabs": {
     "label": "Comments and history",

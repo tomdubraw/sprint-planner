@@ -7,6 +7,7 @@ import { PriorityIcon } from "@/components/task/priority-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { UserAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
+import { SubtaskCounter } from "../tasks/subtasks";
 
 /** Priority icon; « none » keeps its width so the keys stay aligned. */
 function RowPriority({ priority }: { priority: BacklogTask["priority"] }) {
@@ -117,6 +118,7 @@ export function TaskRow({
       >
         {task.title}
       </button>
+      <SubtaskCounter counts={task.subtasks} />
       <UserAvatar name={assigneeName} />
     </li>
   );

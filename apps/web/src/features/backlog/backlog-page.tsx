@@ -36,13 +36,14 @@ import {
   sprintQuery,
 } from "../../api/queries/backlog";
 import { membersQuery } from "../../api/queries/members";
-import { projectQuery } from "../../api/queries/projects";
+import { columnsQuery, projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
 import { projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
 import { useSearchFlag } from "../shell/use-search-flag";
+import { heldBackParents } from "../tasks/subtasks";
 import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
 import { useTaskParam } from "../tasks/use-task-param";
 import { BacklogSection } from "./backlog-section";
@@ -177,6 +178,8 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     onError: fail,
   });
   const close = useCloseSprint(projectId, () => setClosing(null));
+  // Which columns are « done » is only needed to explain what closing a sprint carries over.
+  const columns = useQuery({ ...columnsQuery(projectId), enabled: closing !== null });
   const bulk = useMutation({
     mutationFn: async ({ taskIds, sprintId }: { taskIds: string[]; sprintId: string | null }) => {
       const { response } = await api.POST("/api/projects/{projectId}/tasks/bulk-move-plan", {
@@ -439,6 +442,10 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           sprintName={closing.name}
           done={closing.counts.done}
           unfinished={closing.counts.total - closing.counts.done}
+          openSubtasks={heldBackParents(
+            closing.tasks,
+            new Set((columns.data ?? []).filter((c) => c.isDone).map((c) => c.id)),
+          )}
           plannedSprints={planned}
           pending={close.isPending}
           onCancel={() => setClosing(null)}
