@@ -14,6 +14,7 @@ import { ApiError, api } from "@/api/client";
 import { activityQuery } from "@/api/queries/activity";
 import { backlogQuery } from "@/api/queries/backlog";
 import { type TaskDetail, type TaskPatch, taskQuery } from "@/api/queries/board";
+import { fieldsQuery } from "@/api/queries/fields";
 import { membersQuery } from "@/api/queries/members";
 import { columnsQuery } from "@/api/queries/projects";
 import { ErrorText } from "@/components/field";
@@ -43,6 +44,7 @@ import { useIconHover } from "@/lib/use-icon-hover";
 import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
 import { FIELD_ATTR } from "./field-attr";
+import { FieldProperty } from "./field-property";
 import { LabelsProperty } from "./labels-property";
 import { RelationsBlock } from "./relations-block";
 import { useOpenSubtasksWarning } from "./subtasks";
@@ -286,6 +288,7 @@ function TaskBody({
   const warnOpenSubtasks = useOpenSubtasksWarning();
   const members = useQuery({ ...membersQuery(workspaceId), enabled: workspaceId !== "" });
   const backlog = useQuery(backlogQuery(projectId));
+  const fields = useQuery(fieldsQuery(projectId));
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -522,6 +525,15 @@ function TaskBody({
             disabled={!canUpdate}
             onChange={dateChange("dueDate")}
           />
+          {(fields.data ?? []).map((field) => (
+            <FieldProperty
+              key={field.id}
+              field={field}
+              value={task.fieldValues[field.id]}
+              task={task}
+              workspaceId={workspaceId}
+            />
+          ))}
         </div>
       </div>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>

@@ -50,6 +50,8 @@ export const server = setupServer(
   http.get("/api/workspaces/:workspaceId/projects", () => HttpResponse.json([])),
   // Task cards and the task panel read the workspace labels.
   http.get("/api/workspaces/:workspaceId/labels", () => HttpResponse.json([])),
+  // The task panel and the cards that show field values read the project's custom fields.
+  http.get("/api/projects/:projectId/fields", () => HttpResponse.json([])),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

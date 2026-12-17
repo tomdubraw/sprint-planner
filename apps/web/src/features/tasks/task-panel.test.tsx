@@ -26,6 +26,7 @@ const base = {
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
   labelIds: [] as string[],
+  fieldValues: {} as Record<string, string | number | boolean | string[]>,
 };
 
 /** The task as a backlog row. */
@@ -391,6 +392,55 @@ describe("task panel", () => {
     await waitFor(() => expect(bodies).toEqual([{ dueDate: "2026-12-20" }]));
     await userEvent.click(await screen.findByRole("button", { name: /Clear date/ }));
     await waitFor(() => expect(bodies).toEqual([{ dueDate: "2026-12-20" }, { dueDate: null }]));
+  });
+
+  it("shows one property per custom field, in order, and saves an edit", async () => {
+    const puts: unknown[] = [];
+    setup(
+      "admin",
+      [
+        http.get("/api/projects/p1/fields", () =>
+          HttpResponse.json([
+            {
+              id: "f1",
+              projectId: "p1",
+              name: "Estimate",
+              type: "number",
+              position: 0,
+              required: false,
+              options: [],
+            },
+            {
+              id: "f2",
+              projectId: "p1",
+              name: "Team",
+              type: "select",
+              position: 1,
+              required: false,
+              options: [{ id: "o1", label: "Front" }],
+            },
+          ]),
+        ),
+        http.put("/api/tasks/t1/fields/f1", async ({ request }) => {
+          const body = await request.json();
+          puts.push(body);
+          return HttpResponse.json(body);
+        }),
+      ],
+      { ...base, fieldValues: { f1: 5, f2: "o1" } },
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const estimate = await screen.findByRole("textbox", { name: "Estimate" });
+    expect(estimate).toHaveValue("5");
+    expect(screen.getByRole("button", { name: /^Team/ })).toHaveTextContent("Front");
+    // In the order the API lists them (by position): Estimate before Team.
+    expect(
+      estimate.compareDocumentPosition(screen.getByRole("button", { name: /^Team/ })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.clear(estimate);
+    await userEvent.type(estimate, "8{Enter}");
+    await waitFor(() => expect(puts).toEqual([{ value: 8 }]));
   });
 
   it("cancels the title edit on Escape without saving or closing the panel", async () => {

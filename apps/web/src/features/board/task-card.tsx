@@ -11,6 +11,7 @@ import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
 import { TaskLabelChips } from "../labels/label-chip";
 import { BlockedIndicator } from "../tasks/blocked-indicator";
+import { TaskFieldChips } from "../tasks/field-chips";
 import { SubtaskCounter } from "../tasks/subtasks";
 
 function CardContent({
@@ -38,6 +39,7 @@ function CardContent({
       </span>
       <span className="text-sm leading-snug">{task.title}</span>
       <TaskLabelChips workspaceId={workspaceId} labelIds={task.labelIds} className="flex-wrap" />
+      <TaskFieldChips projectId={task.projectId} fieldValues={task.fieldValues} />
       {(task.priority !== "none" ||
         task.assigneeId !== null ||
         task.dueDate ||

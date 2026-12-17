@@ -32,6 +32,7 @@ function task(id: string, number: number, title: string, sprintId: string | null
     subtasks: { total: 0, done: 0 },
     labelIds: [] as string[],
     blocked: false,
+    fieldValues: {},
     ...extra,
   };
 }

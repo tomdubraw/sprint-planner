@@ -14,11 +14,14 @@ export function TaskDateProperty({
   label,
   value,
   disabled,
+  clearable = true,
   onChange,
 }: {
   label: string;
   value: string | null;
   disabled: boolean;
+  /** False for a required field: the date can be replaced, not removed. */
+  clearable?: boolean;
   onChange: (value: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -29,7 +32,10 @@ export function TaskDateProperty({
   const clear = useIconHover();
   return (
     <div className="flex min-h-8 items-center gap-2">
-      <span id={`${id}-label`} className="w-24 shrink-0 text-sm text-muted-foreground">
+      <span
+        id={`${id}-label`}
+        className="min-w-0 w-24 shrink-0 text-sm text-muted-foreground [overflow-wrap:anywhere]"
+      >
         {label}
       </span>
       <Popover open={open} onOpenChange={setOpen}>
@@ -69,7 +75,7 @@ export function TaskDateProperty({
           />
         </PopoverContent>
       </Popover>
-      {selected && !disabled && (
+      {selected && !disabled && clearable && (
         <Button
           type="button"
           variant="ghost"

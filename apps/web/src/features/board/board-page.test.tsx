@@ -90,6 +90,7 @@ function task(id: string, number: number, title: string, columnId: string, extra
     subtasks: { total: 0, done: 0 },
     labelIds: [] as string[],
     blocked: false,
+    fieldValues: {} as Record<string, string | number | boolean | string[]>,
     ...extra,
   };
 }
@@ -168,6 +169,105 @@ describe("board card labels", () => {
     const card = (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
     expect(await within(card).findByText("Docs")).toBeInTheDocument();
     expect(within(card).queryByText(/^\+\d/)).not.toBeInTheDocument();
+  });
+});
+
+const fieldDefs = [
+  { id: "f1", name: "Estimate", type: "number", options: [], required: false, position: 0 },
+  { id: "f2", name: "Release", type: "date", options: [], required: false, position: 1 },
+  {
+    id: "f3",
+    name: "Team",
+    type: "select",
+    options: [
+      { id: "o1", label: "Front" },
+      { id: "o2", label: "Back" },
+    ],
+    required: false,
+    position: 2,
+  },
+  {
+    id: "f4",
+    name: "Areas",
+    type: "multi_select",
+    options: [
+      { id: "o1", label: "Front" },
+      { id: "o2", label: "Back" },
+    ],
+    required: false,
+    position: 3,
+  },
+  { id: "f5", name: "Reviewed", type: "checkbox", options: [], required: false, position: 4 },
+].map((def) => ({ ...def, projectId: "p1" }));
+
+describe("board card custom fields", () => {
+  function withValues(fieldValues: Record<string, string | number | boolean | string[]>) {
+    const payload = board(localDay(3));
+    payload.columns[0]?.tasks.splice(0, 1, task("t1", 1, "Export PDF", "c1", { fieldValues }));
+    setup(payload);
+    server.use(http.get("/api/projects/p1/fields", () => HttpResponse.json(fieldDefs)));
+  }
+  const card = async () =>
+    (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
+
+  it("shows filled fields as « Name: value » chips, formatted for the locale", async () => {
+    withValues({ f1: 1234.5, f2: "2026-12-10", f3: "o2" });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Estimate: 1,234.5")).toBeInTheDocument();
+    expect(within(el).getByText("Release: Dec 10, 2026")).toBeInTheDocument();
+    expect(within(el).getByText("Team: Back")).toBeInTheDocument();
+  });
+
+  it("does not round a number to three decimals", async () => {
+    withValues({ f1: 1.2345678 });
+    await renderApp("/p/p1/board");
+    expect(await within(await card()).findByText("Estimate: 1.2345678")).toBeInTheDocument();
+  });
+
+  it("joins a multi-select and translates a checked checkbox", async () => {
+    withValues({ f4: ["o1", "o2"], f5: true });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Areas: Front, Back")).toBeInTheDocument();
+    expect(within(el).getByText(`Reviewed: ${en.fields.yes}`)).toBeInTheDocument();
+  });
+
+  it("uses the current language for numbers and dates", async () => {
+    withValues({ f1: 1234.5, f2: "2026-12-10", f5: true });
+    await renderApp("/p/p1/board", "fr-FR");
+    const el = await card();
+    // The grouping space is a narrow no-break space; the DOM text is matched with plain spaces.
+    const number = new Intl.NumberFormat("fr-FR").format(1234.5).replace(/\s/g, " ");
+    expect(await within(el).findByText(`Estimate : ${number}`)).toBeInTheDocument();
+    const date = new Date(2026, 11, 10).toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    expect(within(el).getByText(`Release : ${date}`)).toBeInTheDocument();
+    expect(within(el).getByText(`Reviewed : ${fr.fields.yes}`)).toBeInTheDocument();
+  });
+
+  it("shows three chips at most, in field order", async () => {
+    withValues({ f5: true, f4: ["o1"], f3: "o1", f2: "2026-12-10", f1: 2 });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Estimate: 2")).toBeInTheDocument();
+    expect(within(el).getByText("Release: Dec 10, 2026")).toBeInTheDocument();
+    expect(within(el).getByText("Team: Front")).toBeInTheDocument();
+    expect(within(el).queryByText(/^Areas:/)).toBeNull();
+    expect(within(el).queryByText(/^Reviewed:/)).toBeNull();
+  });
+
+  it("skips empty values, an unchecked box and options that no longer exist", async () => {
+    withValues({ f1: 5, f3: "gone", f4: ["gone"], f5: false });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Estimate: 5")).toBeInTheDocument();
+    expect(within(el).queryByText(/^Team:/)).toBeNull();
+    expect(within(el).queryByText(/^Areas:/)).toBeNull();
+    expect(within(el).queryByText(/^Reviewed:/)).toBeNull();
   });
 });
 
