@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { recordActivity } from "../activity/service";
 import { AppError, badRequest, conflict, notFound } from "../errors";
 import { rankAtEnd } from "../tasks/ranking";
 import { lastPlanRank, lockProjects, type Tx } from "../tasks/service";
@@ -178,7 +179,7 @@ export async function updateSprint(
   });
 }
 
-export async function deleteSprint(db: Db, sprintId: string): Promise<void> {
+export async function deleteSprint(db: Db, sprintId: string, actorId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const sprint = await loadSprint(tx, sprintId);
     await lockProjects(tx, [sprint.projectId]);
@@ -201,6 +202,15 @@ export async function deleteSprint(db: Db, sprintId: string): Promise<void> {
         .set({ sprintId: null, planRank: last })
         .where(eq(schema.task.id, t.id));
     }
+    await recordActivity(
+      tx,
+      tasks.map((t) => ({
+        taskId: t.id,
+        actorId,
+        type: "sprint_changed" as const,
+        data: { from: { id: current.id, name: current.name }, to: null },
+      })),
+    );
     await tx.delete(schema.sprint).where(eq(schema.sprint.id, sprintId));
   });
 }
@@ -247,6 +257,7 @@ export async function closeSprint(
   sprintId: string,
   destination: CloseDestination,
   today: string,
+  actorId: string,
 ): Promise<CloseResult> {
   const { projectId } = await loadSprint(db, sprintId);
   return db.transaction(async (tx) => {
@@ -255,6 +266,7 @@ export async function closeSprint(
     if (sprint.status !== "active") throw conflict("Only an active sprint can be closed");
 
     let targetSprintId: string | null = null;
+    let destRow: SprintRow | null = null;
     if (destination.type === "sprint") {
       const [dest] = await tx
         .select()
@@ -269,6 +281,7 @@ export async function closeSprint(
         throw badRequest("Destination must be another planned sprint of the project");
       }
       targetSprintId = dest.id;
+      destRow = dest;
     }
 
     const columns = await tx
@@ -309,6 +322,19 @@ export async function closeSprint(
     }
 
     const moved = tasks.filter((t) => !isTaskDone(t, columnsById));
+    const toSprint = createdSprint ?? (destination.type === "sprint" ? destRow : null);
+    await recordActivity(
+      tx,
+      moved.map((t) => ({
+        taskId: t.id,
+        actorId,
+        type: "sprint_changed" as const,
+        data: {
+          from: { id: sprint.id, name: sprint.name },
+          to: toSprint ? { id: toSprint.id, name: toSprint.name } : null,
+        },
+      })),
+    );
     let last = await lastPlanRank(tx, projectId, targetSprintId);
     for (const t of moved) {
       last = rankAtEnd(last);

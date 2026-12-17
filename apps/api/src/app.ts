@@ -9,6 +9,7 @@ import {
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { activityRoutes } from "./activity/routes";
 import { type Auth, createAuth } from "./auth/auth";
 import { authRoutes } from "./auth/routes";
 import type { Config } from "./config";
@@ -98,6 +99,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(invitationRoutes);
   await app.register(projectRoutes);
   await app.register(taskRoutes);
+  await app.register(activityRoutes);
   await app.register(sprintRoutes);
   await app.register(viewRoutes);
 

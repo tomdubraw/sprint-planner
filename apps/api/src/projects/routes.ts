@@ -142,7 +142,13 @@ export async function projectRoutes(root: FastifyInstance) {
       },
     },
     async (request) =>
-      updateColumn(app.deps.db, request.project.id, request.params.columnId, request.body),
+      updateColumn(
+        app.deps.db,
+        request.project.id,
+        request.params.columnId,
+        request.body,
+        request.user.id,
+      ),
   );
 
   app.delete(
@@ -157,6 +163,7 @@ export async function projectRoutes(root: FastifyInstance) {
         request.project.id,
         request.params.columnId,
         request.query.moveTo,
+        request.user.id,
       );
       return reply.status(204).send();
     },

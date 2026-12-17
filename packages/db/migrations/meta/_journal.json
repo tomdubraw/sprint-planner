@@ -15,6 +15,13 @@
       "when": 1797421137385,
       "tag": "0001_worthless_starjammers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797499279587,
+      "tag": "0002_low_sage",
+      "breakpoints": true
     }
   ]
 }

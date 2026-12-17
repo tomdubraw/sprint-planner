@@ -96,7 +96,7 @@ export async function sprintRoutes(root: FastifyInstance) {
     "/api/sprints/:sprintId",
     { preHandler: requireProject("sprint.delete"), schema: { params: sprintParams } },
     async (request, reply) => {
-      await deleteSprint(app.deps.db, request.params.sprintId);
+      await deleteSprint(app.deps.db, request.params.sprintId, request.user.id);
       return reply.status(204).send();
     },
   );
@@ -142,6 +142,12 @@ export async function sprintRoutes(root: FastifyInstance) {
       },
     },
     async (request) =>
-      closeSprint(app.deps.db, request.params.sprintId, request.body.destination, today()),
+      closeSprint(
+        app.deps.db,
+        request.params.sprintId,
+        request.body.destination,
+        today(),
+        request.user.id,
+      ),
   );
 }

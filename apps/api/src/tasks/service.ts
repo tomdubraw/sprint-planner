@@ -3,6 +3,7 @@ import { type Db, schema } from "@sp/db";
 import { can, type Permission } from "@sp/permissions";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
+import { type ActivityEntry, recordActivity } from "../activity/service";
 import { badRequest, conflict, forbidden, notFound } from "../errors";
 import { canSeeProject, loadMembership, type Membership } from "../http/access";
 import { rankAtEnd, rankBetween } from "./ranking";
@@ -118,6 +119,25 @@ async function assertNotInClosedSprint(tx: Pick<Db, "select">, sprintIds: (strin
   if (closed) throw conflict("Task belongs to a closed sprint");
 }
 
+type Ref = { id: string; name: string };
+
+async function columnRef(tx: Pick<Db, "select">, id: string): Promise<Ref> {
+  const [c] = await tx
+    .select({ id: schema.column.id, name: schema.column.name })
+    .from(schema.column)
+    .where(eq(schema.column.id, id));
+  return c as Ref;
+}
+
+async function sprintRef(tx: Pick<Db, "select">, id: string | null): Promise<Ref | null> {
+  if (id === null) return null;
+  const [s] = await tx
+    .select({ id: schema.sprint.id, name: schema.sprint.name })
+    .from(schema.sprint)
+    .where(eq(schema.sprint.id, id));
+  return (s as Ref | undefined) ?? null;
+}
+
 async function loadTask(db: Pick<Db, "select">, taskId: string) {
   const [t] = await db.select().from(schema.task).where(eq(schema.task.id, taskId));
   if (!t) throw notFound("Task not found");
@@ -189,7 +209,9 @@ export async function createTask(
         boardRank: rankAtEnd(await lastBoardRank(tx, columnId)),
       })
       .returning();
-    return toDto(created as TaskRow, await projectKey(tx, project.id));
+    const row = created as TaskRow;
+    await recordActivity(tx, [{ taskId: row.id, actorId: m.userId, type: "created", data: {} }]);
+    return toDto(row, await projectKey(tx, project.id));
   });
 }
 
@@ -232,12 +254,41 @@ export async function updateTask(
   const set = { ...fields, ...(assigneeId !== undefined ? { assigneeId } : {}) };
   const defined = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
   if (Object.keys(defined).length === 0) return toDto(task, await projectKey(db, task.projectId));
-  const [row] = await db
-    .update(schema.task)
-    .set(defined)
-    .where(eq(schema.task.id, taskId))
-    .returning();
-  return toDto(row as TaskRow, await projectKey(db, task.projectId));
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select()
+      .from(schema.task)
+      .where(eq(schema.task.id, taskId))
+      .for("update");
+    if (!before) throw notFound("Task not found");
+    const [row] = await tx
+      .update(schema.task)
+      .set(defined)
+      .where(eq(schema.task.id, taskId))
+      .returning();
+    const after = row as TaskRow;
+    const changes: ActivityEntry[] = [];
+    const push = (data: Record<string, unknown>) =>
+      changes.push({ taskId, actorId: m.userId, type: "field_changed", data });
+    if (after.title !== before.title) {
+      push({ field: "title", from: before.title, to: after.title });
+    }
+    if (after.description !== before.description) push({ field: "description" });
+    if (after.priority !== before.priority) {
+      push({ field: "priority", from: before.priority, to: after.priority });
+    }
+    if (after.startDate !== before.startDate) {
+      push({ field: "startDate", from: before.startDate, to: after.startDate });
+    }
+    if (after.dueDate !== before.dueDate) {
+      push({ field: "dueDate", from: before.dueDate, to: after.dueDate });
+    }
+    if (after.assigneeId !== before.assigneeId) {
+      push({ field: "assignee", from: before.assigneeId, to: after.assigneeId });
+    }
+    await recordActivity(tx, changes);
+    return toDto(after, await projectKey(tx, after.projectId));
+  });
 }
 
 export async function deleteTask(db: Db, m: Membership, taskId: string) {
@@ -273,6 +324,7 @@ export async function moveTaskToProject(
     const current = await loadTask(tx, taskId);
     if (current.projectId !== task.projectId) throw notFound("Task not found");
     await assertNotInClosedSprint(tx, [current.sprintId]);
+    const fromKey = `${await projectKey(tx, current.projectId)}-${current.number}`;
     const number = await nextNumber(tx, target.id);
     const columnId = await firstOpenColumn(tx, target.id);
     const [row] = await tx
@@ -288,7 +340,20 @@ export async function moveTaskToProject(
       })
       .where(eq(schema.task.id, taskId))
       .returning();
-    return toDto(row as TaskRow, await projectKey(tx, target.id));
+    const key = await projectKey(tx, target.id);
+    await recordActivity(tx, [
+      {
+        taskId,
+        actorId: m.userId,
+        type: "project_moved",
+        data: {
+          fromProjectId: current.projectId,
+          fromKey,
+          toKey: `${key}-${number}`,
+        },
+      },
+    ]);
+    return toDto(row as TaskRow, key);
   });
 }
 
@@ -410,6 +475,19 @@ export async function moveTaskPlan(
       .set({ sprintId: input.sprintId, planRank: rank })
       .where(eq(schema.task.id, taskId))
       .returning();
+    if (task.sprintId !== input.sprintId) {
+      await recordActivity(tx, [
+        {
+          taskId,
+          actorId: m.userId,
+          type: "sprint_changed",
+          data: {
+            from: await sprintRef(tx, task.sprintId),
+            to: await sprintRef(tx, input.sprintId),
+          },
+        },
+      ]);
+    }
     return toDto(row as TaskRow, key);
   });
 }
@@ -451,6 +529,19 @@ export async function moveTaskBoard(
       .set({ columnId: input.columnId, boardRank: rank })
       .where(eq(schema.task.id, taskId))
       .returning();
+    if (task.columnId !== input.columnId) {
+      await recordActivity(tx, [
+        {
+          taskId,
+          actorId: m.userId,
+          type: "status_changed",
+          data: {
+            from: await columnRef(tx, task.columnId),
+            to: await columnRef(tx, input.columnId),
+          },
+        },
+      ]);
+    }
     return toDto(row as TaskRow, key);
   });
 }
@@ -481,6 +572,23 @@ export async function bulkMoveTasksPlan(
     const key = await projectKey(tx, projectId);
     let last = await lastPlanRank(tx, projectId, input.sprintId);
     const moved: TaskDto[] = [];
+    const toRef = await sprintRef(tx, input.sprintId);
+    const fromRefs = new Map<string | null, Ref | null>();
+    const activity: ActivityEntry[] = [];
+    const before = new Map(rows.map((t) => [t.id, t.sprintId]));
+    for (const id of input.taskIds) {
+      const from = before.get(id) as string | null;
+      if (from !== input.sprintId) {
+        if (!fromRefs.has(from)) fromRefs.set(from, await sprintRef(tx, from));
+        activity.push({
+          taskId: id,
+          actorId: m.userId,
+          type: "sprint_changed",
+          data: { from: fromRefs.get(from), to: toRef },
+        });
+      }
+    }
+    await recordActivity(tx, activity);
     for (const id of input.taskIds) {
       last = rankAtEnd(last);
       const [row] = await tx
