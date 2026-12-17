@@ -48,6 +48,8 @@ configure({ asyncUtilTimeout: 3000 });
 export const server = setupServer(
   http.get("/api/workspaces", () => HttpResponse.json([])),
   http.get("/api/workspaces/:workspaceId/projects", () => HttpResponse.json([])),
+  // Task cards and the task panel read the workspace labels.
+  http.get("/api/workspaces/:workspaceId/labels", () => HttpResponse.json([])),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

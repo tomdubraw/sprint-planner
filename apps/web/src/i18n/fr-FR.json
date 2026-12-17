@@ -290,7 +290,9 @@
       "high": "Haute",
       "urgent": "Urgente"
     },
-    "gone": "Cette tâche n'existe plus ou ne fait pas partie de ce projet."
+    "gone": "Cette tâche n'existe plus ou ne fait pas partie de ce projet.",
+    "labels": "Labels",
+    "noLabels": "Aucun label"
   },
   "command": {
     "placeholder": "Rechercher un projet, une tâche ou une action…",
@@ -419,5 +421,39 @@
     },
     "field_value_changed": "{{actor}} a modifié le champ {{field}}",
     "comment_added": "{{actor}} a commenté"
+  },
+  "labels": {
+    "title": "Labels",
+    "new": "Nouveau label",
+    "create": "Créer",
+    "name": "Nom",
+    "color": "Couleur",
+    "colors": {
+      "gray": "Gris",
+      "red": "Rouge",
+      "orange": "Orange",
+      "yellow": "Jaune",
+      "green": "Vert",
+      "teal": "Sarcelle",
+      "blue": "Bleu",
+      "purple": "Violet",
+      "pink": "Rose"
+    },
+    "nameTaken": "Un label porte déjà ce nom.",
+    "saveError": "Les labels n'ont pas pu être enregistrés.",
+    "search": "Rechercher ou créer un label",
+    "noResults": "Aucun label trouvé.",
+    "createNamed": "Créer « {{name}} »",
+    "empty": "Aucun label pour l'instant.",
+    "edit": "Modifier le label",
+    "editDescription": "Modifiez le nom ou la couleur du label.",
+    "editFor": "Modifier {{name}}",
+    "deleteFor": "Supprimer {{name}}",
+    "deleteTitle": "Supprimer « {{name}} » ?",
+    "deleteDescription": "Le label est retiré de toutes les tâches qui le portent. Cette action est irréversible.",
+    "deleteConfirm": "Supprimer",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "more": "Aussi : {{names}}"
   }
 }

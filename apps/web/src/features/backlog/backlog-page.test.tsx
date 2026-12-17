@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { formatSprintRange } from "@/lib/format-date";
 import en from "../../i18n/en-US.json";
 import fr from "../../i18n/fr-FR.json";
-import { capabilityHandlers, me, ownMoveHandlers, project } from "../../test/fixtures";
+import { capabilityHandlers, grantHandlers, ownMoveHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
 
@@ -30,6 +30,7 @@ function task(id: string, number: number, title: string, sprintId: string | null
     updatedAt: "2026-12-01T00:00:00.000Z",
     parent: null,
     subtasks: { total: 0, done: 0 },
+    labelIds: [] as string[],
     ...extra,
   };
 }
@@ -67,15 +68,6 @@ function backlog(withActive: boolean) {
   };
 }
 
-function grantHandlers(grants: Record<string, string>) {
-  return [
-    http.get("/api/me", () => HttpResponse.json(me)),
-    http.get("/api/workspaces/w1/capabilities", () =>
-      HttpResponse.json({ roleKey: "custom", grants }),
-    ),
-  ];
-}
-
 function setup(
   role: "admin" | "reader" | Record<string, string>,
   withActive: boolean,
@@ -100,6 +92,45 @@ function setup(
   // A later `use` call wins over earlier handlers, so extras may override the defaults.
   server.use(...extra);
 }
+
+const fiveLabels = ["Bug", "UX", "Docs", "Perf", "Ops"].map((name, i) => ({
+  id: `l${i + 1}`,
+  workspaceId: "w1",
+  name,
+  color: "gray",
+}));
+
+describe("backlog row labels", () => {
+  it("shows three chips at most, then +N with the hidden names", async () => {
+    setup("admin", true, [
+      http.get("/api/projects/p1/backlog", () =>
+        HttpResponse.json({
+          sprints: [],
+          backlog: {
+            tasks: [
+              task("t1", 1, "Export PDF", null, { labelIds: ["l1", "l2", "l3", "l4", "l5"] }),
+              task("t2", 2, "Plain", null),
+            ],
+          },
+          closedSprints: [],
+        }),
+      ),
+      http.get("/api/workspaces/w1/labels", () => HttpResponse.json(fiveLabels)),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const row = (await screen.findByText("Export PDF")).closest("li") as HTMLElement;
+    expect(await within(row).findByText("Bug")).toBeInTheDocument();
+    expect(within(row).getByText("UX")).toBeInTheDocument();
+    expect(within(row).getByText("Docs")).toBeInTheDocument();
+    expect(within(row).queryByText("Perf")).not.toBeInTheDocument();
+    const more = within(row).getByText("+2").parentElement as HTMLElement;
+    expect(more).toHaveAttribute("title", "Perf, Ops");
+    // Screen readers get the hidden names in words, not a bare number.
+    expect(more).toHaveTextContent(en.labels.more.replace("{{names}}", "Perf, Ops"));
+    const plain = screen.getByText("Plain").closest("li") as HTMLElement;
+    expect(within(plain).queryByText(/^\+\d/)).not.toBeInTheDocument();
+  });
+});
 
 describe("backlog page", () => {
   it("disables « Start » on planned sprints while one is active", async () => {

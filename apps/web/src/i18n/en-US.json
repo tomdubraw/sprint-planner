@@ -290,7 +290,9 @@
       "high": "High",
       "urgent": "Urgent"
     },
-    "gone": "This task no longer exists or is not part of this project."
+    "gone": "This task no longer exists or is not part of this project.",
+    "labels": "Labels",
+    "noLabels": "No labels"
   },
   "command": {
     "placeholder": "Search a project, a task or an action…",
@@ -419,5 +421,39 @@
     },
     "field_value_changed": "{{actor}} changed the field {{field}}",
     "comment_added": "{{actor}} commented"
+  },
+  "labels": {
+    "title": "Labels",
+    "new": "New label",
+    "create": "Create",
+    "name": "Name",
+    "color": "Color",
+    "colors": {
+      "gray": "Gray",
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "green": "Green",
+      "teal": "Teal",
+      "blue": "Blue",
+      "purple": "Purple",
+      "pink": "Pink"
+    },
+    "nameTaken": "A label with this name already exists.",
+    "saveError": "The labels could not be saved.",
+    "search": "Search or create a label",
+    "noResults": "No label found.",
+    "createNamed": "Create “{{name}}”",
+    "empty": "No label yet.",
+    "edit": "Edit label",
+    "editDescription": "Change the name or the color of the label.",
+    "editFor": "Edit {{name}}",
+    "deleteFor": "Delete {{name}}",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteDescription": "The label is removed from all the tasks that carry it. This cannot be undone.",
+    "deleteConfirm": "Delete",
+    "cancel": "Cancel",
+    "save": "Save",
+    "more": "Also: {{names}}"
   }
 }

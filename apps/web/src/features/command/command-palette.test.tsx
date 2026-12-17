@@ -30,6 +30,7 @@ function task(id: string, number: number, title: string, sprintId: string | null
     updatedAt: "2026-12-01T00:00:00.000Z",
     parent: null,
     subtasks: { total: 0, done: 0 },
+    labelIds: [] as string[],
   };
 }
 

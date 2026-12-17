@@ -25,6 +25,7 @@ const base = {
   dueDate: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
+  labelIds: [] as string[],
 };
 
 /** The task as a backlog row. */
@@ -91,6 +92,25 @@ function caretAtEnd(box: HTMLElement) {
 const open = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
 
 describe("task panel", () => {
+  it("shows the labels property with the task's labels in the sidebar", async () => {
+    setup(
+      "admin",
+      [
+        http.get("/api/workspaces/w1/labels", () =>
+          HttpResponse.json([
+            { id: "l1", workspaceId: "w1", name: "Bug", color: "red" },
+            { id: "l2", workspaceId: "w1", name: "UX", color: "blue" },
+          ]),
+        ),
+      ],
+      { ...base, labelIds: ["l2"] },
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const labels = await open(en.task.labels);
+    await waitFor(() => expect(labels).toHaveTextContent("UX"));
+    expect(labels).not.toHaveTextContent("Bug");
+  });
+
   it("shows the comments under the description, and the history on its tab", async () => {
     setup("admin");
     await renderApp("/p/p1/backlog?taskId=t1");

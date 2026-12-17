@@ -9,9 +9,18 @@ import { UserAvatar } from "@/components/user-avatar";
 import { formatSprintRange } from "@/lib/format-date";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
+import { TaskLabelChips } from "../labels/label-chip";
 import { SubtaskCounter } from "../tasks/subtasks";
 
-function CardContent({ task, assigneeName }: { task: BoardTask; assigneeName?: string }) {
+function CardContent({
+  task,
+  workspaceId,
+  assigneeName,
+}: {
+  task: BoardTask;
+  workspaceId: string;
+  assigneeName?: string;
+}) {
   const { t, i18n } = useTranslation();
   return (
     <>
@@ -26,6 +35,7 @@ function CardContent({ task, assigneeName }: { task: BoardTask; assigneeName?: s
         )}
       </span>
       <span className="text-sm leading-snug">{task.title}</span>
+      <TaskLabelChips workspaceId={workspaceId} labelIds={task.labelIds} className="flex-wrap" />
       {(task.priority !== "none" ||
         task.assigneeId !== null ||
         task.dueDate ||
@@ -50,25 +60,29 @@ function CardContent({ task, assigneeName }: { task: BoardTask; assigneeName?: s
 /** What follows the pointer while a card is dragged (the column may clip the original). */
 export function TaskCardPreview({
   task,
+  workspaceId,
   assigneeName,
 }: {
   task: BoardTask;
+  workspaceId: string;
   assigneeName?: string;
 }) {
   return (
     <div className="flex w-full flex-col gap-2 rounded-lg border bg-card p-3 text-card-foreground shadow-lg">
-      <CardContent task={task} assigneeName={assigneeName} />
+      <CardContent task={task} workspaceId={workspaceId} assigneeName={assigneeName} />
     </div>
   );
 }
 
 export function TaskCard({
   task,
+  workspaceId,
   assigneeName,
   canMove,
   onOpen,
 }: {
   task: BoardTask;
+  workspaceId: string;
   assigneeName?: string;
   canMove: boolean;
   onOpen: (taskId: string) => void;
@@ -93,7 +107,7 @@ export function TaskCard({
         className="flex w-full flex-col gap-2 rounded-lg p-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         onClick={() => onOpen(task.id)}
       >
-        <CardContent task={task} assigneeName={assigneeName} />
+        <CardContent task={task} workspaceId={workspaceId} assigneeName={assigneeName} />
       </button>
       {canMove && (
         <button

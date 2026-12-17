@@ -8,12 +8,14 @@ import { TaskCard } from "./task-card";
 
 export function BoardColumn({
   column,
+  workspaceId,
   targeted,
   assigneeNames,
   canMoveTask,
   onOpen,
 }: {
   column: BoardColumnData;
+  workspaceId: string;
   targeted?: boolean;
   assigneeNames: Map<string, string>;
   canMoveTask: (task: BoardTask) => boolean;
@@ -44,6 +46,7 @@ export function BoardColumn({
             <TaskCard
               key={task.id}
               task={task}
+              workspaceId={workspaceId}
               assigneeName={task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined}
               canMove={canMoveTask(task)}
               onOpen={onOpen}

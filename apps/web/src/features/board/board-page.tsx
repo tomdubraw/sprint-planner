@@ -273,6 +273,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
               <BoardColumn
                 key={column.id}
                 column={column}
+                workspaceId={workspaceId}
                 targeted={targetId === column.id}
                 assigneeNames={names}
                 canMoveTask={canMoveTask}
@@ -284,6 +285,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
             {dragged && (
               <TaskCardPreview
                 task={dragged}
+                workspaceId={workspaceId}
                 assigneeName={dragged.assigneeId ? names.get(dragged.assigneeId) : undefined}
               />
             )}

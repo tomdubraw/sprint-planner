@@ -88,6 +88,7 @@ function task(id: string, number: number, title: string, columnId: string, extra
     updatedAt: "2026-12-01T00:00:00.000Z",
     parent: null as { id: string; key: string; title: string } | null,
     subtasks: { total: 0, done: 0 },
+    labelIds: [] as string[],
     ...extra,
   };
 }
@@ -129,6 +130,45 @@ function setup(payload: object) {
     backlogOf([]),
   );
 }
+
+const fiveLabels = ["Bug", "UX", "Docs", "Perf", "Ops"].map((name, i) => ({
+  id: `l${i + 1}`,
+  workspaceId: "w1",
+  name,
+  color: "gray",
+}));
+
+describe("board card labels", () => {
+  function withLabels(labelIds: string[]) {
+    const payload = board(localDay(3));
+    payload.columns[0]?.tasks.splice(0, 1, task("t1", 1, "Export PDF", "c1", { labelIds }));
+    setup(payload);
+    server.use(http.get("/api/workspaces/w1/labels", () => HttpResponse.json(fiveLabels)));
+  }
+
+  it("shows three chips at most, then +N with the hidden names", async () => {
+    withLabels(["l1", "l2", "l3", "l4", "l5"]);
+    await renderApp("/p/p1/board");
+    const card = (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
+    expect(await within(card).findByText("Bug")).toBeInTheDocument();
+    expect(within(card).getByText("UX")).toBeInTheDocument();
+    expect(within(card).getByText("Docs")).toBeInTheDocument();
+    expect(within(card).queryByText("Perf")).not.toBeInTheDocument();
+    expect(within(card).queryByText("Ops")).not.toBeInTheDocument();
+    const more = within(card).getByText("+2").parentElement as HTMLElement;
+    expect(more).toHaveAttribute("title", "Perf, Ops");
+    // Screen readers get the hidden names in words, not a bare number.
+    expect(more).toHaveTextContent(en.labels.more.replace("{{names}}", "Perf, Ops"));
+  });
+
+  it("shows every chip and no +N up to three labels", async () => {
+    withLabels(["l1", "l2", "l3"]);
+    await renderApp("/p/p1/board");
+    const card = (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
+    expect(await within(card).findByText("Docs")).toBeInTheDocument();
+    expect(within(card).queryByText(/^\+\d/)).not.toBeInTheDocument();
+  });
+});
 
 describe("board page", () => {
   it("shows the overdue text for a sprint that ended yesterday", async () => {

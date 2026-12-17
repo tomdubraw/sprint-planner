@@ -23,6 +23,7 @@ import { TaskRow } from "./task-row";
 /** A droppable, sortable list of tasks; shared by sprint and backlog sections. */
 export function TaskList({
   sectionId,
+  workspaceId,
   tasks,
   assigneeNames,
   canMoveTask,
@@ -33,6 +34,7 @@ export function TaskList({
   dashed,
 }: {
   sectionId: string | null;
+  workspaceId: string;
   tasks: BacklogTask[];
   assigneeNames: Map<string, string>;
   canMoveTask: (task: BacklogTask) => boolean;
@@ -61,6 +63,7 @@ export function TaskList({
           <TaskRow
             key={task.id}
             task={task}
+            workspaceId={workspaceId}
             assigneeName={task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined}
             canMove={canMoveTask(task)}
             selected={selectedIds.has(task.id)}
@@ -131,6 +134,7 @@ export function SectionFrame({
 
 export function SprintSection({
   sprint,
+  workspaceId,
   targeted,
   assigneeNames,
   canMoveTask,
@@ -152,6 +156,7 @@ export function SprintSection({
   onDelete,
 }: {
   sprint: BacklogSprint;
+  workspaceId: string;
   targeted?: boolean;
   assigneeNames: Map<string, string>;
   canMoveTask: (task: BacklogTask) => boolean;
@@ -282,6 +287,7 @@ export function SprintSection({
         <>
           <TaskList
             sectionId={sprint.id}
+            workspaceId={workspaceId}
             tasks={visibleTasks}
             assigneeNames={assigneeNames}
             canMoveTask={canMoveTask}

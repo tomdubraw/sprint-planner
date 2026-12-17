@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { SectionFrame, TaskList } from "./sprint-section";
 
 export function BacklogSection({
+  workspaceId,
   total,
   targeted,
   tasks,
@@ -14,6 +15,7 @@ export function BacklogSection({
   onToggle,
   onOpen,
 }: {
+  workspaceId: string;
   /** Tasks in the backlog before the header filters. */
   total: number;
   targeted?: boolean;
@@ -40,6 +42,7 @@ export function BacklogSection({
     >
       <TaskList
         sectionId={null}
+        workspaceId={workspaceId}
         tasks={tasks}
         assigneeNames={assigneeNames}
         canMoveTask={canMoveTask}

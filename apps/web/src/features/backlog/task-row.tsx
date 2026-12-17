@@ -7,6 +7,7 @@ import { PriorityIcon } from "@/components/task/priority-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { UserAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
+import { TaskLabelChips } from "../labels/label-chip";
 import { SubtaskCounter } from "../tasks/subtasks";
 
 /** Priority icon; « none » keeps its width so the keys stay aligned. */
@@ -39,6 +40,7 @@ export function TaskRowPreview({
 /** Dense sortable row: checkbox and drag handle on hover, priority, key, title, assignee. */
 export function TaskRow({
   task,
+  workspaceId,
   assigneeName,
   canMove,
   selected,
@@ -47,6 +49,7 @@ export function TaskRow({
   onOpen,
 }: {
   task: BacklogTask;
+  workspaceId: string;
   assigneeName?: string;
   canMove: boolean;
   selected: boolean;
@@ -118,6 +121,11 @@ export function TaskRow({
       >
         {task.title}
       </button>
+      <TaskLabelChips
+        workspaceId={workspaceId}
+        labelIds={task.labelIds}
+        className="hidden max-w-[40%] overflow-hidden md:flex"
+      />
       <SubtaskCounter counts={task.subtasks} />
       <UserAvatar name={assigneeName} />
     </li>

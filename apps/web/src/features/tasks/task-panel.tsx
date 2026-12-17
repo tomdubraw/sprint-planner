@@ -43,6 +43,7 @@ import { useIconHover } from "@/lib/use-icon-hover";
 import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
 import { FIELD_ATTR } from "./field-attr";
+import { LabelsProperty } from "./labels-property";
 import { useOpenSubtasksWarning } from "./subtasks";
 import { SubtasksBlock } from "./subtasks-block";
 import { TaskDateProperty } from "./task-date-property";
@@ -495,6 +496,7 @@ function TaskBody({
             disabled={!canAssign}
             onChange={(id) => patch.mutate({ assigneeId: id === UNASSIGNED ? null : id })}
           />
+          <LabelsProperty task={task} workspaceId={workspaceId} />
           {sprintName !== null && (
             <div className="flex min-h-8 items-center gap-2">
               <span className="w-24 shrink-0 text-sm text-muted-foreground">

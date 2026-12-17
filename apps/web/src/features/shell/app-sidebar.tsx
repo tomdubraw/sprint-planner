@@ -1,5 +1,6 @@
 import { PlusIcon } from "@animateicons/react/lucide/plus-icon";
 import { SearchIcon } from "@animateicons/react/lucide/search-icon";
+import { TagIcon } from "@animateicons/react/lucide/tag-icon";
 import { UserPlusIcon } from "@animateicons/react/lucide/user-plus-icon";
 import { UsersIcon } from "@animateicons/react/lucide/users-icon";
 import { useQuery } from "@tanstack/react-query";
@@ -111,6 +112,7 @@ export function AppSidebar({
   const { t } = useTranslation();
   const can = useCan(workspaceId ?? "");
   const onMembers = useLocation({ select: (l) => l.pathname.endsWith("/members") });
+  const onLabels = useLocation({ select: (l) => l.pathname.endsWith("/labels") });
 
   return (
     <aside className="flex h-full w-60 shrink-0 flex-col gap-2 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
@@ -131,6 +133,15 @@ export function AppSidebar({
               onNavigate={onNavigate}
             >
               {t("shell.members")}
+            </SidebarLink>
+            <SidebarLink
+              to="/w/$workspaceId/labels"
+              params={{ workspaceId }}
+              icon={TagIcon}
+              active={onLabels}
+              onNavigate={onNavigate}
+            >
+              {t("labels.title")}
             </SidebarLink>
           </>
         )}

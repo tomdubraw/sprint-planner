@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/en-US.json";
 import fr from "../../i18n/fr-FR.json";
-import { capabilityHandlers, me, project } from "../../test/fixtures";
+import { capabilityHandlers, grantHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
 
@@ -23,6 +23,7 @@ const dto = {
   dueDate: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
+  labelIds: [] as string[],
 };
 type Sub = typeof dto & {
   id: string;
@@ -57,15 +58,6 @@ const childDetail = {
   subtasks: [],
 };
 const twoSubtasks = [sub("t2", 2, "Write intro", false), sub("t3", 3, "Add images", true)];
-
-function grantHandlers(grants: Record<string, string>) {
-  return [
-    http.get("/api/me", () => HttpResponse.json(me)),
-    http.get("/api/workspaces/w1/capabilities", () =>
-      HttpResponse.json({ roleKey: "custom", grants }),
-    ),
-  ];
-}
 
 function setup(
   role: "admin" | "reader" | Record<string, string>,

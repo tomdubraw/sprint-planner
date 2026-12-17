@@ -341,6 +341,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           <SprintSection
             key={sprint.id}
             sprint={sprint}
+            workspaceId={workspaceId}
             targeted={targetId === sprint.id}
             assigneeNames={names}
             canMoveTask={canMoveTask}
@@ -379,6 +380,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           </Button>
         )}
         <BacklogSection
+          workspaceId={workspaceId}
           total={data.backlog.tasks.length}
           targeted={targetId === null}
           tasks={visible(
