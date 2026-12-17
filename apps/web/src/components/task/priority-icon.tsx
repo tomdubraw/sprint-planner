@@ -2,7 +2,8 @@ import { ChevronDown, ChevronsUp, ChevronUp, Equal, Minus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 
-export type Priority = "none" | "low" | "medium" | "high" | "urgent";
+export const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
+export type Priority = (typeof PRIORITIES)[number];
 
 const ICONS = {
   none: { Icon: Minus, className: "text-muted-foreground" },

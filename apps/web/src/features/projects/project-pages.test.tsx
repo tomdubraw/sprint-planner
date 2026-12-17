@@ -158,6 +158,7 @@ describe("task panel driven by ?taskId=", () => {
         ]),
       ),
       http.get("/api/workspaces/w1/members", () => HttpResponse.json([])),
+      http.get("/api/tasks/:id/comments", () => HttpResponse.json([])),
       http.get("/api/tasks/:id", () =>
         taskStatus === 200
           ? HttpResponse.json(task)

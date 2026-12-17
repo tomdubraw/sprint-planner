@@ -341,5 +341,66 @@
     "link": "Link",
     "linkPrompt": "Link address (http, https or mailto)",
     "checkboxLabel": "Checkbox: {{text}}"
+  },
+  "taskTabs": {
+    "label": "Comments and history",
+    "comments": "Comments",
+    "history": "History"
+  },
+  "comments": {
+    "add": "Add a comment",
+    "addPlaceholder": "Write a comment…",
+    "send": "Comment",
+    "edit": "Edit comment",
+    "editLabel": "Edit comment",
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete comment",
+    "edited": "edited",
+    "editedAt": "Edited {{date}}",
+    "deleteDescription": "This comment will be permanently deleted.",
+    "deleteCancel": "Cancel",
+    "deleteConfirm": "Delete",
+    "empty": "No comments yet.",
+    "loadError": "The comments could not be loaded.",
+    "saveError": "The comment could not be saved.",
+    "deleteError": "The comment could not be deleted."
+  },
+  "activity": {
+    "someone": "a member",
+    "empty": "No history yet.",
+    "loadError": "The history could not be loaded.",
+    "unknown": "{{actor}} updated this task",
+    "created": "{{actor}} created this task",
+    "field_changed": {
+      "title": "{{actor}} renamed the task: {{from}} → {{to}}",
+      "description": "{{actor}} edited the description",
+      "priority": "{{actor}} changed the priority: {{from}} → {{to}}",
+      "startDate": "{{actor}} changed the start date: {{from}} → {{to}}",
+      "dueDate": "{{actor}} changed the due date: {{from}} → {{to}}",
+      "assignee": "{{actor}} changed the assignee: {{from}} → {{to}}"
+    },
+    "status_changed": "{{actor}} changed the status: {{from}} → {{to}}",
+    "sprint_changed": "{{actor}} changed the sprint: {{from}} → {{to}}",
+    "project_moved": "{{actor}} moved the task from {{from}} to {{to}}",
+    "project_movedHidden": "{{actor}} moved the task to {{to}}",
+    "subtask_added": "{{actor}} added the subtask {{key}}",
+    "labels_added_one": "{{actor}} added the label {{labels}}",
+    "labels_added_other": "{{actor}} added the labels {{labels}}",
+    "labels_removed_one": "{{actor}} removed the label {{labels}}",
+    "labels_removed_other": "{{actor}} removed the labels {{labels}}",
+    "labels_changed": "{{actor}} changed the labels: added {{added}}, removed {{removed}}",
+    "relation_added": {
+      "blocks": "{{actor}} marked this task as blocking {{key}}",
+      "blocked_by": "{{actor}} marked this task as blocked by {{key}}",
+      "relates": "{{actor}} linked this task to {{key}}"
+    },
+    "relation_removed": {
+      "blocks": "{{actor}} no longer marks this task as blocking {{key}}",
+      "blocked_by": "{{actor}} no longer marks this task as blocked by {{key}}",
+      "relates": "{{actor}} removed the link with {{key}}"
+    },
+    "field_value_changed": "{{actor}} changed the field {{field}}",
+    "comment_added": "{{actor}} commented"
   }
 }

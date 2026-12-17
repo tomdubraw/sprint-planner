@@ -358,6 +358,7 @@ describe("board page", () => {
     setup(board(localDay(3)));
     server.use(
       http.get("/api/tasks/t1", () => HttpResponse.json(task("t1", 1, "Export PDF", "c1"))),
+      http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
       http.get("/api/projects/p1/columns", () => HttpResponse.json([])),
     );
     const { router } = await renderApp("/p/p1/board");

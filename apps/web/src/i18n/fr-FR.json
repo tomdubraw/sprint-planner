@@ -341,5 +341,66 @@
     "link": "Lien",
     "linkPrompt": "Adresse du lien (http, https ou mailto)",
     "checkboxLabel": "Case à cocher : {{text}}"
+  },
+  "taskTabs": {
+    "label": "Commentaires et historique",
+    "comments": "Commentaires",
+    "history": "Historique"
+  },
+  "comments": {
+    "add": "Ajouter un commentaire",
+    "addPlaceholder": "Écrire un commentaire…",
+    "send": "Commenter",
+    "edit": "Modifier le commentaire",
+    "editLabel": "Modifier le commentaire",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "delete": "Supprimer le commentaire",
+    "edited": "modifié",
+    "editedAt": "Modifié {{date}}",
+    "deleteDescription": "Ce commentaire sera supprimé définitivement.",
+    "deleteCancel": "Annuler",
+    "deleteConfirm": "Supprimer",
+    "empty": "Aucun commentaire pour l'instant.",
+    "loadError": "Les commentaires n'ont pas pu être chargés.",
+    "saveError": "Le commentaire n'a pas pu être enregistré.",
+    "deleteError": "Le commentaire n'a pas pu être supprimé."
+  },
+  "activity": {
+    "someone": "un membre",
+    "empty": "Aucun historique pour l'instant.",
+    "loadError": "L'historique n'a pas pu être chargé.",
+    "unknown": "{{actor}} a mis à jour cette tâche",
+    "created": "{{actor}} a créé cette tâche",
+    "field_changed": {
+      "title": "{{actor}} a renommé la tâche : {{from}} → {{to}}",
+      "description": "{{actor}} a modifié la description",
+      "priority": "{{actor}} a changé la priorité : {{from}} → {{to}}",
+      "startDate": "{{actor}} a changé la date de début : {{from}} → {{to}}",
+      "dueDate": "{{actor}} a changé la date d'échéance : {{from}} → {{to}}",
+      "assignee": "{{actor}} a changé l'assigné : {{from}} → {{to}}"
+    },
+    "status_changed": "{{actor}} a changé le statut : {{from}} → {{to}}",
+    "sprint_changed": "{{actor}} a changé le sprint : {{from}} → {{to}}",
+    "project_moved": "{{actor}} a déplacé la tâche de {{from}} vers {{to}}",
+    "project_movedHidden": "{{actor}} a déplacé la tâche vers {{to}}",
+    "subtask_added": "{{actor}} a ajouté la sous-tâche {{key}}",
+    "labels_added_one": "{{actor}} a ajouté le label {{labels}}",
+    "labels_added_other": "{{actor}} a ajouté les labels {{labels}}",
+    "labels_removed_one": "{{actor}} a retiré le label {{labels}}",
+    "labels_removed_other": "{{actor}} a retiré les labels {{labels}}",
+    "labels_changed": "{{actor}} a modifié les labels : ajouté {{added}}, retiré {{removed}}",
+    "relation_added": {
+      "blocks": "{{actor}} a indiqué que cette tâche bloque {{key}}",
+      "blocked_by": "{{actor}} a indiqué que cette tâche est bloquée par {{key}}",
+      "relates": "{{actor}} a lié cette tâche à {{key}}"
+    },
+    "relation_removed": {
+      "blocks": "{{actor}} n'indique plus que cette tâche bloque {{key}}",
+      "blocked_by": "{{actor}} n'indique plus que cette tâche est bloquée par {{key}}",
+      "relates": "{{actor}} a retiré le lien avec {{key}}"
+    },
+    "field_value_changed": "{{actor}} a modifié le champ {{field}}",
+    "comment_added": "{{actor}} a commenté"
   }
 }

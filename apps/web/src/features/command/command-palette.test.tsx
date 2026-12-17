@@ -68,6 +68,7 @@ function setup(role: "admin" | "reader" = "admin") {
     http.get("/api/projects/p1/columns", () => HttpResponse.json([])),
     http.get("/api/workspaces/w1/members", () => HttpResponse.json([])),
     http.get("/api/tasks/:id", () => HttpResponse.json(task("t2", 2, "Formulaire contact", "s1"))),
+    http.get("/api/tasks/:id/comments", () => HttpResponse.json([])),
   );
 }
 

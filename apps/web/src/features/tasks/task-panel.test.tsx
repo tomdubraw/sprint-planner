@@ -49,6 +49,18 @@ function setup(
       ]),
     ),
     http.get("/api/tasks/t1", () => HttpResponse.json(detail)),
+    http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
+    http.get("/api/tasks/t1/activity", () =>
+      HttpResponse.json([
+        {
+          id: "a1",
+          type: "created",
+          actorId: "u9",
+          data: {},
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ]),
+    ),
     http.get("/api/workspaces/w1/members", () =>
       HttpResponse.json([
         { userId: "u9", name: "Marie", image: null, roleKey: "editor", projectAccess: "all" },
@@ -76,6 +88,96 @@ function caretAtEnd(box: HTMLElement) {
 const open = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
 
 describe("task panel", () => {
+  it("shows the comments under the description, and the history on its tab", async () => {
+    setup("admin");
+    await renderApp("/p/p1/backlog?taskId=t1");
+    expect(await screen.findByRole("textbox", { name: en.comments.add })).toBeVisible();
+    const comments = screen.getByRole("tab", { name: en.taskTabs.comments });
+    expect(comments).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.history }));
+    expect(await screen.findByText("Marie created this task")).toBeInTheDocument();
+    // Hidden, not unmounted: a draft must survive the tab switch.
+    expect(screen.getByRole("textbox", { name: en.comments.add, hidden: true })).not.toBeVisible();
+  });
+
+  it("keeps a comment draft when switching to the history and back", async () => {
+    setup("admin");
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.type(await screen.findByRole("textbox", { name: en.comments.add }), "Draft");
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.history }));
+    await screen.findByText("Marie created this task");
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.comments }));
+    const box = await screen.findByRole("textbox", { name: en.comments.add });
+    expect(box).toBeVisible();
+    expect(box).toHaveTextContent("Draft");
+  });
+
+  it("refreshes the history, not the comments, after a field edit", async () => {
+    let comments = 0;
+    let activity = 0;
+    setup("admin", [http.patch("/api/tasks/t1", () => HttpResponse.json(base))]);
+    // Registered after `setup`, so they take precedence over its defaults.
+    server.use(
+      http.get("/api/tasks/t1/comments", () => {
+        comments += 1;
+        return HttpResponse.json([]);
+      }),
+      http.get("/api/tasks/t1/activity", () => {
+        activity += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await screen.findByRole("textbox", { name: en.comments.add });
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.history }));
+    await waitFor(() => expect(activity).toBe(1));
+    const title = await screen.findByLabelText(en.task.title);
+    await userEvent.clear(title);
+    await userEvent.type(title, "Export CSV");
+    await userEvent.tab();
+    await waitFor(() => expect(activity).toBe(2));
+    expect(comments).toBe(1);
+  });
+
+  it("Escape leaves the comment box first and only then closes the panel", async () => {
+    setup("admin");
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const box = await screen.findByRole("textbox", { name: en.comments.add });
+    await userEvent.click(box);
+    expect(box).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(box).not.toHaveFocus();
+    expect(screen.getByLabelText(en.task.title)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByLabelText(en.task.title)).toBeNull());
+  });
+
+  it("Escape in a comment being edited cancels the edit without closing the panel", async () => {
+    setup("admin");
+    server.use(
+      http.get("/api/tasks/t1/comments", () =>
+        HttpResponse.json([
+          {
+            id: "c1",
+            taskId: "t1",
+            authorId: "u1",
+            body: "Mine",
+            createdAt: "2026-12-01T00:00:00.000Z",
+            editedAt: null,
+          },
+        ]),
+      ),
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.click(await screen.findByRole("button", { name: en.comments.edit }));
+    await screen.findByRole("textbox", { name: en.comments.editLabel });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: en.comments.editLabel })).toBeNull(),
+    );
+    expect(screen.getByLabelText(en.task.title)).toBeInTheDocument();
+  });
+
   it("opens from a backlog row and saves the title on blur", async () => {
     let body: unknown;
     setup("admin", [
@@ -122,7 +224,9 @@ describe("task panel", () => {
     await renderApp("/p/p1/backlog?taskId=t1");
     const description = await screen.findByRole("textbox", { name: en.task.description });
     await userEvent.type(description, "Ship it");
-    await userEvent.click(await screen.findByRole("button", { name: en.richText.bold }));
+    // The comment box has its own toolbar; the description's comes first.
+    const [descriptionBold] = await screen.findAllByRole("button", { name: en.richText.bold });
+    await userEvent.click(descriptionBold as HTMLElement);
     expect(bodies).toEqual([]);
     await userEvent.click(screen.getByLabelText(en.task.title));
     await waitFor(() => expect(bodies).toEqual([{ description: "Ship it" }]));

@@ -7,16 +7,18 @@ import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
 import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { type KeyboardEvent, lazy, type ReactNode, Suspense, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, Suspense, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ApiError, api } from "@/api/client";
+import { activityQuery } from "@/api/queries/activity";
 import { backlogQuery } from "@/api/queries/backlog";
 import { type TaskDetail, type TaskPatch, taskQuery } from "@/api/queries/board";
 import { membersQuery } from "@/api/queries/members";
 import { columnsQuery } from "@/api/queries/projects";
 import { ErrorText } from "@/components/field";
-import { PriorityIcon } from "@/components/task/priority-icon";
+import { LazyRichText, LazyRichTextEditor } from "@/components/rich-text/lazy";
+import { PRIORITIES, PriorityIcon } from "@/components/task/priority-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -39,19 +41,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { useCan } from "../permissions/use-can";
+import { ActivityTabs } from "./activity-tabs";
+import { FIELD_ATTR } from "./field-attr";
 import { TaskDateProperty } from "./task-date-property";
 
-const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
 const UNASSIGNED = "__none__";
-const FIELD_ATTR = "data-task-field";
-
-// TipTap is heavy: it loads with the first open task panel, not with the app.
-const RichTextEditor = lazy(() =>
-  import("@/components/rich-text/rich-text-editor").then((m) => ({ default: m.RichTextEditor })),
-);
-const RichText = lazy(() =>
-  import("@/components/rich-text/rich-text").then((m) => ({ default: m.RichText })),
-);
 
 type Option = { value: string; label: string; icon: ReactNode };
 
@@ -218,7 +212,7 @@ function Description({
       <section aria-label={label} className="px-2">
         {value !== "" && (
           <Suspense fallback={fallback}>
-            <RichText markdown={value} />
+            <LazyRichText markdown={value} />
           </Suspense>
         )}
       </section>
@@ -233,7 +227,7 @@ function Description({
       }}
     >
       <Suspense fallback={fallback}>
-        <RichTextEditor
+        <LazyRichTextEditor
           value={value}
           placeholder={placeholder}
           ariaLabel={label}
@@ -283,7 +277,9 @@ function TaskBody({
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["projects", projectId] }),
-      client.invalidateQueries({ queryKey: taskQuery(task.id).queryKey }),
+      // Exact: the comments live under the same key prefix and a field edit does not change them.
+      client.invalidateQueries({ queryKey: taskQuery(task.id).queryKey, exact: true }),
+      client.invalidateQueries({ queryKey: activityQuery(task.id).queryKey }),
     ]);
   };
   const patch = useMutation({
@@ -441,6 +437,7 @@ function TaskBody({
                 patch.mutate({ description: description === "" ? null : description });
             }}
           />
+          <ActivityTabs taskId={task.id} workspaceId={workspaceId} />
         </div>
         <div className="flex shrink-0 flex-col gap-1 border-t p-4 md:w-64 md:border-t-0 md:border-l md:overflow-y-auto">
           <PropertySelect
