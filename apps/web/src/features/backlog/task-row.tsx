@@ -8,6 +8,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { UserAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
 import { TaskLabelChips } from "../labels/label-chip";
+import { BlockedIndicator } from "../tasks/blocked-indicator";
 import { SubtaskCounter } from "../tasks/subtasks";
 
 /** Priority icon; « none » keeps its width so the keys stay aligned. */
@@ -121,6 +122,7 @@ export function TaskRow({
       >
         {task.title}
       </button>
+      {task.blocked && <BlockedIndicator />}
       <TaskLabelChips
         workspaceId={workspaceId}
         labelIds={task.labelIds}

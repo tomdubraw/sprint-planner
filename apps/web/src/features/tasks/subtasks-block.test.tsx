@@ -51,11 +51,13 @@ const parentDetail = (subtasks: Sub[], sprintId: string | null = null) => ({
   sprintId,
   parent: null,
   subtasks,
+  relations: [],
 });
 const childDetail = {
   ...sub("t2", 2, "Write intro", false),
   parent: { id: "t1", key: "APP-1", title: "Export PDF" },
   subtasks: [],
+  relations: [],
 };
 const twoSubtasks = [sub("t2", 2, "Write intro", false), sub("t3", 3, "Add images", true)];
 

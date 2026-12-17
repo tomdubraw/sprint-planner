@@ -89,6 +89,7 @@ function task(id: string, number: number, title: string, columnId: string, extra
     parent: null as { id: string; key: string; title: string } | null,
     subtasks: { total: 0, done: 0 },
     labelIds: [] as string[],
+    blocked: false,
     ...extra,
   };
 }
@@ -167,6 +168,20 @@ describe("board card labels", () => {
     const card = (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
     expect(await within(card).findByText("Docs")).toBeInTheDocument();
     expect(within(card).queryByText(/^\+\d/)).not.toBeInTheDocument();
+  });
+});
+
+describe("board card blocked indicator", () => {
+  it("flags a blocked card with a named icon, and only that card", async () => {
+    const payload = board(localDay(3));
+    payload.columns[0]?.tasks.push(task("t2", 2, "Fix header", "c1", { blocked: true }));
+    setup(payload);
+    await renderApp("/p/p1/board");
+    const blocked = (await screen.findByRole("button", { name: /Fix header/ })) as HTMLElement;
+    const icon = within(blocked).getByRole("img", { name: en.relations.blocked });
+    expect(icon.closest("[title]")).toHaveAttribute("title", en.relations.blocked);
+    const free = screen.getByRole("button", { name: /Export PDF/ });
+    expect(within(free).queryByRole("img", { name: en.relations.blocked })).toBeNull();
   });
 });
 
@@ -416,7 +431,7 @@ describe("board page", () => {
     setup(board(localDay(3)));
     server.use(
       http.get("/api/tasks/t1", () =>
-        HttpResponse.json({ ...task("t1", 1, "Export PDF", "c1"), subtasks: [] }),
+        HttpResponse.json({ ...task("t1", 1, "Export PDF", "c1"), subtasks: [], relations: [] }),
       ),
       http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
       http.get("/api/projects/p1/columns", () => HttpResponse.json([])),

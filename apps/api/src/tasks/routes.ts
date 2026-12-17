@@ -4,6 +4,7 @@ import { z } from "zod";
 import { fieldValue } from "../fields/routes";
 import { requireProject } from "../http/access";
 import { relationDto } from "../relations/routes";
+import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, searchTasks } from "./search";
 import {
   bulkMoveTasksPlan,
   createSubtask,
@@ -78,6 +79,34 @@ export async function taskRoutes(root: FastifyInstance) {
       reply
         .status(201)
         .send(await createTask(app.deps.db, request.membership, request.project, request.body)),
+  );
+
+  // Sélecteur de tâches (relations) : visible par tout membre qui voit le projet.
+  app.get(
+    "/api/projects/:projectId/tasks/search",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: projectParams,
+        querystring: z.object({
+          q: z.string().max(100).default(""),
+          limit: z.coerce.number().int().min(1).max(MAX_SEARCH_LIMIT).default(DEFAULT_SEARCH_LIMIT),
+        }),
+        response: {
+          200: z.array(
+            z.object({
+              id: z.string(),
+              key: z.string(),
+              title: z.string(),
+              done: z.boolean(),
+              parentId: z.string().nullable(),
+            }),
+          ),
+        },
+      },
+    },
+    async (request) =>
+      searchTasks(app.deps.db, request.project.id, request.query.q, request.query.limit),
   );
 
   app.get(

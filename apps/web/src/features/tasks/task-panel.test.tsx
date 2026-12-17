@@ -52,7 +52,9 @@ function setup(
         { id: "c2", projectId: "p1", name: "Done", isDone: true, position: 1 },
       ]),
     ),
-    http.get("/api/tasks/t1", () => HttpResponse.json({ parent: null, subtasks: [], ...detail })),
+    http.get("/api/tasks/t1", () =>
+      HttpResponse.json({ parent: null, subtasks: [], relations: [], ...detail }),
+    ),
     http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
     http.get("/api/tasks/t1/activity", () =>
       HttpResponse.json([
@@ -373,7 +375,13 @@ describe("task panel", () => {
     ]);
     server.use(
       http.get("/api/tasks/t1", () =>
-        HttpResponse.json({ ...base, parent: null, subtasks: [], dueDate: "2026-12-10" }),
+        HttpResponse.json({
+          ...base,
+          parent: null,
+          subtasks: [],
+          relations: [],
+          dueDate: "2026-12-10",
+        }),
       ),
     );
     await renderApp("/p/p1/backlog?taskId=t1");
@@ -481,7 +489,7 @@ describe("task panel", () => {
     ]);
     server.use(
       http.get("/api/tasks/t1", () =>
-        HttpResponse.json({ ...base, parent: null, subtasks: [], assigneeId: "u9" }),
+        HttpResponse.json({ ...base, parent: null, subtasks: [], relations: [], assigneeId: "u9" }),
       ),
     );
     await renderApp("/p/p1/backlog?taskId=t1");

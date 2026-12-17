@@ -10,6 +10,7 @@ import { formatSprintRange } from "@/lib/format-date";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
 import { TaskLabelChips } from "../labels/label-chip";
+import { BlockedIndicator } from "../tasks/blocked-indicator";
 import { SubtaskCounter } from "../tasks/subtasks";
 
 function CardContent({
@@ -26,6 +27,7 @@ function CardContent({
     <>
       <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
         {task.key}
+        {task.blocked && <BlockedIndicator />}
         {task.parent && (
           <span className="flex items-center gap-0.5" title={task.parent.title}>
             <CornerLeftUpIcon aria-hidden className="size-3" />

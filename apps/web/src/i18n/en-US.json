@@ -361,6 +361,23 @@
     "deleteDescription_one": "This task and its {{count}} subtask will be permanently deleted.",
     "deleteDescription_other": "This task and its {{count}} subtasks will be permanently deleted."
   },
+  "relations": {
+    "title": "Relations",
+    "blocks": "Blocks",
+    "blockedBy": "Blocked by",
+    "relates": "Related to",
+    "type": "Relation type",
+    "add": "Add a relation",
+    "search": "Search a task by key or title",
+    "searchError": "The search failed.",
+    "noResults": "No task found.",
+    "remove": "Remove the relation with {{key}}",
+    "done": "Done",
+    "addError": "The relation could not be added.",
+    "alreadyRelated": "These tasks are already related.",
+    "removeError": "The relation could not be removed.",
+    "blocked": "Blocked by an unfinished task"
+  },
   "taskTabs": {
     "label": "Comments and history",
     "comments": "Comments",

@@ -326,7 +326,8 @@ apps/web/src/
 **Interfaces:**
 - Consumes: `TaskDetail.relations`, `ViewTask.blocked`, routes de la tâche 4.
 - Produces:
-  - Bloc « Relations » du panneau, sous les sous-tâches : groupes « Bloque », « Bloquée par », « Liée à » ; chaque ligne ouvre la tâche liée (clé barrée si terminée) ; ajout par un sélecteur (type + recherche parmi les tâches du projet par clé ou titre, données du backlog et du board) ; retrait par ligne ; masqués sans `task.update`.
+  - Bloc « Relations » du panneau, sous les sous-tâches : groupes « Bloque », « Bloquée par », « Liée à » ; chaque ligne ouvre la tâche liée (clé barrée si terminée ; tâche d'un autre projet → route de ce projet) ; ajout par un sélecteur (type + recherche parmi les tâches du projet par clé ou titre) ; retrait par ligne ; masqués sans `task.update`.
+  - Décision à la revue : le backlog ne liste que les parentes et ignore les sprints clôturés, donc le sélecteur s'appuie sur `GET /api/projects/:projectId/tasks/search?q=&limit=` (clé ou titre, parentes et sous-tâches de tout état, 20 par défaut, 50 au plus). La recherche globale reste au plan 6.
   - Indicateur « bloquée » (icône + infobulle traduite) sur les cartes et les lignes.
 - [ ] **Step 1: Failing tests** : ajout « bloque WEB-2 » → `POST { type: "blocks" }` ; retrait ; carte `blocked` → icône avec nom accessible ; lecteur sans ajout ni retrait.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** web → PASS ; `pnpm typecheck`, `pnpm run lint`.

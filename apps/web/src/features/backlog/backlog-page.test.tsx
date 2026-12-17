@@ -31,6 +31,7 @@ function task(id: string, number: number, title: string, sprintId: string | null
     parent: null,
     subtasks: { total: 0, done: 0 },
     labelIds: [] as string[],
+    blocked: false,
     ...extra,
   };
 }
@@ -129,6 +130,31 @@ describe("backlog row labels", () => {
     expect(more).toHaveTextContent(en.labels.more.replace("{{names}}", "Perf, Ops"));
     const plain = screen.getByText("Plain").closest("li") as HTMLElement;
     expect(within(plain).queryByText(/^\+\d/)).not.toBeInTheDocument();
+  });
+});
+
+describe("backlog row blocked indicator", () => {
+  it("flags a blocked row with a named icon, and only that row", async () => {
+    setup("admin", true, [
+      http.get("/api/projects/p1/backlog", () =>
+        HttpResponse.json({
+          sprints: [],
+          backlog: {
+            tasks: [
+              task("t1", 1, "Export PDF", null, { blocked: true }),
+              task("t2", 2, "Plain", null),
+            ],
+          },
+          closedSprints: [],
+        }),
+      ),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const row = (await screen.findByText("Export PDF")).closest("li") as HTMLElement;
+    const icon = within(row).getByRole("img", { name: en.relations.blocked });
+    expect(icon.closest("[title]")).toHaveAttribute("title", en.relations.blocked);
+    const plain = screen.getByText("Plain").closest("li") as HTMLElement;
+    expect(within(plain).queryByRole("img", { name: en.relations.blocked })).toBeNull();
   });
 });
 

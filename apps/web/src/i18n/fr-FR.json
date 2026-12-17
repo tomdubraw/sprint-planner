@@ -361,6 +361,23 @@
     "deleteDescription_one": "Cette tâche et sa {{count}} sous-tâche seront supprimées définitivement.",
     "deleteDescription_other": "Cette tâche et ses {{count}} sous-tâches seront supprimées définitivement."
   },
+  "relations": {
+    "title": "Relations",
+    "blocks": "Bloque",
+    "blockedBy": "Bloquée par",
+    "relates": "Liée à",
+    "type": "Type de relation",
+    "add": "Ajouter une relation",
+    "search": "Rechercher une tâche par clé ou titre",
+    "searchError": "La recherche a échoué.",
+    "noResults": "Aucune tâche trouvée.",
+    "remove": "Retirer la relation avec {{key}}",
+    "done": "Terminée",
+    "addError": "La relation n'a pas pu être ajoutée.",
+    "alreadyRelated": "Ces tâches sont déjà liées.",
+    "removeError": "La relation n'a pas pu être retirée.",
+    "blocked": "Bloquée par une tâche non terminée"
+  },
   "taskTabs": {
     "label": "Commentaires et historique",
     "comments": "Commentaires",

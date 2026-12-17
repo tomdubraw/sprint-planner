@@ -44,6 +44,7 @@ import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
 import { FIELD_ATTR } from "./field-attr";
 import { LabelsProperty } from "./labels-property";
+import { RelationsBlock } from "./relations-block";
 import { useOpenSubtasksWarning } from "./subtasks";
 import { SubtasksBlock } from "./subtasks-block";
 import { TaskDateProperty } from "./task-date-property";
@@ -472,6 +473,7 @@ function TaskBody({
           {task.parent === null && (
             <SubtasksBlock task={task} workspaceId={workspaceId} projectId={projectId} />
           )}
+          <RelationsBlock task={task} workspaceId={workspaceId} projectId={projectId} />
           <ActivityTabs taskId={task.id} workspaceId={workspaceId} />
         </div>
         <div className="flex shrink-0 flex-col gap-1 border-t p-4 md:w-64 md:border-t-0 md:border-l md:overflow-y-auto">
