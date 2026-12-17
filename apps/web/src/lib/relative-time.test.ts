@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatRelative } from "./relative-time";
+import { formatExact, formatRelative } from "./relative-time";
 
 const NOW = Date.UTC(2026, 11, 17, 12, 0, 0);
 const ago = (seconds: number, locale = "en-US") =>
@@ -13,6 +13,14 @@ describe("formatRelative", () => {
     expect(ago(0)).toBe("now");
     expect(ago(59)).toBe("now");
     expect(ago(0, "fr-FR")).toBe("maintenant");
+  });
+
+  it("switches unit exactly at the unit size", () => {
+    expect(ago(MIN)).toBe("1 minute ago");
+    expect(ago(HOUR)).toBe("1 hour ago");
+    expect(ago(DAY)).toBe("yesterday");
+    expect(ago(30 * DAY)).toBe("last month");
+    expect(ago(365 * DAY)).toBe("last year");
   });
 
   it("uses the largest unit and rounds inside it", () => {
@@ -35,5 +43,13 @@ describe("formatRelative", () => {
 
   it("reads the future too", () => {
     expect(formatRelative(new Date(NOW + 3 * HOUR * 1000), "en-US", NOW)).toBe("in 3 hours");
+  });
+});
+
+describe("formatExact", () => {
+  const date = new Date(2026, 11, 17, 14, 5);
+  it("gives the long date and the time in the locale", () => {
+    expect(formatExact(date, "en-US")).toMatch(/^December 17, 2026 at 2:05\sPM$/);
+    expect(formatExact(date, "fr-FR")).toBe("17 décembre 2026 à 14:05");
   });
 });
