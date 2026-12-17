@@ -1,10 +1,17 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { and, asc, eq, ne, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { recordActivity } from "../activity/service";
 import { AppError, badRequest, conflict, notFound } from "../errors";
 import { rankAtEnd } from "../tasks/ranking";
-import { lastPlanRank, lockProjects, type Tx } from "../tasks/service";
+import {
+  carrySubtasks,
+  groupByParent,
+  isTaskDone,
+  lastPlanRank,
+  lockProjects,
+  type Tx,
+} from "../tasks/service";
 
 type SprintRow = typeof schema.sprint.$inferSelect;
 
@@ -49,14 +56,6 @@ export function proposeDates(
 ): { startDate: string; endDate: string } {
   const startDate = lastSprint?.endDate ? addDays(lastSprint.endDate, 1) : today;
   return { startDate, endDate: addDays(startDate, project.defaultSprintDays - 1) };
-}
-
-/** Le plan 2 étendra cette règle aux sous-tâches. */
-export function isTaskDone(
-  task: { columnId: string },
-  columnsById: Map<string, { isDone: boolean }>,
-): boolean {
-  return columnsById.get(task.columnId)?.isDone === true;
 }
 
 function assertDates(startDate: string | null, endDate: string | null) {
@@ -150,6 +149,7 @@ export async function getSprint(
       columnId: t.columnId,
       columnName: t.columnName,
       done: t.done,
+      parentTaskId: t.parentTaskId,
     })
     .from(schema.sprintSnapshot)
     .where(eq(schema.sprintSnapshot.sprintId, sprintId))
@@ -192,7 +192,7 @@ export async function deleteSprint(db: Db, sprintId: string, actorId: string): P
     const tasks = await tx
       .select({ id: schema.task.id })
       .from(schema.task)
-      .where(eq(schema.task.sprintId, sprintId))
+      .where(and(eq(schema.task.sprintId, sprintId), isNull(schema.task.parentId)))
       .orderBy(sql`${schema.task.planRank} COLLATE "C" ASC`);
     let last = await lastPlanRank(tx, current.projectId, null);
     for (const t of tasks) {
@@ -202,6 +202,12 @@ export async function deleteSprint(db: Db, sprintId: string, actorId: string): P
         .set({ sprintId: null, planRank: last })
         .where(eq(schema.task.id, t.id));
     }
+    const subtasks = await carrySubtasks(
+      tx,
+      tasks.map((t) => t.id),
+      null,
+    );
+    tasks.push(...subtasks);
     await recordActivity(
       tx,
       tasks.map((t) => ({
@@ -295,6 +301,10 @@ export async function closeSprint(
       .where(eq(schema.task.sprintId, sprintId))
       .orderBy(sql`${schema.task.planRank} COLLATE "C" ASC`);
 
+    const subtasksByParent = groupByParent(tasks);
+    const isDone = (t: (typeof tasks)[number]) =>
+      isTaskDone(t, columnsById, subtasksByParent.get(t.id));
+
     if (tasks.length > 0) {
       await tx.insert(schema.sprintSnapshot).values(
         tasks.map((t) => ({
@@ -304,7 +314,8 @@ export async function closeSprint(
           taskTitle: t.title,
           columnId: t.columnId,
           columnName: columnsById.get(t.columnId)?.name ?? "",
-          done: isTaskDone(t, columnsById),
+          done: isDone(t),
+          parentTaskId: t.parentId,
         })),
       );
     }
@@ -321,7 +332,12 @@ export async function closeSprint(
       targetSprintId = createdSprint.id;
     }
 
-    const moved = tasks.filter((t) => !isTaskDone(t, columnsById));
+    // Une parente reportée emmène toutes ses sous-tâches, terminées ou non.
+    const movedParents = tasks.filter((t) => t.parentId === null && !isDone(t));
+    const moved = [
+      ...movedParents,
+      ...movedParents.flatMap((t) => subtasksByParent.get(t.id) ?? []),
+    ];
     const toSprint = createdSprint ?? (destination.type === "sprint" ? destRow : null);
     await recordActivity(
       tx,
@@ -336,13 +352,18 @@ export async function closeSprint(
       })),
     );
     let last = await lastPlanRank(tx, projectId, targetSprintId);
-    for (const t of moved) {
+    for (const t of movedParents) {
       last = rankAtEnd(last);
       await tx
         .update(schema.task)
         .set({ sprintId: targetSprintId, planRank: last })
         .where(eq(schema.task.id, t.id));
     }
+    await carrySubtasks(
+      tx,
+      movedParents.map((t) => t.id),
+      targetSprintId,
+    );
 
     return {
       closed: toDto(closedRow as SprintRow),

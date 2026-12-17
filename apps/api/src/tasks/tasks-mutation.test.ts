@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadMembership } from "../http/access";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
-import { getTask, lockProjects, updateTask } from "./service";
+import { getTaskDetail, lockProjects, updateTask } from "./service";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 type Task = {
@@ -321,7 +321,7 @@ describe("tasks (mutation hardening)", () => {
   describe("read", () => {
     it("reports a missing task with its message", async () => {
       const s = await setup();
-      await expect(getTask(ctx.db, "missing")).rejects.toMatchObject({
+      await expect(getTaskDetail(ctx.db, "missing")).rejects.toMatchObject({
         status: 404,
         message: "Task not found",
       });

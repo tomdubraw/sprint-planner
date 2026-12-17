@@ -1,20 +1,63 @@
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { isTaskDone, type SprintDto, toDto as toSprintDto } from "../sprints/service";
-import { projectKey, type TaskDto, toDto as toTaskDto } from "../tasks/service";
+import { type SprintDto, toDto as toSprintDto } from "../sprints/service";
+import {
+  groupByParent,
+  isTaskDone,
+  projectKey,
+  type TaskDto,
+  toDto as toTaskDto,
+} from "../tasks/service";
 
 type ColumnRow = typeof schema.column.$inferSelect;
+type TaskRow = typeof schema.task.$inferSelect;
+
+/** Élément des vues : la tâche avec sa parente et le décompte de ses sous-tâches. */
+export type ViewTask = TaskDto & {
+  parent: { id: string; key: string; title: string } | null;
+  subtasks: { total: number; done: number };
+};
 
 export type BacklogView = {
-  sprints: Array<SprintDto & { tasks: TaskDto[]; counts: { total: number; done: number } }>;
-  backlog: { tasks: TaskDto[] };
+  sprints: Array<SprintDto & { tasks: ViewTask[]; counts: { total: number; done: number } }>;
+  backlog: { tasks: ViewTask[] };
   closedSprints: Array<Pick<SprintDto, "id" | "number" | "name" | "closedAt">>;
 };
 
 export type BoardView = {
   sprint: SprintDto | null;
-  columns: Array<ColumnRow & { tasks: TaskDto[] }>;
+  columns: Array<ColumnRow & { tasks: ViewTask[] }>;
 };
+
+/** Enrichit les tâches de `rows` ; `all` contient aussi leurs parentes et sous-tâches. */
+function viewTasks(
+  rows: TaskRow[],
+  all: TaskRow[],
+  subtasksOf: Map<string, TaskRow[]>,
+  key: string,
+  columnsById: Map<string, ColumnRow>,
+): Map<string, ViewTask> {
+  const byId = new Map(all.map((t) => [t.id, t]));
+  return new Map(
+    rows.map((t) => {
+      const parent = t.parentId === null ? undefined : byId.get(t.parentId);
+      const subtasks = subtasksOf.get(t.id) ?? [];
+      return [
+        t.id,
+        {
+          ...toTaskDto(t, key),
+          parent: parent
+            ? { id: parent.id, key: `${key}-${parent.number}`, title: parent.title }
+            : null,
+          subtasks: {
+            total: subtasks.length,
+            done: subtasks.filter((s) => isTaskDone(s, columnsById)).length,
+          },
+        },
+      ];
+    }),
+  );
+}
 
 function listColumns(db: Db, projectId: string) {
   return db
@@ -40,12 +83,17 @@ export async function getBacklog(db: Db, projectId: string): Promise<BacklogView
       .orderBy(sql`${schema.task.planRank} COLLATE "C" ASC`, asc(schema.task.id)),
   ]);
   const columnsById = new Map(columns.map((c) => [c.id, c]));
-  const bySprint = new Map<string | null, TaskDto[]>();
-  for (const t of tasks) {
+  // Les sections ne listent que les parentes ; les sous-tâches ne servent qu'aux décomptes.
+  const parents = tasks.filter((t) => t.parentId === null);
+  const subtasksOf = groupByParent(tasks);
+  const view = viewTasks(parents, tasks, subtasksOf, key, columnsById);
+  const bySprint = new Map<string | null, TaskRow[]>();
+  for (const t of parents) {
     const list = bySprint.get(t.sprintId) ?? [];
-    list.push(toTaskDto(t, key));
+    list.push(t);
     bySprint.set(t.sprintId, list);
   }
+  const toView = (list: TaskRow[]) => list.map((t) => view.get(t.id) as ViewTask);
 
   const open = sprints.filter((s) => s.status !== "closed");
   const ordered = [
@@ -57,11 +105,14 @@ export async function getBacklog(db: Db, projectId: string): Promise<BacklogView
       const list = bySprint.get(s.id) ?? [];
       return {
         ...toSprintDto(s),
-        tasks: list,
-        counts: { total: list.length, done: list.filter((t) => isTaskDone(t, columnsById)).length },
+        tasks: toView(list),
+        counts: {
+          total: list.length,
+          done: list.filter((t) => isTaskDone(t, columnsById, subtasksOf.get(t.id))).length,
+        },
       };
     }),
-    backlog: { tasks: bySprint.get(null) ?? [] },
+    backlog: { tasks: toView(bySprint.get(null) ?? []) },
     closedSprints: sprints
       .filter((s) => s.status === "closed")
       .sort((a, b) => b.number - a.number)
@@ -83,16 +134,19 @@ export async function getBoard(db: Db, projectId: string): Promise<BoardView> {
   if (!active) return { sprint: null, columns: columns.map((c) => ({ ...c, tasks: [] })) };
 
   const key = await projectKey(db, projectId);
+  const columnsById = new Map(columns.map((c) => [c.id, c]));
   const tasks = await db
     .select()
     .from(schema.task)
     .where(eq(schema.task.sprintId, active.id))
     .orderBy(sql`${schema.task.boardRank} COLLATE "C" ASC`, asc(schema.task.id));
+  // Une sous-tâche est toujours dans le sprint de sa parente : `tasks` contient les deux.
+  const view = viewTasks(tasks, tasks, groupByParent(tasks), key, columnsById);
   return {
     sprint: toSprintDto(active),
     columns: columns.map((c) => ({
       ...c,
-      tasks: tasks.filter((t) => t.columnId === c.id).map((t) => toTaskDto(t, key)),
+      tasks: tasks.filter((t) => t.columnId === c.id).map((t) => view.get(t.id) as ViewTask),
     })),
   };
 }

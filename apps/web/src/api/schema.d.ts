@@ -1058,6 +1058,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1113,12 +1114,40 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
                             dueDate: string | null;
                             createdAt: string;
                             updatedAt: string;
+                            parent: {
+                                id: string;
+                                key: string;
+                                title: string;
+                            } | null;
+                            subtasks: {
+                                id: string;
+                                projectId: string;
+                                key: string;
+                                number: number;
+                                title: string;
+                                description: string | null;
+                                columnId: string;
+                                /** @enum {string} */
+                                priority: "none" | "low" | "medium" | "high" | "urgent";
+                                assigneeId: string | null;
+                                authorId: string;
+                                sprintId: string | null;
+                                parentId: string | null;
+                                planRank: string;
+                                boardRank: string;
+                                startDate: string | null;
+                                dueDate: string | null;
+                                createdAt: string;
+                                updatedAt: string;
+                                done: boolean;
+                            }[];
                         };
                     };
                 };
@@ -1169,12 +1198,40 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
                             dueDate: string | null;
                             createdAt: string;
                             updatedAt: string;
+                            parent: {
+                                id: string;
+                                key: string;
+                                title: string;
+                            } | null;
+                            subtasks: {
+                                id: string;
+                                projectId: string;
+                                key: string;
+                                number: number;
+                                title: string;
+                                description: string | null;
+                                columnId: string;
+                                /** @enum {string} */
+                                priority: "none" | "low" | "medium" | "high" | "urgent";
+                                assigneeId: string | null;
+                                authorId: string;
+                                sprintId: string | null;
+                                parentId: string | null;
+                                planRank: string;
+                                boardRank: string;
+                                startDate: string | null;
+                                dueDate: string | null;
+                                createdAt: string;
+                                updatedAt: string;
+                                done: boolean;
+                            }[];
                         };
                     };
                 };
@@ -1248,6 +1305,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1259,6 +1317,70 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/subtasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                        assigneeId?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            key: string;
+                            number: number;
+                            title: string;
+                            description: string | null;
+                            columnId: string;
+                            /** @enum {string} */
+                            priority: "none" | "low" | "medium" | "high" | "urgent";
+                            assigneeId: string | null;
+                            authorId: string;
+                            sprintId: string | null;
+                            parentId: string | null;
+                            planRank: string;
+                            boardRank: string;
+                            startDate: string | null;
+                            dueDate: string | null;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/tasks/{taskId}/move-project": {
@@ -1306,6 +1428,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1370,6 +1493,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1434,6 +1558,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1497,6 +1622,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1662,6 +1788,7 @@ export interface paths {
                                 columnId: string;
                                 columnName: string;
                                 done: boolean;
+                                parentTaskId: string | null;
                             }[];
                         };
                     };
@@ -1930,12 +2057,22 @@ export interface paths {
                                     assigneeId: string | null;
                                     authorId: string;
                                     sprintId: string | null;
+                                    parentId: string | null;
                                     planRank: string;
                                     boardRank: string;
                                     startDate: string | null;
                                     dueDate: string | null;
                                     createdAt: string;
                                     updatedAt: string;
+                                    parent: {
+                                        id: string;
+                                        key: string;
+                                        title: string;
+                                    } | null;
+                                    subtasks: {
+                                        total: number;
+                                        done: number;
+                                    };
                                 }[];
                                 counts: {
                                     total: number;
@@ -1956,12 +2093,22 @@ export interface paths {
                                     assigneeId: string | null;
                                     authorId: string;
                                     sprintId: string | null;
+                                    parentId: string | null;
                                     planRank: string;
                                     boardRank: string;
                                     startDate: string | null;
                                     dueDate: string | null;
                                     createdAt: string;
                                     updatedAt: string;
+                                    parent: {
+                                        id: string;
+                                        key: string;
+                                        title: string;
+                                    } | null;
+                                    subtasks: {
+                                        total: number;
+                                        done: number;
+                                    };
                                 }[];
                             };
                             closedSprints: {
@@ -2040,12 +2187,22 @@ export interface paths {
                                     assigneeId: string | null;
                                     authorId: string;
                                     sprintId: string | null;
+                                    parentId: string | null;
                                     planRank: string;
                                     boardRank: string;
                                     startDate: string | null;
                                     dueDate: string | null;
                                     createdAt: string;
                                     updatedAt: string;
+                                    parent: {
+                                        id: string;
+                                        key: string;
+                                        title: string;
+                                    } | null;
+                                    subtasks: {
+                                        total: number;
+                                        done: number;
+                                    };
                                 }[];
                             }[];
                         };

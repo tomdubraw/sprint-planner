@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -85,6 +86,8 @@ export const task = pgTable(
       .notNull()
       .references(() => user.id),
     sprintId: text("sprint_id").references(() => sprint.id, { onDelete: "set null" }),
+    // Sous-tâche : suit le projet et le sprint de sa parente, supprimée avec elle.
+    parentId: text("parent_id").references((): AnyPgColumn => task.id, { onDelete: "cascade" }),
     planRank: text("plan_rank").notNull(),
     boardRank: text("board_rank").notNull(),
     startDate: date("start_date", { mode: "string" }),
@@ -98,6 +101,7 @@ export const task = pgTable(
   (t) => [
     unique("task_project_number_unique").on(t.projectId, t.number),
     index("task_sprint_idx").on(t.sprintId),
+    index("task_parent_idx").on(t.parentId),
   ],
 );
 
@@ -113,6 +117,7 @@ export const sprintSnapshot = pgTable(
     columnId: text("column_id").notNull(),
     columnName: text("column_name").notNull(),
     done: boolean("done").notNull(),
+    parentTaskId: text("parent_task_id"),
   },
   (t) => [primaryKey({ columns: [t.sprintId, t.taskId] })],
 );

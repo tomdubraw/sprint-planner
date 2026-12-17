@@ -4,10 +4,11 @@ import { z } from "zod";
 import { requireProject } from "../http/access";
 import {
   bulkMoveTasksPlan,
+  createSubtask,
   createTask,
   deleteTask,
-  getTask,
-  getTaskByNumber,
+  getTaskDetail,
+  getTaskDetailByNumber,
   moveTaskBoard,
   moveTaskPlan,
   moveTaskToProject,
@@ -31,12 +32,21 @@ export const taskDto = z.object({
   assigneeId: z.string().nullable(),
   authorId: z.string(),
   sprintId: z.string().nullable(),
+  parentId: z.string().nullable(),
   planRank: z.string(),
   boardRank: z.string(),
   startDate: z.string().nullable(),
   dueDate: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+
+export const taskRef = z.object({ id: z.string(), key: z.string(), title: z.string() });
+
+/** Réponse de `GET /api/tasks/:taskId` : la tâche avec sa parente et ses sous-tâches. */
+export const taskDetailDto = taskDto.extend({
+  parent: taskRef.nullable(),
+  subtasks: z.array(taskDto.extend({ done: z.boolean() })),
 });
 
 export async function taskRoutes(root: FastifyInstance) {
@@ -71,16 +81,38 @@ export async function taskRoutes(root: FastifyInstance) {
       preHandler: requireProject(),
       schema: {
         params: projectParams.extend({ number: z.coerce.number().int().min(1) }),
-        response: { 200: taskDto },
+        response: { 200: taskDetailDto },
       },
     },
-    async (request) => getTaskByNumber(app.deps.db, request.project.id, request.params.number),
+    async (request) =>
+      getTaskDetailByNumber(app.deps.db, request.project.id, request.params.number),
   );
 
   app.get(
     "/api/tasks/:taskId",
-    { preHandler: requireProject(), schema: { params: taskParams, response: { 200: taskDto } } },
-    async (request) => getTask(app.deps.db, request.params.taskId),
+    {
+      preHandler: requireProject(),
+      schema: { params: taskParams, response: { 200: taskDetailDto } },
+    },
+    async (request) => getTaskDetail(app.deps.db, request.params.taskId),
+  );
+
+  app.post(
+    "/api/tasks/:taskId/subtasks",
+    {
+      preHandler: requireProject(),
+      schema: {
+        params: taskParams,
+        body: z.object({ title: z.string().trim().min(1), assigneeId: z.string().nullish() }),
+        response: { 201: taskDto },
+      },
+    },
+    async (request, reply) =>
+      reply
+        .status(201)
+        .send(
+          await createSubtask(app.deps.db, request.membership, request.params.taskId, request.body),
+        ),
   );
 
   app.patch(

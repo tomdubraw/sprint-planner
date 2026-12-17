@@ -23,7 +23,7 @@ export type Membership = {
  * un super-admin membre garde son `memberId`/`roleKey` réels mais a les droits `owner`.
  */
 export async function loadMembership(
-  db: Db,
+  db: Pick<Db, "select">,
   userId: string,
   workspaceId: string,
 ): Promise<Membership | null> {

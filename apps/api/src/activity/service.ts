@@ -5,7 +5,12 @@ import { canSeeProject, type Membership } from "../http/access";
 import type { Tx } from "../tasks/service";
 
 export type ActivityType =
-  "created" | "field_changed" | "status_changed" | "sprint_changed" | "project_moved";
+  | "created"
+  | "field_changed"
+  | "status_changed"
+  | "sprint_changed"
+  | "project_moved"
+  | "subtask_added";
 
 export type ActivityEntry = {
   taskId: string;

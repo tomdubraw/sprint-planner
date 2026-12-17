@@ -1427,6 +1427,10 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "planRank": {
                       "type": "string"
                     },
@@ -1460,6 +1464,7 @@
                     "assigneeId",
                     "authorId",
                     "sprintId",
+                    "parentId",
                     "planRank",
                     "boardRank",
                     "startDate",
@@ -1550,6 +1555,10 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "planRank": {
                       "type": "string"
                     },
@@ -1569,6 +1578,129 @@
                     },
                     "updatedAt": {
                       "type": "string"
+                    },
+                    "parent": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "key",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "subtasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "columnId": {
+                            "type": "string"
+                          },
+                          "priority": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "low",
+                              "medium",
+                              "high",
+                              "urgent"
+                            ]
+                          },
+                          "assigneeId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "authorId": {
+                            "type": "string"
+                          },
+                          "sprintId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "parentId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "planRank": {
+                            "type": "string"
+                          },
+                          "boardRank": {
+                            "type": "string"
+                          },
+                          "startDate": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          },
+                          "done": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "projectId",
+                          "key",
+                          "number",
+                          "title",
+                          "description",
+                          "columnId",
+                          "priority",
+                          "assigneeId",
+                          "authorId",
+                          "sprintId",
+                          "parentId",
+                          "planRank",
+                          "boardRank",
+                          "startDate",
+                          "dueDate",
+                          "createdAt",
+                          "updatedAt",
+                          "done"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -1583,12 +1715,15 @@
                     "assigneeId",
                     "authorId",
                     "sprintId",
+                    "parentId",
                     "planRank",
                     "boardRank",
                     "startDate",
                     "dueDate",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "parent",
+                    "subtasks"
                   ],
                   "additionalProperties": false
                 }
@@ -1663,6 +1798,10 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "planRank": {
                       "type": "string"
                     },
@@ -1682,6 +1821,129 @@
                     },
                     "updatedAt": {
                       "type": "string"
+                    },
+                    "parent": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "key",
+                        "title"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "subtasks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "projectId": {
+                            "type": "string"
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "number": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "columnId": {
+                            "type": "string"
+                          },
+                          "priority": {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "low",
+                              "medium",
+                              "high",
+                              "urgent"
+                            ]
+                          },
+                          "assigneeId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "authorId": {
+                            "type": "string"
+                          },
+                          "sprintId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "parentId": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "planRank": {
+                            "type": "string"
+                          },
+                          "boardRank": {
+                            "type": "string"
+                          },
+                          "startDate": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "dueDate": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "type": "string"
+                          },
+                          "done": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "projectId",
+                          "key",
+                          "number",
+                          "title",
+                          "description",
+                          "columnId",
+                          "priority",
+                          "assigneeId",
+                          "authorId",
+                          "sprintId",
+                          "parentId",
+                          "planRank",
+                          "boardRank",
+                          "startDate",
+                          "dueDate",
+                          "createdAt",
+                          "updatedAt",
+                          "done"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -1696,12 +1958,15 @@
                     "assigneeId",
                     "authorId",
                     "sprintId",
+                    "parentId",
                     "planRank",
                     "boardRank",
                     "startDate",
                     "dueDate",
                     "createdAt",
-                    "updatedAt"
+                    "updatedAt",
+                    "parent",
+                    "subtasks"
                   ],
                   "additionalProperties": false
                 }
@@ -1820,6 +2085,10 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "planRank": {
                       "type": "string"
                     },
@@ -1853,6 +2122,7 @@
                     "assigneeId",
                     "authorId",
                     "sprintId",
+                    "parentId",
                     "planRank",
                     "boardRank",
                     "startDate",
@@ -1881,6 +2151,147 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/tasks/{taskId}/subtasks": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "assigneeId": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "projectId": {
+                      "type": "string"
+                    },
+                    "key": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "columnId": {
+                      "type": "string"
+                    },
+                    "priority": {
+                      "type": "string",
+                      "enum": [
+                        "none",
+                        "low",
+                        "medium",
+                        "high",
+                        "urgent"
+                      ]
+                    },
+                    "assigneeId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "authorId": {
+                      "type": "string"
+                    },
+                    "sprintId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "planRank": {
+                      "type": "string"
+                    },
+                    "boardRank": {
+                      "type": "string"
+                    },
+                    "startDate": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "dueDate": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "projectId",
+                    "key",
+                    "number",
+                    "title",
+                    "description",
+                    "columnId",
+                    "priority",
+                    "assigneeId",
+                    "authorId",
+                    "sprintId",
+                    "parentId",
+                    "planRank",
+                    "boardRank",
+                    "startDate",
+                    "dueDate",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
           }
         }
       }
@@ -1968,6 +2379,10 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "planRank": {
                       "type": "string"
                     },
@@ -2001,6 +2416,7 @@
                     "assigneeId",
                     "authorId",
                     "sprintId",
+                    "parentId",
                     "planRank",
                     "boardRank",
                     "startDate",
@@ -2106,6 +2522,10 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "planRank": {
                       "type": "string"
                     },
@@ -2139,6 +2559,7 @@
                     "assigneeId",
                     "authorId",
                     "sprintId",
+                    "parentId",
                     "planRank",
                     "boardRank",
                     "startDate",
@@ -2243,6 +2664,10 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "parentId": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "planRank": {
                       "type": "string"
                     },
@@ -2276,6 +2701,7 @@
                     "assigneeId",
                     "authorId",
                     "sprintId",
+                    "parentId",
                     "planRank",
                     "boardRank",
                     "startDate",
@@ -2385,6 +2811,10 @@
                         "nullable": true,
                         "type": "string"
                       },
+                      "parentId": {
+                        "nullable": true,
+                        "type": "string"
+                      },
                       "planRank": {
                         "type": "string"
                       },
@@ -2418,6 +2848,7 @@
                       "assigneeId",
                       "authorId",
                       "sprintId",
+                      "parentId",
                       "planRank",
                       "boardRank",
                       "startDate",
@@ -2688,6 +3119,10 @@
                           },
                           "done": {
                             "type": "boolean"
+                          },
+                          "parentTaskId": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -2696,7 +3131,8 @@
                           "taskTitle",
                           "columnId",
                           "columnName",
-                          "done"
+                          "done",
+                          "parentTaskId"
                         ],
                         "additionalProperties": false
                       }
@@ -3308,6 +3744,10 @@
                                   "nullable": true,
                                   "type": "string"
                                 },
+                                "parentId": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
                                 "planRank": {
                                   "type": "string"
                                 },
@@ -3327,6 +3767,47 @@
                                 },
                                 "updatedAt": {
                                   "type": "string"
+                                },
+                                "parent": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "key",
+                                    "title"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "subtasks": {
+                                  "type": "object",
+                                  "properties": {
+                                    "total": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "done": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "total",
+                                    "done"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -3341,12 +3822,15 @@
                                 "assigneeId",
                                 "authorId",
                                 "sprintId",
+                                "parentId",
                                 "planRank",
                                 "boardRank",
                                 "startDate",
                                 "dueDate",
                                 "createdAt",
-                                "updatedAt"
+                                "updatedAt",
+                                "parent",
+                                "subtasks"
                               ],
                               "additionalProperties": false
                             }
@@ -3442,6 +3926,10 @@
                                 "nullable": true,
                                 "type": "string"
                               },
+                              "parentId": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "planRank": {
                                 "type": "string"
                               },
@@ -3461,6 +3949,47 @@
                               },
                               "updatedAt": {
                                 "type": "string"
+                              },
+                              "parent": {
+                                "nullable": true,
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "key",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "subtasks": {
+                                "type": "object",
+                                "properties": {
+                                  "total": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  },
+                                  "done": {
+                                    "type": "integer",
+                                    "minimum": -9007199254740991,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "total",
+                                  "done"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -3475,12 +4004,15 @@
                               "assigneeId",
                               "authorId",
                               "sprintId",
+                              "parentId",
                               "planRank",
                               "boardRank",
                               "startDate",
                               "dueDate",
                               "createdAt",
-                              "updatedAt"
+                              "updatedAt",
+                              "parent",
+                              "subtasks"
                             ],
                             "additionalProperties": false
                           }
@@ -3688,6 +4220,10 @@
                                   "nullable": true,
                                   "type": "string"
                                 },
+                                "parentId": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
                                 "planRank": {
                                   "type": "string"
                                 },
@@ -3707,6 +4243,47 @@
                                 },
                                 "updatedAt": {
                                   "type": "string"
+                                },
+                                "parent": {
+                                  "nullable": true,
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "key": {
+                                      "type": "string"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "key",
+                                    "title"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "subtasks": {
+                                  "type": "object",
+                                  "properties": {
+                                    "total": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "done": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "total",
+                                    "done"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
@@ -3721,12 +4298,15 @@
                                 "assigneeId",
                                 "authorId",
                                 "sprintId",
+                                "parentId",
                                 "planRank",
                                 "boardRank",
                                 "startDate",
                                 "dueDate",
                                 "createdAt",
-                                "updatedAt"
+                                "updatedAt",
+                                "parent",
+                                "subtasks"
                               ],
                               "additionalProperties": false
                             }

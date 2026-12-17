@@ -4,10 +4,16 @@ import { z } from "zod";
 import { requireProject } from "../http/access";
 import { columnDto } from "../projects/routes";
 import { sprintDto } from "../sprints/routes";
-import { taskDto } from "../tasks/routes";
+import { taskDto, taskRef } from "../tasks/routes";
 import { getBacklog, getBoard } from "./service";
 
 const projectParams = z.object({ projectId: z.string() });
+
+/** Élément des vues backlog et board : la tâche, sa parente et le décompte de ses sous-tâches. */
+const viewTaskDto = taskDto.extend({
+  parent: taskRef.nullable(),
+  subtasks: z.object({ total: z.number().int(), done: z.number().int() }),
+});
 
 export async function viewRoutes(root: FastifyInstance) {
   const app = root.withTypeProvider<ZodTypeProvider>();
@@ -22,11 +28,11 @@ export async function viewRoutes(root: FastifyInstance) {
           200: z.object({
             sprints: z.array(
               sprintDto.extend({
-                tasks: z.array(taskDto),
+                tasks: z.array(viewTaskDto),
                 counts: z.object({ total: z.number().int(), done: z.number().int() }),
               }),
             ),
-            backlog: z.object({ tasks: z.array(taskDto) }),
+            backlog: z.object({ tasks: z.array(viewTaskDto) }),
             closedSprints: z.array(
               sprintDto.pick({ id: true, number: true, name: true, closedAt: true }),
             ),
@@ -46,7 +52,7 @@ export async function viewRoutes(root: FastifyInstance) {
         response: {
           200: z.object({
             sprint: sprintDto.nullable(),
-            columns: z.array(columnDto.extend({ tasks: z.array(taskDto) })),
+            columns: z.array(columnDto.extend({ tasks: z.array(viewTaskDto) })),
           }),
         },
       },

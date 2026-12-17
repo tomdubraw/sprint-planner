@@ -34,6 +34,7 @@ const snapshotRow = z.object({
   columnId: z.string(),
   columnName: z.string(),
   done: z.boolean(),
+  parentTaskId: z.string().nullable(),
 });
 
 const today = () => new Date().toISOString().slice(0, 10);
