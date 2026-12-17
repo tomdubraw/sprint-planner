@@ -321,7 +321,15 @@ describe("tasks (mutation hardening)", () => {
   describe("read", () => {
     it("reports a missing task with its message", async () => {
       const s = await setup();
-      await expect(getTaskDetail(ctx.db, "missing")).rejects.toMatchObject({
+      const m = {
+        memberId: null,
+        workspaceId: "ws",
+        userId: "u",
+        roleKey: "owner",
+        grants: {},
+        projectAccess: "all" as const,
+      };
+      await expect(getTaskDetail(ctx.db, m, "missing")).rejects.toMatchObject({
         status: 404,
         message: "Task not found",
       });

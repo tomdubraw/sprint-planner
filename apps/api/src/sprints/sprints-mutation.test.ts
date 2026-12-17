@@ -1,7 +1,7 @@
 import { schema } from "@sp/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isTaskDone } from "../tasks/service";
+import { isTaskDone } from "../tasks/done";
 import { createTestContext } from "../testing/context";
 import { createUser, signIn } from "../testing/factories";
 import { getSprint, updateSprint } from "./service";

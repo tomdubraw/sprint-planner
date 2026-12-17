@@ -14,6 +14,7 @@ const viewTaskDto = taskDto.extend({
   parent: taskRef.nullable(),
   subtasks: z.object({ total: z.number().int(), done: z.number().int() }),
   labelIds: z.array(z.string()),
+  blocked: z.boolean(),
 });
 
 export async function viewRoutes(root: FastifyInstance) {
@@ -41,7 +42,7 @@ export async function viewRoutes(root: FastifyInstance) {
         },
       },
     },
-    async (request) => getBacklog(app.deps.db, request.project.id),
+    async (request) => getBacklog(app.deps.db, request.membership, request.project.id),
   );
 
   app.get(
@@ -58,6 +59,6 @@ export async function viewRoutes(root: FastifyInstance) {
         },
       },
     },
-    async (request) => getBoard(app.deps.db, request.project.id),
+    async (request) => getBoard(app.deps.db, request.membership, request.project.id),
   );
 }

@@ -1707,6 +1707,55 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "relations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "relates",
+                              "blocks",
+                              "blocked_by"
+                            ]
+                          },
+                          "task": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "key",
+                              "title",
+                              "done"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "task"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -1730,7 +1779,8 @@
                     "updatedAt",
                     "parent",
                     "subtasks",
-                    "labelIds"
+                    "labelIds",
+                    "relations"
                   ],
                   "additionalProperties": false
                 }
@@ -1957,6 +2007,55 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "relations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "relates",
+                              "blocks",
+                              "blocked_by"
+                            ]
+                          },
+                          "task": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "done": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "key",
+                              "title",
+                              "done"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "type",
+                          "task"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -1980,7 +2079,8 @@
                     "updatedAt",
                     "parent",
                     "subtasks",
-                    "labelIds"
+                    "labelIds",
+                    "relations"
                   ],
                   "additionalProperties": false
                 }
@@ -2742,6 +2842,7 @@
                 "properties": {
                   "taskIds": {
                     "minItems": 1,
+                    "maxItems": 500,
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -3218,6 +3319,7 @@
                 "type": "object",
                 "properties": {
                   "labelIds": {
+                    "maxItems": 100,
                     "type": "array",
                     "items": {
                       "type": "string"
@@ -3263,6 +3365,129 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/tasks/{taskId}/relations": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetTaskId": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "relates",
+                      "blocks",
+                      "blocked_by"
+                    ]
+                  }
+                },
+                "required": [
+                  "targetTaskId",
+                  "type"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "relates",
+                        "blocks",
+                        "blocked_by"
+                      ]
+                    },
+                    "task": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "key": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "done": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "key",
+                        "title",
+                        "done"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "type",
+                    "task"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/tasks/{taskId}/relations/{relationId}": {
+      "delete": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "taskId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "relationId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
           }
         }
       }
@@ -4161,6 +4386,9 @@
                                   "items": {
                                     "type": "string"
                                   }
+                                },
+                                "blocked": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -4184,7 +4412,8 @@
                                 "updatedAt",
                                 "parent",
                                 "subtasks",
-                                "labelIds"
+                                "labelIds",
+                                "blocked"
                               ],
                               "additionalProperties": false
                             }
@@ -4350,6 +4579,9 @@
                                 "items": {
                                   "type": "string"
                                 }
+                              },
+                              "blocked": {
+                                "type": "boolean"
                               }
                             },
                             "required": [
@@ -4373,7 +4605,8 @@
                               "updatedAt",
                               "parent",
                               "subtasks",
-                              "labelIds"
+                              "labelIds",
+                              "blocked"
                             ],
                             "additionalProperties": false
                           }
@@ -4651,6 +4884,9 @@
                                   "items": {
                                     "type": "string"
                                   }
+                                },
+                                "blocked": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -4674,7 +4910,8 @@
                                 "updatedAt",
                                 "parent",
                                 "subtasks",
-                                "labelIds"
+                                "labelIds",
+                                "blocked"
                               ],
                               "additionalProperties": false
                             }

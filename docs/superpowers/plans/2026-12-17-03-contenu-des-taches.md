@@ -169,7 +169,7 @@ apps/web/src/
 
 **Interfaces:**
 - Produces:
-  - `task_relation (id, source_task_id → task cascade, target_task_id → task cascade, type "relates" | "blocks", created_by → user, created_at)`, unique `(source, target, type)`, check `source <> target`.
+  - `task_relation (id, source_task_id → task cascade, target_task_id → task cascade, type "relates" | "blocks", created_by → user, created_at)`, check `source <> target`. **Une seule relation par paire de tâches, quel que soit le type** (index unique sur `least/greatest` des deux ids) : changer le type = supprimer puis recréer ; le sélecteur de la tâche 11 exclut les tâches déjà liées.
   - `POST /api/tasks/:taskId/relations { targetTaskId, type: "relates" | "blocks" | "blocked_by" }` (`task.update` sur `taskId`, portée auteur) → `201 { id, type, task }` vu depuis `taskId`. `blocked_by` est stocké comme `blocks` inversé. Cible invisible, d'un autre espace ou inexistante → 404 ; elle-même → 400 ; relation déjà présente dans un sens ou dans l'autre → 409.
   - `DELETE /api/tasks/:taskId/relations/:relationId` (même permission ; la relation doit concerner `taskId`, sinon 404) → 204.
   - Activité sur les deux tâches : `relation_added` / `relation_removed { type, key }` (type vu depuis chaque tâche).

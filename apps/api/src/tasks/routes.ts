@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireProject } from "../http/access";
+import { relationDto } from "../relations/routes";
 import {
   bulkMoveTasksPlan,
   createSubtask,
@@ -48,6 +49,7 @@ export const taskDetailDto = taskDto.extend({
   parent: taskRef.nullable(),
   subtasks: z.array(taskDto.extend({ done: z.boolean() })),
   labelIds: z.array(z.string()),
+  relations: z.array(relationDto),
 });
 
 export async function taskRoutes(root: FastifyInstance) {
@@ -86,7 +88,12 @@ export async function taskRoutes(root: FastifyInstance) {
       },
     },
     async (request) =>
-      getTaskDetailByNumber(app.deps.db, request.project.id, request.params.number),
+      getTaskDetailByNumber(
+        app.deps.db,
+        request.membership,
+        request.project.id,
+        request.params.number,
+      ),
   );
 
   app.get(
@@ -95,7 +102,7 @@ export async function taskRoutes(root: FastifyInstance) {
       preHandler: requireProject(),
       schema: { params: taskParams, response: { 200: taskDetailDto } },
     },
-    async (request) => getTaskDetail(app.deps.db, request.params.taskId),
+    async (request) => getTaskDetail(app.deps.db, request.membership, request.params.taskId),
   );
 
   app.post(

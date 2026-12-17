@@ -6,9 +6,10 @@ import { type ActivityEntry, recordActivity } from "../activity/service";
 import { badRequest, conflict, notFound } from "../errors";
 import { assertCan, canSeeProject, loadMembership, type Membership } from "../http/access";
 import { labelIdsByTask } from "../labels/service";
+import { listTaskRelations, type RelationDto } from "../relations/service";
+import { isTaskDone, type Tx } from "./done";
 import { rankAtEnd, rankBetween } from "./ranking";
 
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type TaskRow = typeof schema.task.$inferSelect;
 type Priority = TaskRow["priority"];
 
@@ -141,36 +142,16 @@ async function loadTask(db: Pick<Db, "select">, taskId: string) {
   return t;
 }
 
-/** Terminée : dans une colonne « terminé » et toutes ses sous-tâches le sont aussi. */
-export function isTaskDone(
-  task: { columnId: string },
-  columnsById: Map<string, { isDone: boolean }>,
-  subtasks: { columnId: string }[] = [],
-): boolean {
-  return (
-    columnsById.get(task.columnId)?.isDone === true &&
-    subtasks.every((t) => columnsById.get(t.columnId)?.isDone === true)
-  );
-}
-
-/** Regroupe les sous-tâches de `rows` par parente (ordre de `rows` conservé). */
-export function groupByParent(rows: TaskRow[]): Map<string, TaskRow[]> {
-  const byParent = new Map<string, TaskRow[]>();
-  for (const t of rows) {
-    if (t.parentId !== null) byParent.set(t.parentId, [...(byParent.get(t.parentId) ?? []), t]);
-  }
-  return byParent;
-}
-
 export type TaskDetail = TaskDto & {
   parent: { id: string; key: string; title: string } | null;
   subtasks: Array<TaskDto & { done: boolean }>;
   labelIds: string[];
+  relations: RelationDto[];
 };
 
-async function toDetail(db: Db, t: TaskRow): Promise<TaskDetail> {
+async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> {
   const key = await projectKey(db, t.projectId);
-  const [parent, subtasks, columns, labels] = await Promise.all([
+  const [parent, subtasks, columns, labels, relations] = await Promise.all([
     t.parentId === null ? null : loadTask(db, t.parentId),
     db
       .select()
@@ -182,6 +163,7 @@ async function toDetail(db: Db, t: TaskRow): Promise<TaskDetail> {
       .from(schema.column)
       .where(eq(schema.column.projectId, t.projectId)),
     labelIdsByTask(db, [t.id]),
+    listTaskRelations(db, m, t.id),
   ]);
   const columnsById = new Map(columns.map((c) => [c.id, c]));
   return {
@@ -189,15 +171,17 @@ async function toDetail(db: Db, t: TaskRow): Promise<TaskDetail> {
     parent: parent ? { id: parent.id, key: `${key}-${parent.number}`, title: parent.title } : null,
     subtasks: subtasks.map((s) => ({ ...toDto(s, key), done: isTaskDone(s, columnsById) })),
     labelIds: labels.get(t.id) ?? [],
+    relations,
   };
 }
 
-export async function getTaskDetail(db: Db, taskId: string): Promise<TaskDetail> {
-  return toDetail(db, await loadTask(db, taskId));
+export async function getTaskDetail(db: Db, m: Membership, taskId: string): Promise<TaskDetail> {
+  return toDetail(db, m, await loadTask(db, taskId));
 }
 
 export async function getTaskDetailByNumber(
   db: Db,
+  m: Membership,
   projectId: string,
   number: number,
 ): Promise<TaskDetail> {
@@ -206,7 +190,7 @@ export async function getTaskDetailByNumber(
     .from(schema.task)
     .where(and(eq(schema.task.projectId, projectId), eq(schema.task.number, number)));
   if (!t) throw notFound("Task not found");
-  return toDetail(db, t);
+  return toDetail(db, m, t);
 }
 
 export async function createSubtask(

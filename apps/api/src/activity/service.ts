@@ -2,7 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { asc, eq, sql } from "drizzle-orm";
 import { canSeeProject, type Membership } from "../http/access";
-import type { Tx } from "../tasks/service";
+import type { Tx } from "../tasks/done";
 
 export type ActivityType =
   | "created"
@@ -11,7 +11,9 @@ export type ActivityType =
   | "sprint_changed"
   | "project_moved"
   | "subtask_added"
-  | "labels_changed";
+  | "labels_changed"
+  | "relation_added"
+  | "relation_removed";
 
 export type ActivityEntry = {
   taskId: string;
@@ -44,7 +46,8 @@ export async function recordActivity(tx: Tx, entries: ActivityEntry[]): Promise<
 
 /**
  * Du plus ancien au plus récent. Une entrée écrite dans un projet que `m` ne voit pas est omise ;
- * un `project_moved` visible dont le projet d'origine ne l'est pas masque la clé d'origine.
+ * un `project_moved` visible dont le projet d'origine ne l'est pas masque la clé d'origine ;
+ * une entrée de relation dont l'autre projet est invisible ou inconnu est omise.
  */
 export async function listActivity(db: Db, m: Membership, taskId: string): Promise<ActivityDto[]> {
   const rows = await db
@@ -54,6 +57,11 @@ export async function listActivity(db: Db, m: Membership, taskId: string): Promi
     .orderBy(asc(schema.taskActivity.seq));
   return rows
     .filter((r) => canSeeProject(m, r.projectId))
+    .filter(
+      (r) =>
+        !r.type.startsWith("relation_") ||
+        (typeof r.data.projectId === "string" && canSeeProject(m, r.data.projectId)),
+    )
     .map(({ id, type, actorId, data, createdAt }) => {
       const from = data.fromProjectId;
       const hidden =

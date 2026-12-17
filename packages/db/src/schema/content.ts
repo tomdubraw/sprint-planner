@@ -1,12 +1,14 @@
 import { sql } from "drizzle-orm";
 import {
   bigint,
+  check,
   index,
   jsonb,
   pgTable,
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
@@ -63,5 +65,37 @@ export const taskLabel = pgTable(
   (t) => [
     primaryKey({ columns: [t.taskId, t.labelId] }),
     index("task_label_label_idx").on(t.labelId),
+  ],
+);
+
+/**
+ * Relation entre deux tâches. `blocks` : la source bloque la cible ; `relates` est symétrique.
+ * Une seule relation par paire, quel que soit le sens ou le type : « a bloque b » et « b bloque a »
+ * forment un cycle de deux et sont refusés.
+ */
+export const taskRelation = pgTable(
+  "task_relation",
+  {
+    id: text("id").primaryKey(),
+    sourceTaskId: text("source_task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    targetTaskId: text("target_task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    type: text("type", { enum: ["relates", "blocks"] }).notNull(),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => user.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    unique("task_relation_source_target_type_unique").on(t.sourceTaskId, t.targetTaskId, t.type),
+    uniqueIndex("task_relation_pair_unique").on(
+      sql`least(${t.sourceTaskId}, ${t.targetTaskId})`,
+      sql`greatest(${t.sourceTaskId}, ${t.targetTaskId})`,
+    ),
+    check("task_relation_distinct", sql`${t.sourceTaskId} <> ${t.targetTaskId}`),
+    index("task_relation_target_idx").on(t.targetTaskId),
   ],
 );

@@ -18,6 +18,7 @@ import { invitationRoutes } from "./invitations/routes";
 import { labelRoutes } from "./labels/routes";
 import type { Mailer } from "./mailer";
 import { projectRoutes } from "./projects/routes";
+import { relationRoutes } from "./relations/routes";
 import { sprintRoutes } from "./sprints/routes";
 import { taskRoutes } from "./tasks/routes";
 import { viewRoutes } from "./views/routes";
@@ -102,6 +103,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(taskRoutes);
   await app.register(activityRoutes);
   await app.register(labelRoutes);
+  await app.register(relationRoutes);
   await app.register(sprintRoutes);
   await app.register(viewRoutes);
 

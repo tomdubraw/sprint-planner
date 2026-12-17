@@ -1149,6 +1149,17 @@ export interface paths {
                                 done: boolean;
                             }[];
                             labelIds: string[];
+                            relations: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "relates" | "blocks" | "blocked_by";
+                                task: {
+                                    id: string;
+                                    key: string;
+                                    title: string;
+                                    done: boolean;
+                                };
+                            }[];
                         };
                     };
                 };
@@ -1234,6 +1245,17 @@ export interface paths {
                                 done: boolean;
                             }[];
                             labelIds: string[];
+                            relations: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "relates" | "blocks" | "blocked_by";
+                                task: {
+                                    id: string;
+                                    key: string;
+                                    title: string;
+                                    done: boolean;
+                                };
+                            }[];
                         };
                     };
                 };
@@ -1882,6 +1904,97 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tasks/{taskId}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        targetTaskId: string;
+                        /** @enum {string} */
+                        type: "relates" | "blocks" | "blocked_by";
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            type: "relates" | "blocks" | "blocked_by";
+                            task: {
+                                id: string;
+                                key: string;
+                                title: string;
+                                done: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/relations/{relationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                    relationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{projectId}/sprints": {
         parameters: {
             query?: never;
@@ -2271,6 +2384,7 @@ export interface paths {
                                         done: number;
                                     };
                                     labelIds: string[];
+                                    blocked: boolean;
                                 }[];
                                 counts: {
                                     total: number;
@@ -2308,6 +2422,7 @@ export interface paths {
                                         done: number;
                                     };
                                     labelIds: string[];
+                                    blocked: boolean;
                                 }[];
                             };
                             closedSprints: {
@@ -2403,6 +2518,7 @@ export interface paths {
                                         done: number;
                                     };
                                     labelIds: string[];
+                                    blocked: boolean;
                                 }[];
                             }[];
                         };

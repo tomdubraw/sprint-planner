@@ -13,7 +13,7 @@ import {
   type ProjectAccess,
 } from "../http/access";
 import { createInvitation, findRole } from "../invitations/service";
-import type { Tx } from "../tasks/service";
+import type { Tx } from "../tasks/done";
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
 
