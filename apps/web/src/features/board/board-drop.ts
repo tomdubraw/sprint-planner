@@ -3,7 +3,7 @@ import { resolveListDrop } from "../../dnd/list-drop";
 export type BoardColumnTasks = { id: string; tasks: { id: string }[] };
 export type BoardDrop = { columnId: string; beforeTaskId?: string; afterTaskId?: string };
 
-const COLUMN_PREFIX = "column:";
+export const COLUMN_PREFIX = "column:";
 
 /** Droppable id of a column container (what dnd-kit reports as `over` for an empty column). */
 export const columnDropId = (columnId: string) => `${COLUMN_PREFIX}${columnId}`;

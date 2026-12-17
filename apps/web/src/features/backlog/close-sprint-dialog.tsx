@@ -1,5 +1,21 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 export type CloseDestination =
   { type: "backlog" } | { type: "sprint"; sprintId: string } | { type: "new-sprint" };
@@ -38,58 +54,44 @@ export function CloseSprintDialog({
   }
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={t("backlog.closeDialog.title", { name: sprintName })}
-      className="fixed inset-0 z-10 flex items-center justify-center bg-black/30"
-    >
-      <div className="flex w-full max-w-md flex-col gap-3 rounded bg-white p-4 shadow">
-        <h2 className="text-lg font-medium">
-          {t("backlog.closeDialog.title", { name: sprintName })}
-        </h2>
+    <Dialog open onOpenChange={(open) => !open && onCancel()}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{t("backlog.closeDialog.title", { name: sprintName })}</DialogTitle>
+        </DialogHeader>
         {unfinished === 0 ? (
           <p className="text-sm">{t("backlog.closeDialog.confirmOnly")}</p>
         ) : (
           <>
             <p className="text-sm">{t("backlog.closeDialog.summary", { done, unfinished })}</p>
-            <label htmlFor={selectId} className="flex flex-col gap-1 text-sm font-medium">
-              {t("backlog.closeDialog.destination")}
-              <select
-                id={selectId}
-                className="rounded border border-neutral-300 px-2 py-1 font-normal"
-                value={choice}
-                onChange={(e) => setChoice(e.target.value)}
-              >
-                {plannedSprints.map((sprint) => (
-                  <option key={sprint.id} value={`sprint:${sprint.id}`}>
-                    {sprint.name}
-                  </option>
-                ))}
-                <option value={NEW_SPRINT}>{t("backlog.closeDialog.newSprint")}</option>
-                <option value={BACKLOG}>{t("backlog.closeDialog.backlog")}</option>
-              </select>
-            </label>
+            <div className="grid gap-1.5">
+              <Label htmlFor={selectId}>{t("backlog.closeDialog.destination")}</Label>
+              <Select value={choice} onValueChange={setChoice}>
+                <SelectTrigger id={selectId} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {plannedSprints.map((sprint) => (
+                    <SelectItem key={sprint.id} value={`sprint:${sprint.id}`}>
+                      {sprint.name}
+                    </SelectItem>
+                  ))}
+                  <SelectItem value={NEW_SPRINT}>{t("backlog.closeDialog.newSprint")}</SelectItem>
+                  <SelectItem value={BACKLOG}>{t("backlog.closeDialog.backlog")}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </>
         )}
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            className="rounded border border-neutral-300 px-3 py-1 text-sm"
-            onClick={onCancel}
-          >
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onCancel}>
             {t("backlog.cancel")}
-          </button>
-          <button
-            type="button"
-            disabled={pending}
-            className="rounded bg-neutral-900 px-3 py-1 text-sm text-white disabled:opacity-50"
-            onClick={confirm}
-          >
+          </Button>
+          <Button type="button" disabled={pending} onClick={confirm}>
             {t("backlog.closeDialog.confirm")}
-          </button>
-        </div>
-      </div>
-    </div>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

@@ -34,6 +34,24 @@ describe("column settings", () => {
     expect(names).toEqual(["Todo", "Doing", "Done"]);
   });
 
+  it("marks done columns with a badge", async () => {
+    setup([]);
+    await renderApp("/p/p1/settings");
+    const done = (await screen.findByDisplayValue("Done")).closest("li") as HTMLElement;
+    const todo = screen.getByDisplayValue("Todo").closest("li") as HTMLElement;
+    expect(within(done).getByText(en.settings.columns.doneBadge)).toBeInTheDocument();
+    expect(within(todo).queryByText(en.settings.columns.doneBadge)).not.toBeInTheDocument();
+  });
+
+  it("disables moving the first column up and the last one down", async () => {
+    setup([]);
+    await renderApp("/p/p1/settings");
+    const todo = (await screen.findByDisplayValue("Todo")).closest("li") as HTMLElement;
+    const done = screen.getByDisplayValue("Done").closest("li") as HTMLElement;
+    expect(within(todo).getByRole("button", { name: en.settings.columns.moveUp })).toBeDisabled();
+    expect(within(done).getByRole("button", { name: en.settings.columns.moveDown })).toBeDisabled();
+  });
+
   it("renames, toggles done and moves a column", async () => {
     const patches: Record<string, unknown> = {};
     const patch = http.patch("/api/columns/:id", async ({ request, params }) => {
@@ -71,17 +89,27 @@ describe("column settings", () => {
 
   it("deletes with a destination column", async () => {
     let moveTo: string | null = null;
+    let deleted = false;
     setup([
       http.delete("/api/columns/c1", ({ request }) => {
         moveTo = new URL(request.url).searchParams.get("moveTo");
-        return new HttpResponse(null, { status: 200 });
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
       }),
     ]);
+    server.use(
+      http.get("/api/projects/p1/columns", () =>
+        HttpResponse.json(deleted ? columns.filter((c) => c.id !== "c1") : columns),
+      ),
+    );
     await renderApp("/p/p1/settings");
     const todo = (await screen.findByDisplayValue("Todo")).closest("li") as HTMLElement;
-    await userEvent.selectOptions(within(todo).getByLabelText(en.settings.columns.moveTo), "c2");
+    await userEvent.click(within(todo).getByRole("combobox", { name: en.settings.columns.moveTo }));
+    await userEvent.click(await screen.findByRole("option", { name: "Doing" }));
     await userEvent.click(within(todo).getByRole("button", { name: en.settings.columns.delete }));
     await waitFor(() => expect(moveTo).toBe("c2"));
+    await waitFor(() => expect(screen.queryByDisplayValue("Todo")).not.toBeInTheDocument());
+    expect(screen.getByDisplayValue("Doing")).toBeInTheDocument();
   });
 
   it("shows the translated invariant error on API 400", async () => {

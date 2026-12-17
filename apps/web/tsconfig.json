@@ -4,6 +4,8 @@
     "jsx": "react-jsx",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": { "@/*": ["./src/*"] },
     "types": ["vite/client", "@testing-library/jest-dom"]
   },
   "include": ["src", "*.ts"]

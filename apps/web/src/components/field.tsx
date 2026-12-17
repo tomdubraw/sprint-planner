@@ -1,39 +1,46 @@
 import { type InputHTMLAttributes, useId } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 export function Field({
   label,
+  className,
   ...input
 }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-neutral-700">
-        {label}
-      </label>
-      <input
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
         id={id}
-        className="rounded border border-neutral-300 bg-white px-3 py-2 text-sm read-only:bg-neutral-100"
+        className={cn("read-only:bg-muted read-only:text-muted-foreground", className)}
         {...input}
       />
     </div>
   );
 }
 
-export function SubmitButton({ children, disabled }: { children: string; disabled?: boolean }) {
+export function SubmitButton({
+  children,
+  disabled,
+  className,
+}: {
+  children: string;
+  disabled?: boolean;
+  className?: string;
+}) {
   return (
-    <button
-      type="submit"
-      disabled={disabled}
-      className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-    >
+    <Button type="submit" disabled={disabled} className={className}>
       {children}
-    </button>
+    </Button>
   );
 }
 
 export function ErrorText({ children }: { children: string }) {
   return (
-    <p role="alert" className="text-sm text-red-700">
+    <p role="alert" className="text-sm text-destructive">
       {children}
     </p>
   );

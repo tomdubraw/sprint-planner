@@ -1,13 +1,27 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { Building2, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, api } from "../../api/client";
-import { ErrorText, Field, SubmitButton } from "../../components/field";
+import { toast } from "sonner";
+import { ApiError, api } from "@/api/client";
+import { EmptyState } from "@/components/empty-state";
+import { ErrorText, Field, SubmitButton } from "@/components/field";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { meQuery } from "../auth/me";
+import { useSearchFlag } from "../shell/use-search-flag";
 import { workspacesQuery } from "./queries";
 
-function CreateWorkspaceForm() {
+function CreateWorkspaceForm({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [name, setName] = useState("");
@@ -18,9 +32,9 @@ function CreateWorkspaceForm() {
       if (!response.ok) throw new ApiError(response.status);
     },
     onSuccess: async () => {
-      setName("");
-      setOwnerEmail("");
+      toast.success(t("workspaces.created"));
       await queryClient.invalidateQueries({ queryKey: workspacesQuery.queryKey });
+      onDone();
     },
   });
 
@@ -30,11 +44,7 @@ function CreateWorkspaceForm() {
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="flex flex-col gap-4 rounded border border-neutral-200 bg-white p-4"
-    >
-      <h2 className="text-lg font-medium">{t("workspaces.createTitle")}</h2>
+    <form onSubmit={submit} className="flex flex-col gap-4">
       <Field
         label={t("workspaces.name")}
         required
@@ -58,30 +68,69 @@ export function WorkspaceListPage() {
   const { t } = useTranslation();
   const me = useQuery(meQuery);
   const workspaces = useQuery(workspacesQuery);
+  const [creating, setCreating] = useSearchFlag("create");
+  const isSuperAdmin = me.data?.isSuperAdmin === true;
+
+  const newButton = (
+    <Button size="sm" onClick={() => setCreating(true)}>
+      <Plus />
+      {t("workspaces.new")}
+    </Button>
+  );
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-4 py-8">
-      <h1 className="text-2xl font-semibold">{t("workspaces.title")}</h1>
-      {workspaces.isPending && <p>{t("common.loading")}</p>}
+    <main className="mx-auto flex max-w-4xl flex-col gap-6 px-6 py-8">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-semibold tracking-tight">{t("workspaces.title")}</h1>
+        {isSuperAdmin && newButton}
+      </div>
+      {workspaces.isPending && (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="h-20" />
+          <Skeleton className="h-20" />
+        </div>
+      )}
       {workspaces.isError && <ErrorText>{t("common.error")}</ErrorText>}
-      {workspaces.data?.length === 0 && <p>{t("workspaces.empty")}</p>}
-      <ul className="flex flex-col gap-2">
+      {workspaces.data?.length === 0 && (
+        <EmptyState
+          icon={Building2}
+          title={t("workspaces.emptyTitle")}
+          description={t("workspaces.empty")}
+          action={isSuperAdmin ? newButton : undefined}
+        />
+      )}
+      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {workspaces.data?.map((workspace) => (
           <li key={workspace.id}>
             <Link
               to="/w/$workspaceId"
               params={{ workspaceId: workspace.id }}
-              className="flex items-center justify-between rounded border border-neutral-200 bg-white px-4 py-3 hover:border-neutral-400"
+              className="flex items-center gap-3 rounded-lg border bg-card p-4 text-card-foreground transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
             >
-              <span className="font-medium">{workspace.name}</span>
-              <span className="text-sm text-neutral-500">
-                {t(`roles.${workspace.roleKey}`, { defaultValue: workspace.roleKey })}
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary font-semibold text-primary-foreground">
+                {Array.from(workspace.name)[0]?.toUpperCase()}
+              </span>
+              <span className="flex min-w-0 flex-col items-start gap-1">
+                <span className="max-w-full truncate font-medium">{workspace.name}</span>
+                <Badge variant="secondary">
+                  {t(`roles.${workspace.roleKey}`, { defaultValue: workspace.roleKey })}
+                </Badge>
               </span>
             </Link>
           </li>
         ))}
       </ul>
-      {me.data?.isSuperAdmin && <CreateWorkspaceForm />}
+      {isSuperAdmin && (
+        <Dialog open={creating} onOpenChange={setCreating}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t("workspaces.createTitle")}</DialogTitle>
+              <DialogDescription>{t("workspaces.createDescription")}</DialogDescription>
+            </DialogHeader>
+            <CreateWorkspaceForm onDone={() => setCreating(false)} />
+          </DialogContent>
+        </Dialog>
+      )}
     </main>
   );
 }

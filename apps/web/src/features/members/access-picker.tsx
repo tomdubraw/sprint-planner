@@ -1,4 +1,8 @@
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 type Project = { id: string; name: string };
 
@@ -18,18 +22,25 @@ export function AccessPicker({
   allowAll?: boolean;
 }) {
   const { t } = useTranslation();
+  const prefix = useId();
   const selected = value === "all" ? [] : value;
   return (
-    <div className="flex flex-col gap-1 text-sm">
+    <div className="flex flex-col gap-2 text-sm">
       {allowAll && (
         <>
           <label className="flex items-center gap-2">
-            <input type="radio" checked={value === "all"} onChange={() => onChange("all")} />
+            <input
+              type="radio"
+              className="size-4 accent-primary"
+              checked={value === "all"}
+              onChange={() => onChange("all")}
+            />
             {t("members.invite.accessAll")}
           </label>
           <label className="flex items-center gap-2">
             <input
               type="radio"
+              className="size-4 accent-primary"
               checked={value !== "all"}
               onChange={() => onChange(value === "all" ? [] : value)}
             />
@@ -38,20 +49,22 @@ export function AccessPicker({
         </>
       )}
       {value !== "all" && (
-        <div className={allowAll ? "ml-6 flex flex-col gap-1" : "flex flex-col gap-1"}>
+        <div className={cn("flex flex-col gap-2", allowAll && "ml-6")}>
           {projects.map((p) => (
-            <label key={p.id} className="flex items-center gap-2">
-              <input
-                type="checkbox"
+            <div key={p.id} className="flex items-center gap-2">
+              <Checkbox
+                id={`${prefix}-${p.id}`}
                 checked={selected.includes(p.id)}
-                onChange={(e) =>
+                onCheckedChange={(checked) =>
                   onChange(
-                    e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id),
+                    checked === true ? [...selected, p.id] : selected.filter((id) => id !== p.id),
                   )
                 }
               />
-              {p.name}
-            </label>
+              <Label htmlFor={`${prefix}-${p.id}`} className="font-normal">
+                {p.name}
+              </Label>
+            </div>
           ))}
         </div>
       )}

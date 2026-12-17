@@ -1,51 +1,270 @@
+import { CircleCheckIcon } from "@animateicons/react/lucide/circle-check-icon";
+import { CircleIcon } from "@animateicons/react/lucide/circle-icon";
+import { EllipsisIcon } from "@animateicons/react/lucide/ellipsis-icon";
+import { LinkIcon } from "@animateicons/react/lucide/link-icon";
+import { RocketIcon } from "@animateicons/react/lucide/rocket-icon";
+import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
+import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useId, useState } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { ApiError, api } from "../../api/client";
-import { type TaskDetail, type TaskPatch, taskQuery } from "../../api/queries/board";
-import { membersQuery } from "../../api/queries/members";
-import { columnsQuery } from "../../api/queries/projects";
-import { ErrorText } from "../../components/field";
+import { toast } from "sonner";
+import { ApiError, api } from "@/api/client";
+import { backlogQuery } from "@/api/queries/backlog";
+import { type TaskDetail, type TaskPatch, taskQuery } from "@/api/queries/board";
+import { membersQuery } from "@/api/queries/members";
+import { columnsQuery } from "@/api/queries/projects";
+import { ErrorText } from "@/components/field";
+import { PriorityIcon } from "@/components/task/priority-icon";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { UserAvatar } from "@/components/user-avatar";
+import { useIconHover } from "@/lib/use-icon-hover";
 import { useCan } from "../permissions/use-can";
+import { TaskDateProperty } from "./task-date-property";
 
 const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
-const inputClass =
-  "rounded border border-neutral-300 bg-white px-2 py-1 text-sm disabled:bg-neutral-100";
+const UNASSIGNED = "__none__";
+const FIELD_ATTR = "data-task-field";
 
-function LabeledField({ label, children }: { label: string; children: (id: string) => ReactNode }) {
+type Option = { value: string; label: string; icon: ReactNode };
+
+/** A property row: a text label and a dropdown button showing the current value. */
+function PropertySelect({
+  label,
+  options,
+  value,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  options: Option[];
+  value: string;
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
   const id = useId();
+  const current = options.find((option) => option.value === value);
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-neutral-700">
+    <div className="flex min-h-8 items-center gap-2">
+      <span id={`${id}-label`} className="w-24 shrink-0 text-sm text-muted-foreground">
         {label}
-      </label>
-      {children(id)}
+      </span>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            aria-labelledby={`${id}-label ${id}-value`}
+            className="min-w-0 justify-start font-normal disabled:opacity-100"
+          >
+            {current?.icon}
+            <span id={`${id}-value`} className="truncate">
+              {current?.label}
+            </span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start">
+          <DropdownMenuRadioGroup
+            value={value}
+            onValueChange={(next) => next !== value && onChange(next)}
+          >
+            {options.map((option) => (
+              <DropdownMenuRadioItem key={option.value} value={option.value}>
+                <span aria-hidden className="contents">
+                  {option.icon}
+                </span>
+                {option.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }
 
-function TaskForm({
+function CopyLinkButton() {
+  const { t } = useTranslation();
+  const href = useRouterState({ select: (state) => state.location.href });
+  const { ref, triggerProps } = useIconHover();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${href}`);
+      toast.success(t("task.linkCopied"));
+    } catch {
+      toast.error(t("common.error"));
+    }
+  }
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      aria-label={t("task.copyLink")}
+      onClick={copy}
+      {...triggerProps}
+    >
+      <LinkIcon ref={ref} size={16} />
+    </Button>
+  );
+}
+
+function MoreMenu({ onDelete }: { onDelete: () => void }) {
+  const { t } = useTranslation();
+  const { ref, triggerProps } = useIconHover();
+  const item = useIconHover();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("task.more")}
+          {...triggerProps}
+        >
+          <EllipsisIcon ref={ref} size={16} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem variant="destructive" onSelect={onDelete} {...item.triggerProps}>
+          <Trash2Icon ref={item.ref} size={16} />
+          {t("task.delete")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Header({
+  taskKey,
+  actions,
+  onClose,
+}: {
+  taskKey?: string;
+  actions?: ReactNode;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { ref, triggerProps } = useIconHover();
+  return (
+    <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
+      <span className="font-mono text-sm text-muted-foreground">{taskKey}</span>
+      <div className="flex items-center gap-1">
+        {actions}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("task.close")}
+          onClick={onClose}
+          {...triggerProps}
+        >
+          <XIcon ref={ref} size={16} />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Description({
+  value,
+  onChange,
+  onCommit,
+  onKeyDown,
+  disabled,
+  label,
+  placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onCommit: () => void;
+  onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
+  disabled: boolean;
+  label: string;
+  placeholder: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  // Grow with the content instead of scrolling inside a fixed box.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is what changes the height
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      aria-label={label}
+      rows={3}
+      className="min-h-24 w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-1.5 text-sm outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:border-transparent"
+      placeholder={disabled ? undefined : placeholder}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={onKeyDown}
+      onBlur={onCommit}
+      {...{ [FIELD_ATTR]: "" }}
+    />
+  );
+}
+
+function TaskBody({
   task,
   workspaceId,
   projectId,
+  onClose,
 }: {
   task: TaskDetail;
   workspaceId: string;
   projectId: string;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
   const client = useQueryClient();
   const can = useCan(workspaceId);
   const columns = useQuery(columnsQuery(projectId));
   const members = useQuery({ ...membersQuery(workspaceId), enabled: workspaceId !== "" });
+  const backlog = useQuery(backlogQuery(projectId));
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const cancelled = useRef(false);
+  const descCancelled = useRef(false);
 
   const target = { authorId: task.authorId };
   const canUpdate = can("task.update", target);
   const canAssign = can("task.assign", target);
   const canMove = can("task.move", target);
+  const canDelete = can("task.delete", target);
 
   const refresh = async () => {
     await Promise.all([
@@ -87,6 +306,23 @@ function TaskForm({
       await refresh();
     },
   });
+  const remove = useMutation({
+    mutationFn: async () => {
+      const { response } = await api.DELETE("/api/tasks/{taskId}", {
+        params: { path: { taskId: task.id } },
+      });
+      if (!response.ok) throw new ApiError(response.status);
+    },
+    onSuccess: async () => {
+      setConfirmDelete(false);
+      onClose();
+      await client.invalidateQueries({ queryKey: ["projects", projectId] });
+    },
+    onError: () => {
+      setConfirmDelete(false);
+      setError(t("task.deleteError"));
+    },
+  });
 
   const eligible = (members.data ?? []).filter(
     (m) =>
@@ -95,128 +331,180 @@ function TaskForm({
       m.projectAccess === "all" ||
       m.projectAccess.projectIds.includes(projectId),
   );
-  const dateChange = (field: "startDate" | "dueDate") => (value: string) =>
-    patch.mutate({ [field]: value === "" ? null : value });
+  const dateChange = (field: "startDate" | "dueDate") => (value: string | null) =>
+    patch.mutate({ [field]: value });
+
+  function commitTitle() {
+    if (cancelled.current) {
+      cancelled.current = false;
+      return;
+    }
+    const trimmed = title.trim();
+    if (trimmed === "") setTitle(task.title);
+    else if (trimmed !== task.title) patch.mutate({ title: trimmed });
+  }
+  function titleKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") e.currentTarget.blur();
+    else if (e.key === "Escape") {
+      cancelled.current = true;
+      setTitle(task.title);
+      e.currentTarget.blur();
+    }
+  }
+
+  const statusOptions: Option[] = (columns.data ?? []).map((column) => ({
+    value: column.id,
+    label: column.name,
+    icon: column.isDone ? (
+      <CircleCheckIcon size={16} className="text-emerald-500" />
+    ) : (
+      <CircleIcon size={16} className="text-muted-foreground" />
+    ),
+  }));
+  const priorityOptions: Option[] = PRIORITIES.map((priority) => ({
+    value: priority,
+    label: t(`task.priority.${priority}`),
+    icon: <PriorityIcon priority={priority} />,
+  }));
+  const assigneeOptions: Option[] = [
+    {
+      value: UNASSIGNED,
+      label: t("task.unassigned"),
+      icon: <UserAvatar name={null} className="size-4" />,
+    },
+    ...eligible.map((member) => ({
+      value: member.userId,
+      label: member.name,
+      icon: <UserAvatar name={member.name} className="size-4 text-[8px]" />,
+    })),
+  ];
+  const sprintName = backlog.data
+    ? task.sprintId === null
+      ? t("task.inBacklog")
+      : ([...backlog.data.sprints, ...backlog.data.closedSprints].find(
+          (sprint) => sprint.id === task.sprintId,
+        )?.name ?? null)
+    : null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="font-mono text-sm text-neutral-500">{task.key}</p>
-      {error && <ErrorText>{error}</ErrorText>}
-      <LabeledField label={t("task.title")}>
-        {(id) => (
+    <>
+      <Header
+        taskKey={task.key}
+        onClose={onClose}
+        actions={
+          <>
+            <CopyLinkButton />
+            {canDelete && <MoreMenu onDelete={() => setConfirmDelete(true)} />}
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 max-md:flex-none md:overflow-y-auto">
+          {error && <ErrorText>{error}</ErrorText>}
           <input
-            id={id}
-            className={inputClass}
+            {...{ [FIELD_ATTR]: "" }}
+            aria-label={t("task.title")}
+            className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-xl font-semibold outline-none transition-colors hover:border-border focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:border-transparent"
             value={title}
             disabled={!canUpdate}
             onChange={(e) => setTitle(e.target.value)}
-            onBlur={() => {
-              const trimmed = title.trim();
-              if (trimmed === "") setTitle(task.title);
-              else if (trimmed !== task.title) patch.mutate({ title: trimmed });
-            }}
+            onKeyDown={titleKey}
+            onBlur={commitTitle}
           />
-        )}
-      </LabeledField>
-      <LabeledField label={t("task.description")}>
-        {(id) => (
-          <textarea
-            id={id}
-            className={inputClass}
-            rows={5}
+          <Description
+            label={t("task.description")}
+            placeholder={t("task.descriptionPlaceholder")}
             value={description}
             disabled={!canUpdate}
-            onChange={(e) => setDescription(e.target.value)}
-            onBlur={() => {
+            onChange={setDescription}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              descCancelled.current = true;
+              setDescription(task.description ?? "");
+              e.currentTarget.blur();
+            }}
+            onCommit={() => {
+              if (descCancelled.current) {
+                descCancelled.current = false;
+                return;
+              }
               if (description !== (task.description ?? ""))
                 patch.mutate({ description: description === "" ? null : description });
             }}
           />
-        )}
-      </LabeledField>
-      <LabeledField label={t("task.status")}>
-        {(id) => (
-          <select
-            id={id}
-            className={inputClass}
+        </div>
+        <div className="flex shrink-0 flex-col gap-1 border-t p-4 md:w-64 md:border-t-0 md:border-l md:overflow-y-auto">
+          <PropertySelect
+            label={t("task.status")}
+            options={statusOptions}
             value={task.columnId}
             disabled={!canMove || moveToColumn.isPending}
-            onChange={(e) => moveToColumn.mutate(e.target.value)}
-          >
-            {(columns.data ?? []).map((column) => (
-              <option key={column.id} value={column.id}>
-                {column.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </LabeledField>
-      <LabeledField label={t("task.priorityLabel")}>
-        {(id) => (
-          <select
-            id={id}
-            className={inputClass}
+            onChange={(columnId) => moveToColumn.mutate(columnId)}
+          />
+          <PropertySelect
+            label={t("task.priorityLabel")}
+            options={priorityOptions}
             value={task.priority}
             disabled={!canUpdate}
-            onChange={(e) => patch.mutate({ priority: e.target.value as TaskDetail["priority"] })}
-          >
-            {PRIORITIES.map((priority) => (
-              <option key={priority} value={priority}>
-                {t(`task.priority.${priority}`)}
-              </option>
-            ))}
-          </select>
-        )}
-      </LabeledField>
-      <LabeledField label={t("task.assignee")}>
-        {(id) => (
-          <select
-            id={id}
-            className={inputClass}
-            value={task.assigneeId ?? ""}
+            onChange={(priority) => patch.mutate({ priority: priority as TaskDetail["priority"] })}
+          />
+          <PropertySelect
+            label={t("task.assignee")}
+            options={assigneeOptions}
+            value={task.assigneeId ?? UNASSIGNED}
             disabled={!canAssign}
-            onChange={(e) =>
-              patch.mutate({ assigneeId: e.target.value === "" ? null : e.target.value })
-            }
-          >
-            <option value="">{t("task.unassigned")}</option>
-            {eligible.map((member) => (
-              <option key={member.userId} value={member.userId}>
-                {member.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </LabeledField>
-      <LabeledField label={t("task.startDate")}>
-        {(id) => (
-          <input
-            id={id}
-            type="date"
-            className={inputClass}
-            value={task.startDate ?? ""}
-            disabled={!canUpdate}
-            onChange={(e) => dateChange("startDate")(e.target.value)}
+            onChange={(id) => patch.mutate({ assigneeId: id === UNASSIGNED ? null : id })}
           />
-        )}
-      </LabeledField>
-      <LabeledField label={t("task.dueDate")}>
-        {(id) => (
-          <input
-            id={id}
-            type="date"
-            className={inputClass}
-            value={task.dueDate ?? ""}
+          {sprintName !== null && (
+            <div className="flex min-h-8 items-center gap-2">
+              <span className="w-24 shrink-0 text-sm text-muted-foreground">
+                {t("task.sprint")}
+              </span>
+              <span className="flex min-w-0 items-center gap-2 px-2 text-sm">
+                <RocketIcon size={16} className="shrink-0 text-muted-foreground" />
+                <span className="truncate">{sprintName}</span>
+              </span>
+            </div>
+          )}
+          <TaskDateProperty
+            label={t("task.startDate")}
+            value={task.startDate}
             disabled={!canUpdate}
-            onChange={(e) => dateChange("dueDate")(e.target.value)}
+            onChange={dateChange("startDate")}
           />
-        )}
-      </LabeledField>
-    </div>
+          <TaskDateProperty
+            label={t("task.dueDate")}
+            value={task.dueDate}
+            disabled={!canUpdate}
+            onChange={dateChange("dueDate")}
+          />
+        </div>
+      </div>
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("task.delete")}</DialogTitle>
+            <DialogDescription>{t("task.deleteDescription")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDelete(false)}>
+              {t("task.deleteCancel")}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate()}
+            >
+              {t("task.deleteConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
-/** Side panel editing one task; fields save on blur / change. */
+/** Sheet editing one task; fields save on blur / change. Rendered while a task is open. */
 export function TaskPanel({
   taskId,
   projectId,
@@ -231,24 +519,38 @@ export function TaskPanel({
   const { t } = useTranslation();
   const task = useQuery(taskQuery(taskId));
   return (
-    <aside
-      aria-label={t("task.panel")}
-      className="fixed inset-y-0 right-0 z-10 flex w-96 flex-col gap-3 overflow-y-auto border-l border-neutral-200 bg-white p-4 shadow-lg"
-    >
-      <button type="button" className="self-end text-sm" onClick={onClose}>
-        {t("task.close")}
-      </button>
-      {task.isPending && <p>{t("common.loading")}</p>}
-      {task.isError && <ErrorText>{t("task.loadError")}</ErrorText>}
-      {task.data && (
-        <TaskForm
-          // Remount when the task changes so local drafts never leak between tasks.
-          key={task.data.id}
-          task={task.data}
-          workspaceId={workspaceId}
-          projectId={projectId}
-        />
-      )}
-    </aside>
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="w-full gap-0 sm:max-w-none md:w-[720px] md:max-w-[720px]"
+        onEscapeKeyDown={(event) => {
+          // Escape inside the title or description cancels the edit, it does not close the panel.
+          if (event.target instanceof HTMLElement && event.target.hasAttribute(FIELD_ATTR))
+            event.preventDefault();
+        }}
+      >
+        <SheetTitle className="sr-only">{t("task.panel")}</SheetTitle>
+        {task.data ? (
+          <TaskBody
+            // Remount when the task changes so local drafts never leak between tasks.
+            key={task.data.id}
+            task={task.data}
+            workspaceId={workspaceId}
+            projectId={projectId}
+            onClose={onClose}
+          />
+        ) : (
+          <>
+            <Header onClose={onClose} />
+            <div className="p-4">
+              {task.isPending && <p>{t("common.loading")}</p>}
+              {task.isError && <ErrorText>{t("task.loadError")}</ErrorText>}
+            </div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }

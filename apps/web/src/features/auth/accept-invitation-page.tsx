@@ -2,8 +2,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, api } from "../../api/client";
 import { ErrorText, Field, SubmitButton } from "../../components/field";
+import { AuthCard } from "./auth-card";
 import { signOut } from "./auth-client";
 import { meQuery } from "./me";
 import { SignInForm } from "./sign-in-form";
@@ -80,22 +83,27 @@ export function AcceptInvitationPage({ token }: { token: string }) {
     void accept({ name, password });
   }
 
-  if (invitation.isPending) return <p className="p-6">{t("common.loading")}</p>;
+  if (invitation.isPending)
+    return (
+      <AuthCard title={t("common.appName")} subtitle={t("common.loading")}>
+        <Skeleton className="h-9 w-full" />
+      </AuthCard>
+    );
   if (invitation.isError) {
     const status = invitation.error instanceof ApiError ? invitation.error.status : 0;
     return (
-      <main className="mx-auto mt-24 max-w-sm px-4">
+      <AuthCard title={t("common.appName")}>
         <ErrorText>{errorKey(status)}</ErrorText>
-      </main>
+      </AuthCard>
     );
   }
 
   const info = invitation.data;
   return (
-    <main className="mx-auto mt-24 flex max-w-sm flex-col gap-6 px-4">
-      <h1 className="text-2xl font-semibold">
-        {t("invitation.title", { workspace: info.workspaceName })}
-      </h1>
+    <AuthCard
+      title={t("invitation.title", { workspace: info.workspaceName })}
+      subtitle={t("invitation.subtitle")}
+    >
       {!info.accountExists && (
         <form onSubmit={submitNewAccount} noValidate className="flex flex-col gap-4">
           <Field
@@ -112,25 +120,22 @@ export function AcceptInvitationPage({ token }: { token: string }) {
             onChange={(e) => setPassword(e.target.value)}
           />
           {error && <ErrorText>{error}</ErrorText>}
-          <SubmitButton disabled={pending}>{t("invitation.accept")}</SubmitButton>
+          <SubmitButton disabled={pending} className="w-full">
+            {t("invitation.accept")}
+          </SubmitButton>
         </form>
       )}
-      {info.accountExists && me.isPending && <p>{t("common.loading")}</p>}
+      {info.accountExists && me.isPending && <Skeleton className="h-9 w-full" />}
       {info.accountExists && me.data && (
         <div className="flex flex-col gap-4">
           <p>{t("invitation.signedInAs", { email: me.data.email })}</p>
           {error && <ErrorText>{error}</ErrorText>}
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() => accept({})}
-            className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
+          <Button type="button" disabled={pending} onClick={() => accept({})} className="w-full">
             {t("invitation.accept")}
-          </button>
-          <button type="button" onClick={handleSignOut} className="self-start text-sm underline">
+          </Button>
+          <Button type="button" variant="link" onClick={handleSignOut} className="self-start px-0">
             {t("header.signOut")}
-          </button>
+          </Button>
         </div>
       )}
       {info.accountExists && me.isError && (
@@ -140,6 +145,6 @@ export function AcceptInvitationPage({ token }: { token: string }) {
           {error && <ErrorText>{error}</ErrorText>}
         </div>
       )}
-    </main>
+    </AuthCard>
   );
 }

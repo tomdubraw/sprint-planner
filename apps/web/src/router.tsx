@@ -9,7 +9,6 @@ import {
 } from "@tanstack/react-router";
 import { ApiError } from "./api/client";
 import { AcceptInvitationPage } from "./features/auth/accept-invitation-page";
-import { AppHeader } from "./features/auth/app-header";
 import { LoginPage } from "./features/auth/login-page";
 import { meQuery } from "./features/auth/me";
 import { BacklogPage } from "./features/backlog/backlog-page";
@@ -17,6 +16,9 @@ import { BoardPage } from "./features/board/board-page";
 import { MembersPage } from "./features/members/members-page";
 import { ProjectLayout } from "./features/projects/project-layout";
 import { ProjectSettingsPage } from "./features/settings/project-settings-page";
+import { AppShell } from "./features/shell/app-shell";
+import { LAST_WORKSPACE_KEY } from "./features/shell/use-current-workspace";
+import { workspacesQuery } from "./features/workspaces/queries";
 import { WorkspaceListPage } from "./features/workspaces/workspace-list-page";
 import { WorkspacePage } from "./features/workspaces/workspace-page";
 
@@ -52,23 +54,43 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     },
     component: function AuthedLayout() {
       return (
-        <>
-          <AppHeader />
+        <AppShell>
           <Outlet />
-        </>
+        </AppShell>
       );
     },
   });
 
+  const flag = (name: string) => (search: Record<string, unknown>) =>
+    search[name] === true ? { [name]: true as const } : {};
+
+  // `/` goes to the last visited workspace if it is still accessible, else to the only one;
+  // otherwise it shows the list.
   const indexRoute = createRoute({
     getParentRoute: () => authedRoute,
     path: "/",
+    validateSearch: flag("create") as (s: Record<string, unknown>) => { create?: true },
+    beforeLoad: async () => {
+      const workspaces = await queryClient.ensureQueryData(workspacesQuery).catch(() => []);
+      const last = localStorage.getItem(LAST_WORKSPACE_KEY);
+      const target =
+        workspaces.find((w) => w.id === last) ??
+        (workspaces.length === 1 ? workspaces[0] : undefined);
+      if (target) throw redirect({ to: "/w/$workspaceId", params: { workspaceId: target.id } });
+    },
+    component: WorkspaceListPage,
+  });
+  const workspacesRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/workspaces",
+    validateSearch: flag("create") as (s: Record<string, unknown>) => { create?: true },
     component: WorkspaceListPage,
   });
 
   const workspaceRoute = createRoute({
     getParentRoute: () => authedRoute,
     path: "/w/$workspaceId",
+    validateSearch: flag("newProject") as (s: Record<string, unknown>) => { newProject?: true },
     component: function WorkspaceRoute() {
       const { workspaceId } = workspaceRoute.useParams();
       return <WorkspacePage workspaceId={workspaceId} />;
@@ -78,6 +100,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   const membersRoute = createRoute({
     getParentRoute: () => authedRoute,
     path: "/w/$workspaceId/members",
+    validateSearch: flag("invite") as (s: Record<string, unknown>) => { invite?: true },
     component: function MembersRoute() {
       const { workspaceId } = membersRoute.useParams();
       return <MembersPage workspaceId={workspaceId} />;
@@ -87,6 +110,12 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   const projectRoute = createRoute({
     getParentRoute: () => authedRoute,
     path: "/p/$projectId",
+    validateSearch: (search: Record<string, unknown>): { taskId?: string; newTask?: true } => ({
+      ...(typeof search.taskId === "string" && search.taskId !== ""
+        ? { taskId: search.taskId }
+        : {}),
+      ...(search.newTask === true ? { newTask: true as const } : {}),
+    }),
     component: function ProjectRoute() {
       const { projectId } = projectRoute.useParams();
       return <ProjectLayout projectId={projectId} />;
@@ -104,7 +133,8 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     path: "/backlog",
     component: function BacklogRoute() {
       const { projectId } = backlogRoute.useParams();
-      return <BacklogPage projectId={projectId} />;
+      // Keyed: per-project local state (selection, collapsed sprints) must not leak across projects.
+      return <BacklogPage key={projectId} projectId={projectId} />;
     },
   });
   const boardRoute = createRoute({
@@ -112,7 +142,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     path: "/board",
     component: function BoardRoute() {
       const { projectId } = boardRoute.useParams();
-      return <BoardPage projectId={projectId} />;
+      return <BoardPage key={projectId} projectId={projectId} />;
     },
   });
   const settingsRoute = createRoute({
@@ -120,7 +150,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     path: "/settings",
     component: function SettingsRoute() {
       const { projectId } = settingsRoute.useParams();
-      return <ProjectSettingsPage projectId={projectId} />;
+      return <ProjectSettingsPage key={projectId} projectId={projectId} />;
     },
   });
 
@@ -129,6 +159,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     invitationRoute,
     authedRoute.addChildren([
       indexRoute,
+      workspacesRoute,
       workspaceRoute,
       membersRoute,
       projectRoute.addChildren([projectIndexRoute, backlogRoute, boardRoute, settingsRoute]),

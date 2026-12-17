@@ -3,7 +3,11 @@
     "appName": "Sprint Planner",
     "loading": "Chargement…",
     "error": "Une erreur est survenue. Veuillez réessayer.",
-    "notFound": "Introuvable"
+    "notFound": "Introuvable",
+    "close": "Fermer",
+    "breadcrumb": "Fil d'Ariane",
+    "commandTitle": "Palette de commandes",
+    "commandDescription": "Recherchez une commande à lancer"
   },
   "header": {
     "language": "Langue",
@@ -25,7 +29,8 @@
       "email": "E-mail",
       "password": "Mot de passe",
       "submit": "Se connecter",
-      "invalid": "E-mail ou mot de passe incorrect."
+      "invalid": "E-mail ou mot de passe incorrect.",
+      "subtitle": "Connectez-vous à votre compte Sprint Planner"
     }
   },
   "invitation": {
@@ -38,7 +43,8 @@
     "signedInAs": "Connecté en tant que {{email}}.",
     "expired": "Cette invitation a expiré.",
     "notFound": "Cette invitation est introuvable.",
-    "wrongAccount": "Cette invitation est destinée à un autre compte. Déconnectez-vous puis reconnectez-vous avec le bon compte."
+    "wrongAccount": "Cette invitation est destinée à un autre compte. Déconnectez-vous puis reconnectez-vous avec le bon compte.",
+    "subtitle": "Créez votre compte ou connectez-vous pour accepter"
   },
   "workspaces": {
     "title": "Mes espaces",
@@ -46,7 +52,11 @@
     "createTitle": "Créer un espace",
     "name": "Nom de l'espace",
     "ownerEmail": "E-mail du propriétaire",
-    "create": "Créer"
+    "create": "Créer",
+    "new": "Nouvel espace",
+    "created": "Espace créé",
+    "emptyTitle": "Aucun espace pour le moment",
+    "createDescription": "Nommez l'espace et indiquez l'e-mail de son propriétaire."
   },
   "projects": {
     "title": "Projets",
@@ -55,17 +65,31 @@
     "name": "Nom du projet",
     "key": "Clé (ex. APP)",
     "create": "Créer le projet",
-    "membersLink": "Membres"
+    "new": "Nouveau projet",
+    "created": "Projet créé",
+    "emptyTitle": "Aucun projet pour le moment",
+    "createDescription": "La clé préfixe les numéros de tâche (ex. APP-12). Elle est proposée à partir du nom."
   },
   "project": {
     "tabs": {
       "backlog": "Backlog",
       "board": "Tableau",
       "settings": "Réglages"
-    }
+    },
+    "tabsLabel": "Vues du projet"
   },
   "members": {
     "title": "Membres",
+    "actions": "Actions",
+    "actionsFor": "Actions pour {{name}}",
+    "toast": {
+      "invited": "Invitation envoyée à {{email}}",
+      "roleChanged": "Rôle mis à jour",
+      "accessChanged": "Accès mis à jour",
+      "removed": "Membre retiré",
+      "revoked": "Invitation révoquée",
+      "resent": "Invitation renvoyée"
+    },
     "name": "Nom",
     "email": "E-mail",
     "role": "Rôle",
@@ -98,12 +122,13 @@
       "empty": "Aucune invitation en attente.",
       "revoke": "Révoquer",
       "resend": "Renvoyer",
-      "expires": "Expire le {{date}}"
+      "expiry": "Expiration"
     }
   },
   "settings": {
     "columns": {
       "title": "Colonnes",
+      "doneBadge": "Terminée",
       "name": "Nom de la colonne",
       "newName": "Nom de la nouvelle colonne",
       "isDone": "Terminé",
@@ -121,66 +146,87 @@
     "title": "Backlog",
     "loadError": "Impossible de charger le backlog.",
     "status": {
-      "planned": "planifié",
-      "active": "actif",
-      "closed": "clôturé"
+      "planned": "Planifié",
+      "active": "Actif",
+      "closed": "Clôturé"
     },
     "late_one": "en retard de {{count}} jour",
     "late_other": "en retard de {{count}} jours",
+    "taskCount_one": "{{count}} tâche",
+    "taskCount_other": "{{count}} tâches",
     "count": "{{done}} / {{total}} terminées",
-    "emptySprint": "Vide — glisser des tâches ici",
+    "emptySprint": "Glissez des tâches ici pour planifier ce sprint",
     "emptyBacklog": "Le backlog est vide.",
+    "noMatch": "Aucune tâche ne correspond aux filtres.",
     "dragHandle": "Déplacer {{key}}",
     "select": "Sélectionner {{key}}",
-    "priority": {
-      "low": "Basse",
-      "medium": "Moyenne",
-      "high": "Haute",
-      "urgent": "Urgente"
-    },
-    "createSprint": "+ Créer un sprint",
-    "backlogTitle": "Backlog ({{count}})",
-    "addTask": "+ Tâche",
+    "createSprint": "Créer un sprint",
+    "backlogTitle": "Backlog",
+    "addTask": "Créer une tâche",
     "newTaskTitle": "Titre de la tâche",
-    "createTask": "Ajouter",
-    "start": "Démarrer",
-    "close": "Clôturer",
+    "createTask": "Créer",
+    "newTaskDialogTitle": "Nouvelle tâche",
+    "start": "Démarrer le sprint",
+    "close": "Terminer le sprint",
     "delete": "Supprimer",
+    "edit": "Modifier",
+    "sprintMenu": "Actions de {{name}}",
     "deleteConfirm": "Supprimer ce sprint ? Ses tâches ({{count}}) retourneront dans le backlog.",
     "deleteConfirmAction": "Supprimer le sprint",
     "cancel": "Annuler",
-    "moveTo": "Déplacer vers…",
+    "moveTo": "Déplacer vers",
     "moveToBacklog": "Backlog",
-    "selected": "{{count}} sélectionnée(s)",
+    "selected_one": "{{count}} sélectionnée",
+    "selected_other": "{{count}} sélectionnées",
+    "clearSelection": "Vider la sélection",
     "moveError": "Le déplacement a été refusé. Le backlog a été restauré.",
     "actionError": "Cette action a échoué. Veuillez réessayer.",
+    "createError": "La tâche n'a pas pu être créée.",
     "alreadyActive": "Un autre sprint est déjà actif.",
-    "closedSprints": "Sprints clôturés ({{count}})",
+    "sprintStarted": "{{name}} est démarré.",
+    "sprintClosed": "{{name}} est terminé.",
+    "sprintUpdated": "{{name}} est mis à jour.",
+    "sprintDeleted": "{{name}} est supprimé.",
+    "closedSprints": "Sprints terminés ({{count}})",
     "snapshotEmpty": "Aucune tâche dans ce sprint.",
     "doneMark": "Terminée",
+    "pickDate": "Choisir une date",
     "startDialog": {
       "title": "Démarrer {{name}}",
       "name": "Nom",
       "goal": "Objectif",
       "startDate": "Date de début",
       "endDate": "Date de fin",
-      "confirm": "Démarrer le sprint",
+      "confirm": "Démarrer",
       "invalidDates": "La date de fin ne peut pas précéder la date de début."
     },
+    "editDialog": {
+      "title": "Modifier {{name}}",
+      "confirm": "Enregistrer"
+    },
     "closeDialog": {
-      "title": "Clôturer {{name}}",
-      "summary": "{{done}} tâche(s) terminée(s), {{unfinished}} non terminée(s).",
+      "title": "Terminer {{name}}",
+      "summary": "$t(backlog.closeDialog.doneCount, {\"count\": {{done}} }), $t(backlog.closeDialog.unfinishedCount, {\"count\": {{unfinished}} }).",
+      "doneCount_one": "{{count}} tâche terminée",
+      "doneCount_other": "{{count}} tâches terminées",
+      "unfinishedCount_one": "{{count}} non terminée",
+      "unfinishedCount_other": "{{count}} non terminées",
       "destination": "Déplacer les tâches non terminées vers",
       "newSprint": "Nouveau sprint",
       "backlog": "Backlog",
-      "confirmOnly": "Toutes les tâches sont terminées. Clôturer ce sprint ?",
-      "confirm": "Clôturer"
+      "confirmOnly": "Toutes les tâches sont terminées. Terminer ce sprint ?",
+      "confirm": "Terminer"
     }
   },
   "board": {
     "loadError": "Le tableau n'a pas pu être chargé.",
-    "empty": "Aucun sprint n'est actif.",
-    "startNext": "Démarrer le prochain sprint",
+    "emptyTitle": "Aucun sprint actif",
+    "emptyDescription": "Démarrez un sprint depuis le backlog pour suivre ses tâches ici.",
+    "startNext": "Démarrer {{name}}",
+    "daysLeft_one": "{{count}} jour restant",
+    "daysLeft_other": "{{count}} jours restants",
+    "backlogError": "Les sprints planifiés n'ont pas pu être chargés : démarrer et terminer un sprint sont indisponibles.",
+    "viewLabel": "Affichage",
     "goBacklog": "Aller au backlog",
     "overdue_one": "en retard de {{count}} jour",
     "overdue_other": "en retard de {{count}} jours",
@@ -200,6 +246,8 @@
     "cancelled": "Déplacement annulé. {{key}} est revenue à sa place."
   },
   "list": {
+    "empty": "Aucune tâche ne correspond aux filtres.",
+    "emptySprint": "Aucune tâche dans ce sprint.",
     "key": "Clé",
     "title": "Titre",
     "status": "Statut",
@@ -209,6 +257,19 @@
   "task": {
     "panel": "Tâche",
     "close": "Fermer",
+    "copyLink": "Copier le lien",
+    "noDate": "Aucune date",
+    "clearDate": "Effacer la date",
+    "linkCopied": "Lien copié",
+    "more": "Plus d'actions",
+    "delete": "Supprimer la tâche",
+    "deleteDescription": "Cette tâche sera supprimée définitivement.",
+    "deleteConfirm": "Supprimer",
+    "deleteCancel": "Annuler",
+    "deleteError": "La tâche n'a pas pu être supprimée.",
+    "sprint": "Sprint",
+    "inBacklog": "Backlog",
+    "descriptionPlaceholder": "Ajouter une description…",
     "loadError": "La tâche n'a pas pu être chargée.",
     "title": "Titre",
     "description": "Description",
@@ -226,6 +287,43 @@
       "medium": "Moyenne",
       "high": "Haute",
       "urgent": "Urgente"
-    }
+    },
+    "gone": "Cette tâche n'existe plus ou ne fait pas partie de ce projet."
+  },
+  "command": {
+    "placeholder": "Rechercher un projet, une tâche ou une action…",
+    "empty": "Aucun résultat.",
+    "projects": "Projets",
+    "tasks": "Tâches",
+    "actions": "Actions",
+    "createTask": "Créer une tâche",
+    "goBacklog": "Aller au backlog",
+    "goBoard": "Aller au board",
+    "toggleTheme": "Changer de thème"
+  },
+  "theme": {
+    "label": "Thème",
+    "light": "Clair",
+    "dark": "Sombre",
+    "system": "Système"
+  },
+  "shell": {
+    "workspace": "Espace",
+    "workspaces": "Espaces",
+    "allWorkspaces": "Tous les espaces",
+    "createWorkspace": "Créer un espace",
+    "search": "Rechercher",
+    "projects": "Projets",
+    "newProject": "Nouveau projet",
+    "members": "Membres",
+    "invite": "Inviter",
+    "toggleSidebar": "Afficher ou masquer la barre latérale",
+    "userMenu": "Menu du compte",
+    "nav": "Navigation principale",
+    "notifications": "Notifications"
+  },
+  "filters": {
+    "search": "Filtrer les tâches",
+    "assignees": "Filtrer par assigné"
   }
 }

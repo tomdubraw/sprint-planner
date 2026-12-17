@@ -1,7 +1,8 @@
 import {
-  closestCorners,
   DndContext,
   type DragEndEvent,
+  type DragOverEvent,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -10,45 +11,37 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { KanbanSquare } from "lucide-react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
+import { backlogQuery } from "../../api/queries/backlog";
 import { applyBoardMove, boardQuery, type MoveBoardBody } from "../../api/queries/board";
 import { membersQuery } from "../../api/queries/members";
 import { projectQuery } from "../../api/queries/projects";
+import { EmptyState } from "../../components/empty-state";
 import { ErrorText } from "../../components/field";
+import { Button } from "../../components/ui/button";
+import { projectedListDrop, projectListDrop } from "../../dnd/list-projection";
+import { CloseSprintDialog } from "../backlog/close-sprint-dialog";
+import { StartSprintDialog } from "../backlog/start-sprint-dialog";
+import { useCloseSprint } from "../backlog/use-close-sprint";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { ListView } from "../list/list-view";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
-import { TaskPanel } from "../tasks/task-panel";
+import { ProjectHeaderActions } from "../projects/project-header-slot";
+import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
+import { useTaskParam } from "../tasks/use-task-param";
+import { boardCollision } from "./board-collision";
 import { BoardColumn } from "./board-column";
 import { columnDropId, resolveBoardDrop } from "./board-drop";
+import { SprintHeader } from "./sprint-header";
+import { TaskCardPreview } from "./task-card";
+import { type View, ViewToggle } from "./view-toggle";
 
-type View = "board" | "list";
 const viewKey = (projectId: string) => `sp.view.${projectId}`;
-const DAY_MS = 86_400_000;
-
-/** Whole days between the end date and today, both as UTC dates; 0 when not past. */
-function daysOverdue(endDate: string | null, now = Date.now()) {
-  if (!endDate) return 0;
-  const today = new Date(now).toISOString().slice(0, 10);
-  if (endDate >= today) return 0;
-  return Math.round((Date.parse(today) - Date.parse(endDate)) / DAY_MS);
-}
-
-function formatDay(date: string, locale: string) {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString(locale, {
-    day: "2-digit",
-    month: "2-digit",
-    timeZone: "UTC",
-  });
-}
-
-const toggleClass = (active: boolean) =>
-  `rounded border px-2 py-1 text-sm ${active ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white"}`;
-
 export function BoardPage({ projectId }: { projectId: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const client = useQueryClient();
   const project = useQuery(projectQuery(projectId));
   const workspaceId = project.data?.workspaceId ?? "";
@@ -59,8 +52,17 @@ export function BoardPage({ projectId }: { projectId: string }) {
   const [view, setViewState] = useState<View>(() =>
     localStorage.getItem(viewKey(projectId)) === "list" ? "list" : "board",
   );
-  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const needsSprints = can("sprint.start") || can("sprint.close");
+  const backlog = useQuery({ ...backlogQuery(projectId), enabled: needsSprints });
+  const { openTask } = useTaskParam();
   const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState(emptyFilter);
+  const [starting, setStarting] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<NonNullable<typeof board.data>["columns"] | null>(null);
+  const [targetId, setTargetId] = useState<string | undefined>();
+  const lastOver = useRef<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -96,118 +98,194 @@ export function BoardPage({ projectId }: { projectId: string }) {
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["projects", projectId] }),
   });
+  const close = useCloseSprint(projectId, () => setClosing(false));
 
   if (board.isPending || project.isPending || !settled) return <p>{t("common.loading")}</p>;
   if (board.isError || project.isError) return <ErrorText>{t("board.loadError")}</ErrorText>;
 
   const { sprint, columns } = board.data;
+  const planned = (backlog.data?.sprints ?? [])
+    .filter((s) => s.status === "planned")
+    .sort((x, y) => x.number - y.number);
+  const next = planned[0];
+  const backlogError = needsSprints && backlog.isError && (
+    <ErrorText>{t("board.backlogError")}</ErrorText>
+  );
   if (!sprint) {
     return (
-      <div className="flex flex-col items-start gap-3">
-        <p>{t("board.empty")}</p>
-        <div className="flex gap-2">
-          {can("sprint.start") && (
-            <Link
-              to="/p/$projectId/backlog"
-              params={{ projectId }}
-              className="rounded bg-neutral-900 px-3 py-1 text-sm text-white"
-            >
-              {t("board.startNext")}
-            </Link>
-          )}
-          <Link
-            to="/p/$projectId/backlog"
-            params={{ projectId }}
-            className="rounded border border-neutral-300 px-3 py-1 text-sm"
-          >
-            {t("board.goBacklog")}
-          </Link>
-        </div>
-      </div>
+      <>
+        {backlogError}
+        <EmptyState
+          icon={KanbanSquare}
+          title={t("board.emptyTitle")}
+          description={t("board.emptyDescription")}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {next && can("sprint.start") && (
+                <Button type="button" onClick={() => setStarting(true)}>
+                  {t("board.startNext", { name: next.name })}
+                </Button>
+              )}
+              <Button variant="outline" asChild>
+                <Link to="/p/$projectId/backlog" params={{ projectId }}>
+                  {t("board.goBacklog")}
+                </Link>
+              </Button>
+            </div>
+          }
+        />
+        {starting && next && (
+          <StartSprintDialog
+            sprint={next}
+            defaultSprintDays={project.data.defaultSprintDays}
+            onDone={async () => setStarting(false)}
+            onCancel={() => setStarting(false)}
+          />
+        )}
+      </>
     );
   }
 
   const names = new Map((members.data ?? []).map((member) => [member.userId, member.name]));
   const canMoveTask = (task: { authorId: string }) =>
     !move.isPending && can("task.move", { authorId: task.authorId });
-  const overdue = daysOverdue(sprint.endDate);
-  const dates =
-    sprint.startDate && sprint.endDate
-      ? `${formatDay(sprint.startDate, i18n.language)} → ${formatDay(sprint.endDate, i18n.language)}`
-      : null;
   const flat = columns.flatMap((column) => column.tasks);
+  const visible = (preview ?? columns).map((column) => ({
+    ...column,
+    tasks: filterTasks(column.tasks, filter, project.data.key),
+  }));
+  const dragged = activeId ? flat.find((task) => task.id === activeId) : undefined;
+  const visibleTasks = visible.flatMap((column) => column.tasks);
+  const done = columns.filter((c) => c.isDone).reduce((n, c) => n + c.tasks.length, 0);
 
   function setView(next: View) {
     localStorage.setItem(viewKey(projectId), next);
     setViewState(next);
   }
+  const containerOf = (id: string) => (id.startsWith("column:") ? id.slice(7) : undefined);
+  function clearDrag() {
+    setActiveId(null);
+    setPreview(null);
+    setTargetId(undefined);
+    lastOver.current = null;
+  }
+  function dragOver(event: DragOverEvent) {
+    const id = String(event.active.id);
+    const active = flat.find((task) => task.id === id);
+    if (!active || !canMoveTask(active) || !event.over) {
+      setTargetId(undefined);
+      lastOver.current = null;
+      return;
+    }
+    const over = String(event.over.id);
+    const lists = preview ?? columns;
+    const container = containerOf(over);
+    const target =
+      container !== undefined
+        ? lists.find((list) => list.id === container)
+        : lists.find((list) => list.tasks.some((task) => task.id === over));
+    setTargetId(target?.id);
+    if (!target || lastOver.current === over || over === id) return;
+    lastOver.current = over;
+    const source = lists.find((list) => list.tasks.some((task) => task.id === id));
+    if (!preview && source?.id === target.id) return;
+    const result = projectListDrop(lists, id, over, containerOf);
+    if (result) setPreview(result.lists);
+  }
   function dragEnd(event: DragEndEvent) {
+    clearDrag();
     const taskId = String(event.active.id);
     const active = flat.find((task) => task.id === taskId);
     if (!event.over || !active || !canMoveTask(active)) return;
-    const body = resolveBoardDrop(columns, taskId, String(event.over.id));
+    // Resolve against the full columns: filtered-out neighbours still hold ranks.
+    const projected = preview && projectedListDrop(columns, preview, taskId);
+    const body = preview
+      ? projected &&
+        projected.listId !== null && {
+          columnId: projected.listId,
+          afterTaskId: projected.afterTaskId,
+          beforeTaskId: projected.beforeTaskId,
+        }
+      : resolveBoardDrop(columns, taskId, String(event.over.id));
     if (body) move.mutate({ taskId, body });
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <header className="flex flex-wrap items-center gap-2">
-        <div className="flex-1 text-sm">
-          <span className="text-base font-medium">{sprint.name}</span>
-          {dates && ` · ${dates}`}
-          {sprint.goal && ` · « ${sprint.goal} »`}
-          {overdue > 0 && (
-            <span className="ml-2 text-red-700">{t("board.overdue", { count: overdue })}</span>
-          )}
-        </div>
-        <div className="flex gap-1">
-          <button
-            type="button"
-            aria-pressed={view === "board"}
-            className={toggleClass(view === "board")}
-            onClick={() => setView("board")}
-          >
-            {t("board.viewBoard")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "list"}
-            className={toggleClass(view === "list")}
-            onClick={() => setView("list")}
-          >
-            {t("board.viewList")}
-          </button>
-        </div>
-      </header>
+    <div className="flex flex-col gap-4">
+      <ProjectHeaderActions>
+        <TaskFilters
+          members={(members.data ?? []).map((m) => ({ id: m.userId, name: m.name }))}
+          value={filter}
+          onChange={setFilter}
+        />
+        {can("task.create_backlog") && (
+          <Button asChild size="sm">
+            <Link to="/p/$projectId/backlog" params={{ projectId }} search={{ newTask: true }}>
+              {t("backlog.addTask")}
+            </Link>
+          </Button>
+        )}
+        <ViewToggle view={view} onChange={setView} />
+      </ProjectHeaderActions>
+      <SprintHeader
+        sprint={sprint}
+        canClose={can("sprint.close")}
+        closeReady={backlog.isSuccess}
+        onClose={() => setClosing(true)}
+      />
+      {backlogError}
       {error && <ErrorText>{error}</ErrorText>}
       {view === "board" ? (
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCorners}
+          collisionDetection={boardCollision}
+          onDragStart={(event) => setActiveId(String(event.active.id))}
+          onDragCancel={clearDrag}
+          onDragOver={dragOver}
           accessibility={accessibility}
           onDragEnd={dragEnd}
         >
-          <div className="flex gap-3 overflow-x-auto">
-            {columns.map((column) => (
+          <div className="flex min-h-[calc(100dvh-16rem)] gap-3 overflow-x-auto pb-2">
+            {visible.map((column) => (
               <BoardColumn
                 key={column.id}
                 column={column}
+                targeted={targetId === column.id}
                 assigneeNames={names}
                 canMoveTask={canMoveTask}
-                onOpen={setOpenTaskId}
+                onOpen={openTask}
               />
             ))}
           </div>
+          <DragOverlay>
+            {dragged && (
+              <TaskCardPreview
+                task={dragged}
+                assigneeName={dragged.assigneeId ? names.get(dragged.assigneeId) : undefined}
+              />
+            )}
+          </DragOverlay>
         </DndContext>
       ) : (
-        <ListView tasks={flat} columns={columns} assigneeNames={names} onOpen={setOpenTaskId} />
+        <ListView
+          tasks={visibleTasks}
+          columns={columns}
+          assigneeNames={names}
+          onOpen={openTask}
+          filtered={flat.length > 0}
+        />
       )}
-      {openTaskId && (
-        <TaskPanel
-          taskId={openTaskId}
-          projectId={projectId}
-          workspaceId={workspaceId}
-          onClose={() => setOpenTaskId(null)}
+      {closing && (
+        <CloseSprintDialog
+          sprintName={sprint.name}
+          done={done}
+          unfinished={flat.length - done}
+          plannedSprints={planned}
+          pending={close.isPending}
+          onCancel={() => setClosing(false)}
+          onConfirm={(destination) =>
+            close.mutate({ sprintId: sprint.id, name: sprint.name, destination })
+          }
         />
       )}
     </div>

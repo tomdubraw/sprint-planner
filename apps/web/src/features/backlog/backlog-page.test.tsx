@@ -2,9 +2,10 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
+import { formatSprintRange } from "@/lib/format-date";
 import en from "../../i18n/en-US.json";
 import fr from "../../i18n/fr-FR.json";
-import { capabilityHandlers, ownMoveHandlers, project } from "../../test/fixtures";
+import { capabilityHandlers, me, ownMoveHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
 
@@ -64,13 +65,22 @@ function backlog(withActive: boolean) {
   };
 }
 
+function grantHandlers(grants: Record<string, string>) {
+  return [
+    http.get("/api/me", () => HttpResponse.json(me)),
+    http.get("/api/workspaces/w1/capabilities", () =>
+      HttpResponse.json({ roleKey: "custom", grants }),
+    ),
+  ];
+}
+
 function setup(
-  role: "admin" | "reader",
+  role: "admin" | "reader" | Record<string, string>,
   withActive: boolean,
   extra: Parameters<typeof server.use> = [],
 ) {
   server.use(
-    ...capabilityHandlers(role),
+    ...(typeof role === "string" ? capabilityHandlers(role) : grantHandlers(role)),
     http.get("/api/projects/p1", () => HttpResponse.json(project)),
     http.get("/api/projects/p1/backlog", () => HttpResponse.json(backlog(withActive))),
     http.get("/api/workspaces/w1/members", () =>
@@ -98,7 +108,9 @@ describe("backlog page", () => {
     const buttons = await screen.findAllByRole("button", { name: en.backlog.start });
     for (const button of buttons) expect(button).toBeEnabled();
     expect(screen.getByText("Backlog item")).toBeInTheDocument();
-    expect(screen.getByText(/Marie/)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: en.backlog.backlogTitle })).getByTitle("Marie"),
+    ).toBeInTheDocument();
   });
 
   it("shows a read-only backlog to readers", async () => {
@@ -112,10 +124,12 @@ describe("backlog page", () => {
       en.backlog.start,
       en.backlog.close,
       en.backlog.delete,
+      en.backlog.sprintMenu.replace("{{name}}", "Sprint 2"),
     ]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Actions for/ })).not.toBeInTheDocument();
   });
 
   it("creates a task inline in the backlog", async () => {
@@ -127,12 +141,13 @@ describe("backlog page", () => {
       }),
     ]);
     await renderApp("/p/p1/backlog");
-    await userEvent.click(await screen.findByRole("button", { name: en.backlog.addTask }));
-    await userEvent.type(screen.getByLabelText(en.backlog.newTaskTitle), "New one{Enter}");
+    const section = await screen.findByRole("region", { name: en.backlog.backlogTitle });
+    await userEvent.click(within(section).getByRole("button", { name: en.backlog.addTask }));
+    await userEvent.type(within(section).getByLabelText(en.backlog.newTaskTitle), "New one{Enter}");
     await waitFor(() => expect(body).toEqual({ title: "New one" }));
   });
 
-  it("bulk-moves the selected tasks to a sprint", async () => {
+  it("bulk-moves the selected tasks to a sprint from the floating bar", async () => {
     let body: unknown;
     setup("admin", true, [
       http.post("/api/projects/p1/tasks/bulk-move-plan", async ({ request }) => {
@@ -142,10 +157,52 @@ describe("backlog page", () => {
     ]);
     await renderApp("/p/p1/backlog");
     await userEvent.click(
-      await screen.findByLabelText(en.backlog.select.replace("{{key}}", "APP-3")),
+      await screen.findByLabelText(en.backlog.select.replace("{{key}}", "APP-1")),
     );
-    await userEvent.selectOptions(screen.getByLabelText(en.backlog.moveTo), "Sprint 3");
-    await waitFor(() => expect(body).toEqual({ taskIds: ["t3"], sprintId: "s3" }));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(en.backlog.select.replace("{{key}}", "APP-3")));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.moveTo }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Sprint 3" }));
+    await waitFor(() => expect(body).toEqual({ taskIds: ["t1", "t3"], sprintId: "s3" }));
+    await waitFor(() => expect(screen.queryByText("2 selected")).not.toBeInTheDocument());
+  });
+
+  it("moves the selection to the backlog and clears it with the close button", async () => {
+    let body: unknown;
+    setup("admin", true, [
+      http.post("/api/projects/p1/tasks/bulk-move-plan", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json([]);
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    await userEvent.click(
+      await screen.findByLabelText(en.backlog.select.replace("{{key}}", "APP-2")),
+    );
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.moveTo }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: en.backlog.moveToBacklog }));
+    await waitFor(() => expect(body).toEqual({ taskIds: ["t2"], sprintId: null }));
+    await userEvent.click(screen.getByLabelText(en.backlog.select.replace("{{key}}", "APP-1")));
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.clearSelection }));
+    expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(en.backlog.select.replace("{{key}}", "APP-1"))).not.toBeChecked();
+  });
+
+  it("toasts when the bulk move fails and keeps the selection", async () => {
+    setup("admin", true, [
+      http.post("/api/projects/p1/tasks/bulk-move-plan", () =>
+        HttpResponse.json({ error: { code: "CONFLICT", message: "x" } }, { status: 409 }),
+      ),
+    ]);
+    await renderApp("/p/p1/backlog");
+    await userEvent.click(
+      await screen.findByLabelText(en.backlog.select.replace("{{key}}", "APP-1")),
+    );
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.moveTo }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Sprint 3" }));
+    expect(await screen.findByText(en.backlog.actionError)).toBeInTheDocument();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
   });
 
   it("starts a sprint from the prefilled dialog", async () => {
@@ -157,11 +214,11 @@ describe("backlog page", () => {
       }),
     ]);
     await renderApp("/p/p1/backlog");
-    const section = (await screen.findByText("Fix header")).closest("section") as HTMLElement;
+    const section = await screen.findByRole("region", { name: "Sprint 2" });
     await userEvent.click(within(section).getByRole("button", { name: en.backlog.start }));
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByLabelText(en.backlog.startDialog.startDate)).toHaveValue(
-      "2026-12-02",
+    expect(within(dialog).getByLabelText(en.backlog.startDialog.startDate)).toHaveTextContent(
+      "Dec 2, 2026",
     );
     await userEvent.click(
       within(dialog).getByRole("button", { name: en.backlog.startDialog.confirm }),
@@ -196,6 +253,11 @@ describe("backlog page", () => {
       ),
     ]);
     await renderApp("/p/p1/backlog");
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: en.backlog.closedSprints.replace("{{count}}", "1"),
+      }),
+    );
     await userEvent.click(await screen.findByRole("button", { name: /Sprint 0/ }));
     expect(await screen.findByText("Old work")).toBeInTheDocument();
     expect(screen.getByText("APP-7")).toBeInTheDocument();
@@ -263,5 +325,400 @@ describe("backlog page", () => {
     expect(
       screen.queryByLabelText(en.backlog.select.replace("{{key}}", "APP-2")),
     ).not.toBeInTheDocument();
+  });
+
+  describe("quick create", () => {
+    function tasksHandler(requests: unknown[], options: { delay?: number; status?: number } = {}) {
+      return http.post("/api/projects/p1/tasks", async ({ request }) => {
+        requests.push(await request.json());
+        if (options.delay) await new Promise((resolve) => setTimeout(resolve, options.delay));
+        if (options.status) return HttpResponse.json({}, { status: options.status });
+        return HttpResponse.json(task("t9", 9, "x", null), { status: 201 });
+      });
+    }
+
+    it("creates in the sprint, keeps the field open and empty", async () => {
+      const requests: unknown[] = [];
+      setup("admin", true, [tasksHandler(requests)]);
+      await renderApp("/p/p1/backlog");
+      const section = await screen.findByRole("region", { name: "Sprint 3" });
+      await userEvent.click(within(section).getByRole("button", { name: en.backlog.addTask }));
+      const input = within(section).getByLabelText(en.backlog.newTaskTitle);
+      await userEvent.type(input, "Logo{Enter}");
+      await waitFor(() => expect(requests).toEqual([{ title: "Logo", sprintId: "s3" }]));
+      await waitFor(() => expect(input).toHaveValue(""));
+      expect(input).toBeInTheDocument();
+      expect(input).toHaveFocus();
+    });
+
+    it("creates nothing for a whitespace-only title", async () => {
+      const requests: unknown[] = [];
+      setup("admin", true, [tasksHandler(requests)]);
+      await renderApp("/p/p1/backlog");
+      const section = await screen.findByRole("region", { name: "Sprint 3" });
+      await userEvent.click(within(section).getByRole("button", { name: en.backlog.addTask }));
+      await userEvent.type(within(section).getByLabelText(en.backlog.newTaskTitle), "   {Enter}");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(requests).toEqual([]);
+    });
+
+    it("sends a single request when Enter is pressed twice while one is in flight", async () => {
+      const requests: unknown[] = [];
+      setup("admin", true, [tasksHandler(requests, { delay: 100 })]);
+      await renderApp("/p/p1/backlog");
+      const section = await screen.findByRole("region", { name: "Sprint 3" });
+      await userEvent.click(within(section).getByRole("button", { name: en.backlog.addTask }));
+      const input = within(section).getByLabelText(en.backlog.newTaskTitle);
+      await userEvent.type(input, "Logo{Enter}{Enter}");
+      await waitFor(() => expect(input).toHaveValue(""));
+      expect(requests).toEqual([{ title: "Logo", sprintId: "s3" }]);
+    });
+
+    it("closes the field on Escape", async () => {
+      setup("admin", true);
+      await renderApp("/p/p1/backlog");
+      const section = await screen.findByRole("region", { name: "Sprint 3" });
+      await userEvent.click(within(section).getByRole("button", { name: en.backlog.addTask }));
+      await userEvent.type(within(section).getByLabelText(en.backlog.newTaskTitle), "Lo{Escape}");
+      expect(within(section).queryByLabelText(en.backlog.newTaskTitle)).not.toBeInTheDocument();
+      expect(within(section).getByRole("button", { name: en.backlog.addTask })).toBeInTheDocument();
+    });
+
+    it("toasts and keeps the title when the creation fails", async () => {
+      const requests: unknown[] = [];
+      setup("admin", true, [tasksHandler(requests, { status: 500 })]);
+      await renderApp("/p/p1/backlog");
+      const section = await screen.findByRole("region", { name: "Backlog" });
+      await userEvent.click(within(section).getByRole("button", { name: en.backlog.addTask }));
+      const input = within(section).getByLabelText(en.backlog.newTaskTitle);
+      await userEvent.type(input, "Logo{Enter}");
+      expect(await screen.findByText(en.backlog.createError)).toBeInTheDocument();
+      expect(input).toHaveValue("Logo");
+    });
+
+    it("creates in the backlog from the header button", async () => {
+      const requests: unknown[] = [];
+      setup("admin", true, [tasksHandler(requests)]);
+      await renderApp("/p/p1/backlog");
+      await screen.findByText("Backlog item");
+      const headerButton = screen
+        .getAllByRole("button", { name: en.backlog.addTask })
+        .find((button) => !button.closest("section"));
+      await userEvent.click(headerButton as HTMLElement);
+      const dialog = await screen.findByRole("dialog");
+      await userEvent.type(within(dialog).getByLabelText(en.backlog.newTaskTitle), "Top{Enter}");
+      await waitFor(() => expect(requests).toEqual([{ title: "Top" }]));
+    });
+
+    it("gates sprint footers on task.create_sprint and the backlog footer on task.create_backlog", async () => {
+      setup({ "task.create_sprint": "all" }, true);
+      const first = await renderApp("/p/p1/backlog");
+      const sprint = await screen.findByRole("region", { name: "Sprint 3" });
+      expect(within(sprint).getByRole("button", { name: en.backlog.addTask })).toBeInTheDocument();
+      expect(
+        within(screen.getByRole("region", { name: en.backlog.backlogTitle })).queryByRole(
+          "button",
+          {
+            name: en.backlog.addTask,
+          },
+        ),
+      ).not.toBeInTheDocument();
+      first.unmount();
+      setup({ "task.create_backlog": "all" }, true);
+      await renderApp("/p/p1/backlog");
+      const backlog = await screen.findByRole("region", { name: en.backlog.backlogTitle });
+      expect(within(backlog).getByRole("button", { name: en.backlog.addTask })).toBeInTheDocument();
+      expect(
+        within(screen.getByRole("region", { name: "Sprint 3" })).queryByRole("button", {
+          name: en.backlog.addTask,
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("hides every create control without task.create_backlog", async () => {
+      setup({ "task.move": "all" }, true);
+      await renderApp("/p/p1/backlog");
+      await screen.findByText("Backlog item");
+      expect(screen.queryByRole("button", { name: en.backlog.addTask })).not.toBeInTheDocument();
+    });
+  });
+
+  it("collapses a sprint and remembers it across renders", async () => {
+    setup("admin", true);
+    const first = await renderApp("/p/p1/backlog");
+    const section = await screen.findByRole("region", { name: "Sprint 2" });
+    expect(within(section).getByText("Fix header")).toBeInTheDocument();
+    const chevron = within(section).getByRole("button", { name: "Sprint 2" });
+    await userEvent.click(chevron);
+    expect(screen.queryByText("Fix header")).not.toBeInTheDocument();
+    expect(chevron).toBeInTheDocument();
+    expect(chevron).toHaveFocus();
+    expect(JSON.parse(localStorage.getItem("sp.collapsed.p1") ?? "[]")).toEqual(["s2"]);
+    first.unmount();
+    await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    expect(screen.queryByText("Fix header")).not.toBeInTheDocument();
+    const reopened = screen.getByRole("button", { name: "Sprint 2" });
+    await userEvent.click(reopened);
+    expect(await screen.findByText("Fix header")).toBeInTheDocument();
+    expect(reopened).toHaveFocus();
+  });
+
+  it("shows the sprint header: dates, status, counts and a dashed zone when empty", async () => {
+    setup("admin", true);
+    await renderApp("/p/p1/backlog");
+    const section = await screen.findByRole("region", { name: "Sprint 2" });
+    expect(
+      within(section).getByText(
+        formatSprintRange("2026-12-02", "2026-12-16", "en-US").replace(/\s+/g, " "),
+      ),
+    ).toBeInTheDocument();
+    expect(within(section).getByText(en.backlog.status.planned)).toBeInTheDocument();
+    expect(within(section).getByText("1 task")).toBeInTheDocument();
+    expect(within(section).getByText("0 / 1 done")).toBeInTheDocument();
+    const empty = screen.getByRole("region", { name: "Sprint 3" });
+    expect(within(empty).getByText(en.backlog.emptySprint)).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "Sprint 1" })).getByText(en.backlog.status.active),
+    ).toBeInTheDocument();
+  });
+
+  it("shows Start/Complete only with their own permission", async () => {
+    setup({ "sprint.start": "all" }, true);
+    await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    expect(screen.getAllByRole("button", { name: en.backlog.start })).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: en.backlog.close })).not.toBeInTheDocument();
+  });
+
+  it("shows Complete without Start for sprint.close only", async () => {
+    setup({ "sprint.close": "all" }, true);
+    await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    expect(screen.getByRole("button", { name: en.backlog.close })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en.backlog.start })).not.toBeInTheDocument();
+  });
+
+  it("gates the sprint menu entries on sprint.manage and sprint.delete", async () => {
+    setup({ "sprint.manage": "all" }, false);
+    const first = await renderApp("/p/p1/backlog");
+    const menu = en.backlog.sprintMenu.replace("{{name}}", "Sprint 2");
+    await userEvent.click(await screen.findByRole("button", { name: menu }));
+    expect(await screen.findByRole("menuitem", { name: en.backlog.edit })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: en.backlog.delete })).not.toBeInTheDocument();
+    first.unmount();
+    setup({ "sprint.delete": "all" }, false);
+    await renderApp("/p/p1/backlog");
+    await userEvent.click(await screen.findByRole("button", { name: menu }));
+    expect(await screen.findByRole("menuitem", { name: en.backlog.delete })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: en.backlog.edit })).not.toBeInTheDocument();
+  });
+
+  it("edits a sprint from the menu", async () => {
+    let body: unknown;
+    setup("admin", false, [
+      http.patch("/api/sprints/s2", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(sprint("s2", 2, "planned"));
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: en.backlog.sprintMenu.replace("{{name}}", "Sprint 2"),
+      }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: en.backlog.edit }));
+    const dialog = await screen.findByRole("dialog");
+    const name = within(dialog).getByLabelText(en.backlog.startDialog.name);
+    await userEvent.clear(name);
+    await userEvent.type(name, "Renamed");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: en.backlog.editDialog.confirm }),
+    );
+    await waitFor(() =>
+      expect(body).toEqual({
+        name: "Renamed",
+        goal: null,
+        startDate: "2026-12-02",
+        endDate: "2026-12-16",
+      }),
+    );
+  });
+
+  it("deletes a planned sprint after confirmation", async () => {
+    let deleted = false;
+    setup("admin", false, [
+      http.delete("/api/sprints/s3", () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: en.backlog.sprintMenu.replace("{{name}}", "Sprint 3"),
+      }),
+    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: en.backlog.delete }));
+    const dialog = await screen.findByRole("dialog");
+    expect(deleted).toBe(false);
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: en.backlog.deleteConfirmAction }),
+    );
+    await waitFor(() => expect(deleted).toBe(true));
+  });
+
+  it("picks the end date with the calendar when starting a sprint", async () => {
+    let body: unknown;
+    setup("admin", false, [
+      http.post("/api/sprints/s2/start", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(sprint("s2", 2, "active"));
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const section = await screen.findByRole("region", { name: "Sprint 2" });
+    await userEvent.click(within(section).getByRole("button", { name: en.backlog.start }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByLabelText(en.backlog.startDialog.endDate));
+    await userEvent.click(await screen.findByRole("button", { name: /December 20th, 2026/ }));
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: en.backlog.startDialog.confirm }),
+    );
+    await waitFor(() =>
+      expect(body).toMatchObject({ startDate: "2026-12-02", endDate: "2026-12-20" }),
+    );
+    expect(await screen.findByText("Sprint 2 started.")).toBeInTheDocument();
+  });
+
+  it("toasts when a sprint is completed", async () => {
+    setup("admin", true, [
+      http.post("/api/sprints/s1/close", () => HttpResponse.json(sprint("s1", 1, "active"))),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const section = await screen.findByRole("region", { name: "Sprint 1" });
+    await userEvent.click(within(section).getByRole("button", { name: en.backlog.close }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: en.backlog.closeDialog.confirm }),
+    );
+    expect(await screen.findByText("Sprint 1 completed.")).toBeInTheDocument();
+  });
+
+  it("keeps the dialog open and toasts when completing a sprint fails", async () => {
+    setup("admin", true, [
+      http.post("/api/sprints/s1/close", () => HttpResponse.json({}, { status: 500 })),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const section = await screen.findByRole("region", { name: "Sprint 1" });
+    await userEvent.click(within(section).getByRole("button", { name: en.backlog.close }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: en.backlog.closeDialog.confirm }),
+    );
+    expect(await screen.findByText(en.backlog.actionError)).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("toasts when creating a sprint fails", async () => {
+    setup("admin", false, [
+      http.post("/api/projects/p1/sprints", () => HttpResponse.json({}, { status: 500 })),
+    ]);
+    await renderApp("/p/p1/backlog");
+    await userEvent.click(await screen.findByRole("button", { name: en.backlog.createSprint }));
+    expect(await screen.findByText(en.backlog.actionError)).toBeInTheDocument();
+  });
+
+  it("opens the task panel when a row is clicked", async () => {
+    setup("admin", true);
+    const { router } = await renderApp("/p/p1/backlog");
+    await userEvent.click(await screen.findByText("Backlog item"));
+    await waitFor(() =>
+      expect((router.state.location.search as { taskId?: string }).taskId).toBe("t3"),
+    );
+  });
+
+  it("filters the rows with the text filter of the header", async () => {
+    setup("admin", true);
+    await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    await userEvent.type(screen.getByLabelText(en.filters.search), "header");
+    expect(screen.getByText("Fix header")).toBeInTheDocument();
+    expect(screen.queryByText("Backlog item")).not.toBeInTheDocument();
+    expect(screen.queryByText("<b>Export</b> PDF")).not.toBeInTheDocument();
+  });
+
+  it("opens the creation dialog from ?newTask=true and removes the param", async () => {
+    setup("admin", true);
+    const { router } = await renderApp("/p/p1/backlog?newTask=true");
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(within(dialog).getByLabelText(en.backlog.newTaskTitle)).toHaveFocus(),
+    );
+    await waitFor(() =>
+      expect((router.state.location.search as { newTask?: boolean }).newTask).toBeUndefined(),
+    );
+  });
+
+  it("only removes ?newTask=true without task.create_backlog", async () => {
+    setup("reader", true);
+    const { router } = await renderApp("/p/p1/backlog?newTask=true");
+    await screen.findByText("Backlog item");
+    await waitFor(() =>
+      expect((router.state.location.search as { newTask?: boolean }).newTask).toBeUndefined(),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("sends both titles when a second one is typed while the first request is in flight", async () => {
+    const requests: unknown[] = [];
+    setup("admin", true, [
+      http.post("/api/projects/p1/tasks", async ({ request }) => {
+        requests.push(await request.json());
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        return HttpResponse.json(task("t9", 9, "x", null), { status: 201 });
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    const section = await screen.findByRole("region", { name: "Sprint 3" });
+    await userEvent.click(within(section).getByRole("button", { name: en.backlog.addTask }));
+    const input = within(section).getByLabelText(en.backlog.newTaskTitle);
+    await userEvent.type(input, "Logo{Enter}Footer{Enter}");
+    await waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests).toEqual([
+      { title: "Logo", sprintId: "s3" },
+      { title: "Footer", sprintId: "s3" },
+    ]);
+    expect(input).toBeInTheDocument();
+  });
+
+  it("offers no sprint menu for an active sprint with only sprint.delete", async () => {
+    setup({ "sprint.delete": "all" }, true);
+    await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    expect(
+      screen.queryByRole("button", { name: en.backlog.sprintMenu.replace("{{name}}", "Sprint 1") }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("only moves the selected tasks that are visible", async () => {
+    let body: unknown;
+    setup("admin", true, [
+      http.post("/api/projects/p1/tasks/bulk-move-plan", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json([]);
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    await userEvent.click(
+      await screen.findByLabelText(en.backlog.select.replace("{{key}}", "APP-2")),
+    );
+    await userEvent.click(screen.getByLabelText(en.backlog.select.replace("{{key}}", "APP-3")));
+    await userEvent.type(screen.getByLabelText(en.filters.search), "backlog");
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.moveTo }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Sprint 3" }));
+    await waitFor(() => expect(body).toEqual({ taskIds: ["t3"], sprintId: "s3" }));
   });
 });

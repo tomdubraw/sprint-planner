@@ -34,30 +34,37 @@ async function renderDialog(props: Partial<Parameters<typeof CloseSprintDialog>[
 describe("CloseSprintDialog", () => {
   it("preselects the first (next) planned sprint", async () => {
     const onConfirm = await renderDialog({ plannedSprints: [...planned].reverse() });
-    expect(screen.getByLabelText(en.backlog.closeDialog.destination)).toHaveDisplayValue(
-      "Sprint 2",
-    );
+    expect(
+      screen.getByRole("combobox", { name: en.backlog.closeDialog.destination }),
+    ).toHaveTextContent("Sprint 2");
     await userEvent.click(screen.getByRole("button", { name: en.backlog.closeDialog.confirm }));
     expect(onConfirm).toHaveBeenCalledWith({ type: "sprint", sprintId: "s2" });
   });
 
   it("preselects a new sprint when none is planned", async () => {
     const onConfirm = await renderDialog({ plannedSprints: [] });
-    expect(screen.getByLabelText(en.backlog.closeDialog.destination)).toHaveDisplayValue(
-      en.backlog.closeDialog.newSprint,
-    );
+    expect(
+      screen.getByRole("combobox", { name: en.backlog.closeDialog.destination }),
+    ).toHaveTextContent(en.backlog.closeDialog.newSprint);
     await userEvent.click(screen.getByRole("button", { name: en.backlog.closeDialog.confirm }));
     expect(onConfirm).toHaveBeenCalledWith({ type: "new-sprint" });
   });
 
   it("can send unfinished tasks back to the backlog", async () => {
     const onConfirm = await renderDialog();
-    await userEvent.selectOptions(
-      screen.getByLabelText(en.backlog.closeDialog.destination),
-      en.backlog.closeDialog.backlog,
+    await userEvent.click(
+      screen.getByRole("combobox", { name: en.backlog.closeDialog.destination }),
+    );
+    await userEvent.click(
+      await screen.findByRole("option", { name: en.backlog.closeDialog.backlog }),
     );
     await userEvent.click(screen.getByRole("button", { name: en.backlog.closeDialog.confirm }));
     expect(onConfirm).toHaveBeenCalledWith({ type: "backlog" });
+  });
+
+  it("writes the counts with the right plurals", async () => {
+    await renderDialog({ done: 1, unfinished: 4 });
+    expect(screen.getByText("1 task done, 4 not done.")).toBeInTheDocument();
   });
 
   it("only asks for confirmation when every task is done", async () => {

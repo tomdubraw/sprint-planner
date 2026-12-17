@@ -1,9 +1,29 @@
+import { EllipsisIcon } from "@animateicons/react/lucide/ellipsis-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { TableCell, TableRow } from "@/components/ui/table";
+import { UserAvatar } from "@/components/user-avatar";
+import { useIconHover } from "@/lib/use-icon-hover";
 import { ApiError, api } from "../../api/client";
 import { membersQuery } from "../../api/queries/members";
-import { ErrorText } from "../../components/field";
 import { meQuery } from "../auth/me";
 import { accessSummary, canManageAccess, type Scope } from "./access";
 import { AccessPicker, type AccessValue } from "./access-picker";
@@ -17,8 +37,6 @@ export type Member = {
   hasHiddenProjects: boolean;
   email?: string;
 };
-
-const buttonClass = "rounded border border-neutral-300 px-2 py-1 text-sm";
 
 export function MemberRow({
   workspaceId,
@@ -40,6 +58,12 @@ export function MemberRow({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const me = useQuery(meQuery);
+  const { ref: iconRef, triggerProps } = useIconHover();
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    menuButton.current?.focus();
+  };
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   // The API refuses every change to one's own membership.
   const isSelf = me.data?.id === member.userId;
@@ -51,6 +75,12 @@ export function MemberRow({
 
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: membersQuery(workspaceId).queryKey });
+  const failure = (error: unknown) =>
+    toast.error(
+      error instanceof ApiError && error.status === 403
+        ? t("members.forbiddenAccess")
+        : t("common.error"),
+    );
   const patch = useMutation({
     mutationFn: async (body: {
       roleKey?: string;
@@ -61,11 +91,14 @@ export function MemberRow({
         body,
       });
       if (!response.ok) throw new ApiError(response.status);
+      return body;
     },
-    onSuccess: async () => {
+    onSuccess: async (body) => {
       setEditing(false);
+      toast.success(t(body.roleKey ? "members.toast.roleChanged" : "members.toast.accessChanged"));
       await refresh();
     },
+    onError: failure,
   });
   const remove = useMutation({
     mutationFn: async () => {
@@ -75,9 +108,11 @@ export function MemberRow({
       if (!response.ok) throw new ApiError(response.status);
     },
     onSuccess: async () => {
-      setConfirmingRemove(false);
+      toast.success(t("members.toast.removed"));
       await refresh();
     },
+    onError: failure,
+    onSettled: () => setConfirmingRemove(false),
   });
 
   const manageable = canManageAccess(scope, {
@@ -91,22 +126,17 @@ export function MemberRow({
     member.projectAccess === "all" ? null : member.projectAccess.projectIds,
     member.hasHiddenProjects,
   );
-  const mutationError = patch.error ?? remove.error;
 
   return (
-    <tr className="border-t border-neutral-200 align-top">
-      <td className="px-3 py-2 font-medium">
-        {member.name}
-        {(patch.isError || remove.isError) && (
-          <ErrorText>
-            {mutationError instanceof ApiError && mutationError.status === 403
-              ? t("members.forbiddenAccess")
-              : t("common.error")}
-          </ErrorText>
-        )}
-      </td>
-      {showEmail && <td className="px-3 py-2">{member.email}</td>}
-      <td className="px-3 py-2">
+    <TableRow>
+      <TableCell>
+        <div className="flex items-center gap-2 font-medium">
+          <UserAvatar name={member.name} />
+          {member.name}
+        </div>
+      </TableCell>
+      {showEmail && <TableCell className="text-muted-foreground">{member.email}</TableCell>}
+      <TableCell>
         {editable && canUpdate ? (
           <RoleSelect
             label={t("members.role")}
@@ -116,20 +146,62 @@ export function MemberRow({
         ) : (
           t(`roles.${member.roleKey}`, { defaultValue: member.roleKey })
         )}
-      </td>
-      <td className="px-3 py-2">
-        {editing ? (
-          <div className="flex flex-col gap-2">
+      </TableCell>
+      <TableCell className="whitespace-normal text-muted-foreground">{summary}</TableCell>
+      <TableCell className="w-10 text-right">
+        {editable && (canUpdate || canRemove) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                ref={menuButton}
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-label={t("members.actionsFor", { name: member.name })}
+                {...triggerProps}
+              >
+                <EllipsisIcon ref={iconRef} size={16} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {canUpdate && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setAccess(initialAccess);
+                    setEditing(true);
+                  }}
+                >
+                  {t("members.editAccess")}
+                </DropdownMenuItem>
+              )}
+              {canUpdate && canRemove && <DropdownMenuSeparator />}
+              {canRemove && (
+                <DropdownMenuItem variant="destructive" onSelect={() => setConfirmingRemove(true)}>
+                  {t("members.remove")}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        <Dialog open={editing} onOpenChange={setEditing}>
+          <DialogContent onCloseAutoFocus={returnFocus}>
+            <DialogHeader>
+              <DialogTitle>{t("members.editAccess")}</DialogTitle>
+              <DialogDescription>{member.name}</DialogDescription>
+            </DialogHeader>
             <AccessPicker
               value={access}
               onChange={setAccess}
               projects={projects}
               allowAll={!scope.limited}
             />
-            <div className="flex gap-2">
-              <button
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditing(false)}>
+                {t("members.cancel")}
+              </Button>
+              <Button
                 type="button"
-                className={buttonClass}
+                disabled={patch.isPending}
                 onClick={() =>
                   patch.mutate({
                     projectAccess: access === "all" ? "all" : { projectIds: access },
@@ -137,75 +209,32 @@ export function MemberRow({
                 }
               >
                 {t("members.save")}
-              </button>
-              <button type="button" className={buttonClass} onClick={() => setEditing(false)}>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <Dialog open={confirmingRemove} onOpenChange={setConfirmingRemove}>
+          <DialogContent onCloseAutoFocus={returnFocus}>
+            <DialogHeader>
+              <DialogTitle>{t("members.removeDialog.title", { name: member.name })}</DialogTitle>
+              <DialogDescription>{t("members.removeDialog.message")}</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setConfirmingRemove(false)}>
                 {t("members.cancel")}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <span>{summary}</span>
-        )}
-      </td>
-      <td className="px-3 py-2">
-        {editable && !editing && (
-          <div className="flex gap-2">
-            {canUpdate && (
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={buttonClass}
-                onClick={() => {
-                  setAccess(initialAccess);
-                  setEditing(true);
-                }}
+                variant="destructive"
+                disabled={remove.isPending}
+                onClick={() => remove.mutate()}
               >
-                {t("members.editAccess")}
-              </button>
-            )}
-            {canRemove && (
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => setConfirmingRemove(true)}
-              >
-                {t("members.remove")}
-              </button>
-            )}
-          </div>
-        )}
-        {confirmingRemove && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("members.removeDialog.title", { name: member.name })}
-            className="fixed inset-0 z-10 flex items-center justify-center bg-black/30"
-          >
-            <div className="flex w-full max-w-md flex-col gap-3 rounded bg-white p-4 shadow">
-              <h2 className="text-lg font-medium">
-                {t("members.removeDialog.title", { name: member.name })}
-              </h2>
-              <p className="text-sm">{t("members.removeDialog.message")}</p>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  className="rounded border border-neutral-300 px-3 py-1 text-sm"
-                  onClick={() => setConfirmingRemove(false)}
-                >
-                  {t("members.cancel")}
-                </button>
-                <button
-                  type="button"
-                  disabled={remove.isPending}
-                  className="rounded bg-neutral-900 px-3 py-1 text-sm text-white disabled:opacity-50"
-                  onClick={() => remove.mutate()}
-                >
-                  {t("members.removeDialog.confirm")}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-      </td>
-    </tr>
+                {t("members.removeDialog.confirm")}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </TableCell>
+    </TableRow>
   );
 }

@@ -1,13 +1,30 @@
+import { ArrowDownIcon } from "@animateicons/react/lucide/arrow-down-icon";
+import { ArrowUpIcon } from "@animateicons/react/lucide/arrow-up-icon";
+import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useIconHover } from "@/lib/use-icon-hover";
 import { ApiError, api, errorDetail } from "../../api/client";
 import { columnsQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
 
 type Column = { id: string; name: string; isDone: boolean; position: number };
 
-const buttonClass = "rounded border border-neutral-300 px-2 py-1 text-sm disabled:opacity-40";
+/** Radix Select forbids an empty item value: this stands for "no destination". */
+const NO_DESTINATION = "none";
 
 function ColumnRow({
   column,
@@ -25,6 +42,9 @@ function ColumnRow({
   const { t } = useTranslation();
   const [name, setName] = useState(column.name);
   const [moveTo, setMoveTo] = useState("");
+  const up = useIconHover();
+  const down = useIconHover();
+  const trash = useIconHover();
 
   const patch = useMutation({
     mutationFn: async (body: { name?: string; isDone?: boolean; position?: number }) => {
@@ -55,10 +75,36 @@ function ColumnRow({
   }
 
   return (
-    <li className="flex flex-wrap items-center gap-2 rounded border border-neutral-200 bg-white p-2">
-      <input
+    <li className="flex flex-wrap items-center gap-2 rounded-lg border bg-card p-2 text-card-foreground">
+      <div className="flex shrink-0 flex-col">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-6"
+          aria-label={t("settings.columns.moveUp")}
+          {...up.triggerProps}
+          disabled={index === 0}
+          onClick={() => patch.mutate({ position: index - 1 })}
+        >
+          <ArrowUpIcon ref={up.ref} size={16} />
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-6"
+          aria-label={t("settings.columns.moveDown")}
+          {...down.triggerProps}
+          disabled={index === columns.length - 1}
+          onClick={() => patch.mutate({ position: index + 1 })}
+        >
+          <ArrowDownIcon ref={down.ref} size={16} />
+        </Button>
+      </div>
+      <Input
         aria-label={t("settings.columns.name")}
-        className="min-w-40 flex-1 rounded border border-neutral-300 px-2 py-1 text-sm"
+        className="min-w-40 flex-1"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onBlur={commitName}
@@ -66,48 +112,46 @@ function ColumnRow({
           if (e.key === "Enter") e.currentTarget.blur();
         }}
       />
-      <label className="flex items-center gap-1 text-sm">
-        <input
-          type="checkbox"
+      {column.isDone && <Badge variant="secondary">{t("settings.columns.doneBadge")}</Badge>}
+      <div className="flex items-center gap-2 text-sm">
+        <Checkbox
+          id={`${column.id}-done`}
           checked={column.isDone}
-          onChange={(e) => patch.mutate({ isDone: e.target.checked })}
+          onCheckedChange={(checked) => patch.mutate({ isDone: checked === true })}
         />
-        {t("settings.columns.isDone")}
-      </label>
-      <button
+        <Label htmlFor={`${column.id}-done`} className="font-normal">
+          {t("settings.columns.isDone")}
+        </Label>
+      </div>
+      <Select
+        value={moveTo === "" ? NO_DESTINATION : moveTo}
+        onValueChange={(value) => setMoveTo(value === NO_DESTINATION ? "" : value)}
+      >
+        <SelectTrigger size="sm" aria-label={t("settings.columns.moveTo")} className="w-44">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value={NO_DESTINATION}>{t("settings.columns.noDestination")}</SelectItem>
+          {columns
+            .filter((c) => c.id !== column.id)
+            .map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.name}
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
+      <Button
         type="button"
-        className={buttonClass}
-        disabled={index === 0}
-        onClick={() => patch.mutate({ position: index - 1 })}
+        variant="ghost"
+        size="icon"
+        className="size-8 text-destructive hover:text-destructive"
+        aria-label={t("settings.columns.delete")}
+        {...trash.triggerProps}
+        onClick={() => remove.mutate()}
       >
-        {t("settings.columns.moveUp")}
-      </button>
-      <button
-        type="button"
-        className={buttonClass}
-        disabled={index === columns.length - 1}
-        onClick={() => patch.mutate({ position: index + 1 })}
-      >
-        {t("settings.columns.moveDown")}
-      </button>
-      <select
-        aria-label={t("settings.columns.moveTo")}
-        className="rounded border border-neutral-300 px-2 py-1 text-sm"
-        value={moveTo}
-        onChange={(e) => setMoveTo(e.target.value)}
-      >
-        <option value="">{t("settings.columns.noDestination")}</option>
-        {columns
-          .filter((c) => c.id !== column.id)
-          .map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-      </select>
-      <button type="button" className={buttonClass} onClick={() => remove.mutate()}>
-        {t("settings.columns.delete")}
-      </button>
+        <Trash2Icon ref={trash.ref} size={16} />
+      </Button>
     </li>
   );
 }
@@ -160,8 +204,8 @@ export function ColumnsSettings({ projectId }: { projectId: string }) {
   const ordered = [...(columns.data ?? [])].sort((a, b) => a.position - b.position);
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-lg font-medium">{t("settings.columns.title")}</h2>
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
+      <h2 className="text-lg font-semibold">{t("settings.columns.title")}</h2>
       {columns.isPending && <p>{t("common.loading")}</p>}
       {columns.isError && <ErrorText>{t("common.error")}</ErrorText>}
       {error && <ErrorText>{error}</ErrorText>}
@@ -178,21 +222,17 @@ export function ColumnsSettings({ projectId }: { projectId: string }) {
         ))}
       </ul>
       <form onSubmit={submit} className="flex items-end gap-2">
-        <label className="flex flex-1 flex-col gap-1 text-sm font-medium text-neutral-700">
-          {t("settings.columns.newName")}
-          <input
-            className="rounded border border-neutral-300 px-3 py-2 text-sm font-normal"
+        <div className="flex flex-1 flex-col gap-1.5">
+          <Label htmlFor="new-column-name">{t("settings.columns.newName")}</Label>
+          <Input
+            id="new-column-name"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
-        </label>
-        <button
-          type="submit"
-          disabled={add.isPending}
-          className="rounded bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-        >
+        </div>
+        <Button type="submit" disabled={add.isPending}>
           {t("settings.columns.add")}
-        </button>
+        </Button>
       </form>
     </section>
   );

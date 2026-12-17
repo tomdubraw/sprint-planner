@@ -19,18 +19,18 @@ describe("workspace list", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
   });
 
-  it("lists workspaces with translated roles; no create form for regular users", async () => {
+  it("lists workspaces with translated roles; no create button for regular users", async () => {
     server.use(
       http.get("/api/me", () => HttpResponse.json(user)),
       http.get("/api/workspaces", () =>
         HttpResponse.json([{ id: "w1", name: "Acme", roleKey: "editor" }]),
       ),
     );
-    await renderApp("/");
+    await renderApp("/workspaces");
     const link = await screen.findByRole("link", { name: /Acme/ });
     expect(link).toHaveAttribute("href", "/w/w1");
     expect(within(link).getByText(en.roles.editor)).toBeInTheDocument();
-    expect(screen.queryByLabelText(en.workspaces.ownerEmail)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en.workspaces.new })).not.toBeInTheDocument();
   });
 
   it("super-admin can create a workspace", async () => {
@@ -43,10 +43,12 @@ describe("workspace list", () => {
         return HttpResponse.json({ id: "w2" }, { status: 201 });
       }),
     );
-    await renderApp("/");
-    await userEvent.type(await screen.findByLabelText(en.workspaces.name), "Beta");
-    await userEvent.type(screen.getByLabelText(en.workspaces.ownerEmail), "o@b.c");
-    await userEvent.click(screen.getByRole("button", { name: en.workspaces.create }));
+    await renderApp("/workspaces");
+    await userEvent.click(await screen.findByRole("button", { name: en.workspaces.new }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(en.workspaces.name), "Beta");
+    await userEvent.type(within(dialog).getByLabelText(en.workspaces.ownerEmail), "o@b.c");
+    await userEvent.click(within(dialog).getByRole("button", { name: en.workspaces.create }));
     await waitFor(() => expect(body).toEqual({ name: "Beta", ownerEmail: "o@b.c" }));
   });
 });

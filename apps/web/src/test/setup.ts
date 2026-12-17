@@ -1,18 +1,49 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
+import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
+import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll } from "vitest";
 
 window.scrollTo = () => {};
 
+// jsdom lacks these browser APIs, which Radix, cmdk and the shell rely on.
+// Wide viewport and light colour scheme by default; a test may override window.matchMedia.
+window.matchMedia = (query: string) =>
+  ({
+    matches: query.includes("min-width"),
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }) as MediaQueryList;
+globalThis.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+Element.prototype.scrollIntoView = () => {};
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.setPointerCapture = () => {};
+Element.prototype.releasePointerCapture = () => {};
+
 // The default 1000 ms is too tight on a loaded machine or CI.
 configure({ asyncUtilTimeout: 3000 });
 
-export const server = setupServer();
+// The app shell loads the workspace list and the sidebar projects on every authenticated screen.
+export const server = setupServer(
+  http.get("/api/workspaces", () => HttpResponse.json([])),
+  http.get("/api/workspaces/:workspaceId/projects", () => HttpResponse.json([])),
+);
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   cleanup();
+  // sonner replays still-active toasts to the next test's <Toaster>: start each test with none.
+  toast.dismiss();
   server.resetHandlers();
   localStorage.clear();
 });

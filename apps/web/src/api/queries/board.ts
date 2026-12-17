@@ -29,6 +29,8 @@ export const boardQuery = (projectId: string) =>
 export const taskQuery = (taskId: string) =>
   queryOptions({
     queryKey: ["tasks", taskId],
+    // A task that does not exist (or is out of reach) will not appear by retrying.
+    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
     queryFn: async () => {
       const { data, response } = await api.GET("/api/tasks/{taskId}", {
         params: { path: { taskId } },

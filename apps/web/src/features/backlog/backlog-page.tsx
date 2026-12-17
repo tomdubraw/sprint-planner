@@ -1,7 +1,10 @@
+import { PlusIcon } from "@animateicons/react/lucide/plus-icon";
 import {
   closestCorners,
   DndContext,
   type DragEndEvent,
+  type DragOverEvent,
+  DragOverlay,
   KeyboardSensor,
   PointerSensor,
   useSensor,
@@ -9,12 +12,25 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useIconHover } from "@/lib/use-icon-hover";
+import { cn } from "@/lib/utils";
 import { ApiError, api } from "../../api/client";
 import {
   applyMove,
   type BacklogSprint,
+  type BacklogTask,
   backlogQuery,
   type MovePlanBody,
   sprintQuery,
@@ -22,41 +38,58 @@ import {
 import { membersQuery } from "../../api/queries/members";
 import { projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
+import { projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
-import { TaskPanel } from "../tasks/task-panel";
+import { ProjectHeaderActions } from "../projects/project-header-slot";
+import { useSearchFlag } from "../shell/use-search-flag";
+import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
+import { useTaskParam } from "../tasks/use-task-param";
 import { BacklogSection } from "./backlog-section";
-import { type CloseDestination, CloseSprintDialog } from "./close-sprint-dialog";
+import { CloseSprintDialog } from "./close-sprint-dialog";
 import { resolveDrop, sectionDropId } from "./drop-target";
-import { SprintSection, sectionButtonClass } from "./sprint-section";
+import { EditSprintDialog } from "./edit-sprint-dialog";
+import { CreateTaskDialog, QuickCreate } from "./quick-create";
+import { SelectionBar } from "./selection-bar";
+import { SprintSection } from "./sprint-section";
 import { StartSprintDialog } from "./start-sprint-dialog";
+import { TaskRowPreview } from "./task-row";
+import { useCloseSprint } from "./use-close-sprint";
+import { useCollapsed } from "./use-collapsed";
 
 function ClosedSprint({ id, name, projectKey }: { id: string; name: string; projectKey: string }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const detail = useQuery({ ...sprintQuery(id), enabled: open });
   return (
-    <li className="rounded border border-neutral-200 bg-white">
+    <li className="rounded-md border bg-card text-card-foreground">
       <button
         type="button"
-        className="w-full px-3 py-2 text-left"
+        className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-sm font-medium"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {name} {open ? "▾" : "▸"}
+        <ChevronRight
+          className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-90")}
+        />
+        {name}
       </button>
-      {open && detail.isPending && <p>{t("common.loading")}</p>}
+      {open && detail.isPending && <p className="px-3 py-2 text-sm">{t("common.loading")}</p>}
       {open && detail.isError && <ErrorText>{t("common.error")}</ErrorText>}
       {open && detail.data && (
         <ul>
-          {(detail.data.snapshot ?? []).length === 0 && <li>{t("backlog.snapshotEmpty")}</li>}
+          {(detail.data.snapshot ?? []).length === 0 && (
+            <li className="border-t px-3 py-2 text-sm text-muted-foreground">
+              {t("backlog.snapshotEmpty")}
+            </li>
+          )}
           {(detail.data.snapshot ?? []).map((row) => (
             <li key={row.taskId} className="flex gap-3 border-t px-3 py-2 text-sm">
-              <span>
+              <span className="font-mono text-xs text-muted-foreground">
                 {projectKey}-{row.taskNumber}
               </span>
-              <span>{row.taskTitle}</span>
-              <span>{row.columnName}</span>
+              <span className="flex-1">{row.taskTitle}</span>
+              <span className="text-muted-foreground">{row.columnName}</span>
               {row.done && <span>{t("backlog.doneMark")}</span>}
             </li>
           ))}
@@ -75,12 +108,24 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const settled = useCapabilitiesSettled(workspaceId);
   const backlog = useQuery(backlogQuery(projectId));
   const members = useQuery({ ...membersQuery(workspaceId), enabled: !!workspaceId });
-  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState(emptyFilter);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ id: string | null; tasks: BacklogTask[] }[] | null>(
+    null,
+  );
+  const [targetId, setTargetId] = useState<string | null | undefined>(undefined);
+  const lastOver = useRef<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newTask, setNewTask] = useSearchFlag("newTask");
+  const [closedOpen, setClosedOpen] = useState(false);
+  const collapsed = useCollapsed(projectId);
+  const { ref: sprintIconRef, triggerProps: sprintIconProps } = useIconHover();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [starting, setStarting] = useState<BacklogSprint | null>(null);
   const [closing, setClosing] = useState<BacklogSprint | null>(null);
+  const [editing, setEditing] = useState<BacklogSprint | null>(null);
   const [deleting, setDeleting] = useState<BacklogSprint | null>(null);
-  const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const { openTask } = useTaskParam();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -95,8 +140,17 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     }
     return { tasks, targets };
   });
+  const canCreateTask = can("task.create_backlog");
+  const canCreateInSprint = can("task.create_sprint");
+  // `?newTask=true` (command palette) opens the same creation dialog as the header button.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once when the flag appears.
+  useEffect(() => {
+    if (!newTask || !settled) return;
+    if (canCreateTask) setCreating(true);
+    setNewTask(false);
+  }, [newTask, settled, canCreateTask]);
   const refresh = () => client.invalidateQueries({ queryKey: backlogQuery(projectId).queryKey });
-  const fail = () => setError(t("backlog.actionError"));
+  const fail = () => toast.error(t("backlog.actionError"));
   const create = useMutation({
     mutationFn: async () => {
       const { response } = await api.POST("/api/projects/{projectId}/sprints", {
@@ -109,48 +163,30 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     onError: fail,
   });
   const remove = useMutation({
-    mutationFn: async (sprintId: string) => {
+    mutationFn: async (sprint: BacklogSprint) => {
       const { response } = await api.DELETE("/api/sprints/{sprintId}", {
-        params: { path: { sprintId } },
+        params: { path: { sprintId: sprint.id } },
       });
       if (!response.ok) throw new ApiError(response.status);
     },
-    onSuccess: async () => {
+    onSuccess: async (_data, sprint) => {
+      toast.success(t("backlog.sprintDeleted", { name: sprint.name }));
       setDeleting(null);
       await refresh();
     },
     onError: fail,
   });
-  const close = useMutation({
-    mutationFn: async ({
-      sprintId,
-      destination,
-    }: {
-      sprintId: string;
-      destination: CloseDestination;
-    }) => {
-      const { response } = await api.POST("/api/sprints/{sprintId}/close", {
-        params: { path: { sprintId } },
-        body: { destination },
-      });
-      if (!response.ok) throw new ApiError(response.status);
-    },
-    onSuccess: async () => {
-      setClosing(null);
-      await client.invalidateQueries({ queryKey: ["projects", projectId] });
-    },
-    onError: fail,
-  });
+  const close = useCloseSprint(projectId, () => setClosing(null));
   const bulk = useMutation({
-    mutationFn: async (sprintId: string | null) => {
+    mutationFn: async ({ taskIds, sprintId }: { taskIds: string[]; sprintId: string | null }) => {
       const { response } = await api.POST("/api/projects/{projectId}/tasks/bulk-move-plan", {
         params: { path: { projectId } },
-        body: { taskIds: [...selected], sprintId },
+        body: { taskIds, sprintId },
       });
       if (!response.ok) throw new ApiError(response.status);
     },
-    onSuccess: async () => {
-      setSelected(new Set());
+    onSuccess: async (_data, { taskIds }) => {
+      setSelected((old) => new Set([...old].filter((id) => !taskIds.includes(id))));
       await refresh();
     },
     onError: fail,
@@ -164,7 +200,6 @@ export function BacklogPage({ projectId }: { projectId: string }) {
       if (!response.ok) throw new ApiError(response.status);
     },
     onMutate: async ({ taskId, body }) => {
-      setError(null);
       await client.cancelQueries({ queryKey: backlogQuery(projectId).queryKey });
       const previous = client.getQueryData(backlogQuery(projectId).queryKey);
       if (previous)
@@ -174,7 +209,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     onError: (_error, _variables, context) => {
       if (context?.previous)
         client.setQueryData(backlogQuery(projectId).queryKey, context.previous);
-      setError(t("backlog.moveError"));
+      toast.error(t("backlog.moveError"));
     },
     onSettled: refresh,
   });
@@ -188,6 +223,21 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const planned = sprints.filter((s) => s.status === "planned");
   const hasActive = sprints.some((s) => s.status === "active");
   const names = new Map((members.data ?? []).map((member) => [member.userId, member.name]));
+  const visible = (tasks: BacklogTask[]) => filterTasks(tasks, filter, project.data.key);
+  // Only what is on screen counts: tasks hidden by a filter or a collapsed sprint are not moved.
+  const visibleIds = new Set(
+    [
+      ...sprints.filter((s) => !collapsed.isCollapsed(s.id)).flatMap((s) => visible(s.tasks)),
+      ...visible(data.backlog.tasks),
+    ].map((task) => task.id),
+  );
+  const selectedVisible = [...selected].filter((id) => visibleIds.has(id));
+  const visibleSelection = new Set(selectedVisible);
+  const dragged = activeId
+    ? [...sprints.flatMap((s) => s.tasks), ...data.backlog.tasks].find(
+        (task) => task.id === activeId,
+      )
+    : undefined;
   const canMoveTask = (task: { authorId: string }) =>
     !move.isPending && can("task.move", { authorId: task.authorId });
   const canMoveAny = [...sprints.flatMap((s) => s.tasks), ...data.backlog.tasks].some((task) =>
@@ -201,107 +251,173 @@ export function BacklogPage({ projectId }: { projectId: string }) {
       return next;
     });
   }
+  const sections = [
+    ...sprints.map((s) => ({ id: s.id as string | null, tasks: s.tasks })),
+    { id: null, tasks: data.backlog.tasks },
+  ];
+  const containerOf = (id: string) => (id.startsWith("section:") ? id.slice(8) || null : undefined);
+  function clearDrag() {
+    setActiveId(null);
+    setPreview(null);
+    setTargetId(undefined);
+    lastOver.current = null;
+  }
+  function dragOver(event: DragOverEvent) {
+    const id = String(event.active.id);
+    const active = sections.flatMap((section) => section.tasks).find((task) => task.id === id);
+    if (!active || !canMoveTask(active) || !event.over) {
+      setTargetId(undefined);
+      lastOver.current = null;
+      return;
+    }
+    const over = String(event.over.id);
+    const lists = preview ?? sections;
+    const target = containerOf(over);
+    const targetList =
+      target !== undefined
+        ? lists.find((list) => list.id === target)
+        : lists.find((list) => list.tasks.some((task) => task.id === over));
+    setTargetId(targetList?.id);
+    if (!targetList || lastOver.current === over || over === id) return;
+    lastOver.current = over;
+    const source = lists.find((list) => list.tasks.some((task) => task.id === id));
+    if (!preview && source?.id === targetList.id) return;
+    const result = projectListDrop(lists, id, over, containerOf);
+    if (result) setPreview(result.lists);
+  }
   function dragEnd(event: DragEndEvent) {
+    clearDrag();
     const active = [...sprints.flatMap((s) => s.tasks), ...data.backlog.tasks].find(
       (task) => task.id === String(event.active.id),
     );
     if (!event.over || !active || !canMoveTask(active)) return;
-    const sections = [
-      ...sprints.map((s) => ({ id: s.id, tasks: s.tasks })),
-      { id: null, tasks: data.backlog.tasks },
-    ];
-    const body = resolveDrop(sections, String(event.active.id), String(event.over.id));
+    const projected = preview && projectedListDrop(sections, preview, String(event.active.id));
+    const body = preview
+      ? projected && {
+          sprintId: projected.listId,
+          afterTaskId: projected.afterTaskId,
+          beforeTaskId: projected.beforeTaskId,
+        }
+      : resolveDrop(sections, String(event.active.id), String(event.over.id));
     if (body) move.mutate({ taskId: String(event.active.id), body });
   }
   return (
-    <div className="flex flex-col gap-3">
-      {error && <ErrorText>{error}</ErrorText>}
-      {canMoveAny && selected.size > 0 && (
-        <label className="flex items-center gap-2 text-sm">
-          {t("backlog.selected", { count: selected.size })}
-          <select
-            aria-label={t("backlog.moveTo")}
-            className="rounded border px-2 py-1"
-            value=""
-            disabled={bulk.isPending}
-            onChange={(e) => {
-              if (e.target.value)
-                bulk.mutate(e.target.value === "backlog" ? null : e.target.value.slice(7));
-            }}
-          >
-            <option value="">{t("backlog.moveTo")}</option>
-            <option value="backlog">{t("backlog.moveToBacklog")}</option>
-            {sprints.map((s) => (
-              <option key={s.id} value={`sprint:${s.id}`}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        </label>
+    <div className="flex flex-col gap-4">
+      <ProjectHeaderActions>
+        <TaskFilters
+          members={(members.data ?? []).map((member) => ({ id: member.userId, name: member.name }))}
+          value={filter}
+          onChange={setFilter}
+        />
+        {canCreateTask && (
+          <Button type="button" size="sm" onClick={() => setCreating(true)}>
+            {t("backlog.addTask")}
+          </Button>
+        )}
+      </ProjectHeaderActions>
+      <CreateTaskDialog projectId={projectId} open={creating} onOpenChange={setCreating} />
+      {canMoveAny && selectedVisible.length > 0 && (
+        <SelectionBar
+          count={selectedVisible.length}
+          sprints={sprints.map((s) => ({ id: s.id, name: s.name }))}
+          pending={bulk.isPending}
+          onMove={(sprintId) => bulk.mutate({ taskIds: selectedVisible, sprintId })}
+          onClear={() => setSelected(new Set())}
+        />
       )}
       <DndContext
         sensors={sensors}
         collisionDetection={closestCorners}
         accessibility={accessibility}
+        onDragStart={(event) => setActiveId(String(event.active.id))}
+        onDragCancel={clearDrag}
+        onDragOver={dragOver}
         onDragEnd={dragEnd}
       >
         {sprints.map((sprint) => (
           <SprintSection
             key={sprint.id}
             sprint={sprint}
+            targeted={targetId === sprint.id}
             assigneeNames={names}
             canMoveTask={canMoveTask}
             canStart={can("sprint.start")}
             canClose={can("sprint.close")}
+            canEdit={can("sprint.manage")}
             canDelete={can("sprint.delete")}
             hasActive={hasActive}
-            selectedIds={selected}
+            collapsed={collapsed.isCollapsed(sprint.id)}
+            selectedIds={visibleSelection}
+            visibleTasks={visible(
+              preview?.find((section) => section.id === sprint.id)?.tasks ?? sprint.tasks,
+            )}
+            footer={canCreateInSprint && <QuickCreate projectId={projectId} sprintId={sprint.id} />}
+            onToggleCollapse={collapsed.toggle}
             onToggle={toggle}
-            onOpen={setOpenTaskId}
+            onOpen={openTask}
             onStart={setStarting}
             onClose={setClosing}
+            onEdit={setEditing}
             onDelete={setDeleting}
           />
         ))}
         {can("sprint.manage") && (
-          <button
+          <Button
             type="button"
-            className={`${sectionButtonClass} self-start`}
+            variant="ghost"
+            size="sm"
+            className="self-start text-muted-foreground"
             disabled={create.isPending}
             onClick={() => create.mutate()}
+            {...sprintIconProps}
           >
+            <PlusIcon ref={sprintIconRef} size={14} />
             {t("backlog.createSprint")}
-          </button>
+          </Button>
         )}
         <BacklogSection
-          projectId={projectId}
-          tasks={data.backlog.tasks}
+          total={data.backlog.tasks.length}
+          targeted={targetId === null}
+          tasks={visible(
+            preview?.find((section) => section.id === null)?.tasks ?? data.backlog.tasks,
+          )}
           assigneeNames={names}
           canMoveTask={canMoveTask}
-          canCreate={can("task.create_backlog")}
-          selectedIds={selected}
+          selectedIds={visibleSelection}
+          footer={canCreateTask && <QuickCreate projectId={projectId} sprintId={null} />}
           onToggle={toggle}
-          onOpen={setOpenTaskId}
-          onError={fail}
+          onOpen={openTask}
         />
+        <DragOverlay>
+          {dragged && (
+            <TaskRowPreview
+              task={dragged}
+              assigneeName={dragged.assigneeId ? names.get(dragged.assigneeId) : undefined}
+            />
+          )}
+        </DragOverlay>
       </DndContext>
-      <details>
-        <summary className="cursor-pointer text-sm">
-          {t("backlog.closedSprints", { count: data.closedSprints.length })}
-        </summary>
-        <ul className="mt-2 flex flex-col gap-2">
-          {data.closedSprints.map((s) => (
-            <ClosedSprint key={s.id} id={s.id} name={s.name} projectKey={project.data.key} />
-          ))}
-        </ul>
-      </details>
-      {openTaskId && (
-        <TaskPanel
-          taskId={openTaskId}
-          projectId={projectId}
-          workspaceId={workspaceId}
-          onClose={() => setOpenTaskId(null)}
-        />
+      {data.closedSprints.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground"
+            aria-expanded={closedOpen}
+            onClick={() => setClosedOpen(!closedOpen)}
+          >
+            <ChevronRight
+              className={cn("size-4 transition-transform", closedOpen && "rotate-90")}
+            />
+            {t("backlog.closedSprints", { count: data.closedSprints.length })}
+          </button>
+          {closedOpen && (
+            <ul className="flex flex-col gap-2">
+              {data.closedSprints.map((s) => (
+                <ClosedSprint key={s.id} id={s.id} name={s.name} projectKey={project.data.key} />
+              ))}
+            </ul>
+          )}
+        </div>
       )}
       {starting && (
         <StartSprintDialog
@@ -309,6 +425,13 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           defaultSprintDays={project.data.defaultSprintDays}
           onDone={async () => setStarting(null)}
           onCancel={() => setStarting(null)}
+        />
+      )}
+      {editing && (
+        <EditSprintDialog
+          sprint={editing}
+          onDone={() => setEditing(null)}
+          onCancel={() => setEditing(null)}
         />
       )}
       {closing && (
@@ -319,37 +442,35 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           plannedSprints={planned}
           pending={close.isPending}
           onCancel={() => setClosing(null)}
-          onConfirm={(destination) => close.mutate({ sprintId: closing.id, destination })}
+          onConfirm={(destination) =>
+            close.mutate({ sprintId: closing.id, name: closing.name, destination })
+          }
         />
       )}
       {deleting && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={t("backlog.deleteConfirmAction")}
-          className="fixed inset-0 z-10 flex items-center justify-center bg-black/30"
-        >
-          <div className="rounded bg-white p-4">
-            <p>{t("backlog.deleteConfirm", { count: deleting.counts.total })}</p>
-            <div className="mt-3 flex justify-end gap-2">
-              <button
-                type="button"
-                className={sectionButtonClass}
-                onClick={() => setDeleting(null)}
-              >
+        <Dialog open onOpenChange={(open) => !open && setDeleting(null)}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogHeader>
+              <DialogTitle>{t("backlog.deleteConfirmAction")}</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm">
+              {t("backlog.deleteConfirm", { count: deleting.counts.total })}
+            </p>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDeleting(null)}>
                 {t("backlog.cancel")}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className={sectionButtonClass}
+                variant="destructive"
                 disabled={remove.isPending}
-                onClick={() => remove.mutate(deleting.id)}
+                onClick={() => remove.mutate(deleting)}
               >
                 {t("backlog.deleteConfirmAction")}
-              </button>
-            </div>
-          </div>
-        </div>
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   );

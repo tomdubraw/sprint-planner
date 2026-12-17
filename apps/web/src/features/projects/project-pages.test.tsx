@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
@@ -6,6 +6,7 @@ import en from "../../i18n/en-US.json";
 import { capabilityHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
+import { suggestKey } from "./create-project-form";
 
 describe("workspace page", () => {
   it("lists projects and creates one when allowed", async () => {
@@ -23,16 +24,37 @@ describe("workspace page", () => {
     );
     await renderApp("/w/w1");
     expect(await screen.findByRole("heading", { name: "Acme" })).toBeInTheDocument();
-    const link = await screen.findByRole("link", { name: /APP/ });
+    const link = await within(await screen.findByRole("main")).findByRole("link", { name: /APP/ });
     expect(link).toHaveAttribute("href", "/p/p1/backlog");
-    expect(screen.getByRole("link", { name: en.projects.membersLink })).toHaveAttribute(
-      "href",
-      "/w/w1/members",
-    );
-    await userEvent.type(screen.getByLabelText(en.projects.name), "Beta");
-    await userEvent.type(screen.getByLabelText(en.projects.key), "BET");
-    await userEvent.click(screen.getByRole("button", { name: en.projects.create }));
+    await userEvent.click(screen.getByRole("button", { name: en.projects.new }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(en.projects.name), "Beta");
+    await userEvent.clear(within(dialog).getByLabelText(en.projects.key));
+    await userEvent.type(within(dialog).getByLabelText(en.projects.key), "BET");
+    await userEvent.click(within(dialog).getByRole("button", { name: en.projects.create }));
     await waitFor(() => expect(body).toEqual({ name: "Beta", key: "BET" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("suggests a key from the name and stops once the key is edited by hand", async () => {
+    server.use(
+      ...capabilityHandlers("admin"),
+      http.get("/api/workspaces", () =>
+        HttpResponse.json([{ id: "w1", name: "Acme", roleKey: "admin" }]),
+      ),
+      http.get("/api/workspaces/w1/projects", () => HttpResponse.json([project])),
+    );
+    await renderApp("/w/w1");
+    await userEvent.click(await screen.findByRole("button", { name: en.projects.new }));
+    const dialog = await screen.findByRole("dialog");
+    const name = within(dialog).getByLabelText(en.projects.name);
+    const key = within(dialog).getByLabelText(en.projects.key);
+    await userEvent.type(name, "Site web");
+    expect(key).toHaveValue("SW");
+    await userEvent.clear(key);
+    await userEvent.type(key, "WEB");
+    await userEvent.type(name, " public");
+    expect(key).toHaveValue("WEB");
   });
 
   it("hides the create form without project.create", async () => {
@@ -44,8 +66,8 @@ describe("workspace page", () => {
       http.get("/api/workspaces/w1/projects", () => HttpResponse.json([project])),
     );
     await renderApp("/w/w1");
-    await screen.findByRole("link", { name: /APP/ });
-    expect(screen.queryByLabelText(en.projects.key)).not.toBeInTheDocument();
+    await within(await screen.findByRole("main")).findByRole("link", { name: /APP/ });
+    expect(screen.queryByRole("button", { name: en.projects.new })).not.toBeInTheDocument();
   });
 });
 
@@ -83,5 +105,93 @@ describe("project layout", () => {
     );
     expect(screen.getByRole("link", { name: en.project.tabs.backlog })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: en.project.tabs.settings })).not.toBeInTheDocument();
+  });
+});
+
+describe("suggestKey", () => {
+  it("always gives 2 to 5 uppercase letters", () => {
+    expect(suggestKey("Site web")).toBe("SW");
+    expect(suggestKey("Interne")).toBe("INT");
+    expect(suggestKey("Équipe produit très long nom ici")).toBe("EPTLN");
+    expect(suggestKey("2026 12")).toBe("PRJ");
+    expect(suggestKey("a")).toBe("PRJ");
+    expect(suggestKey("")).toBe("");
+    expect(suggestKey("  ")).toBe("");
+  });
+});
+
+describe("task panel driven by ?taskId=", () => {
+  const task = {
+    id: "t1",
+    projectId: "p1",
+    key: "APP-1",
+    number: 1,
+    title: "Export PDF",
+    description: null,
+    columnId: "c1",
+    priority: "high",
+    assigneeId: null,
+    authorId: "u1",
+    sprintId: null,
+    planRank: "a",
+    boardRank: "a",
+    startDate: null,
+    dueDate: null,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+  };
+
+  function setup(taskStatus = 200) {
+    server.use(
+      ...capabilityHandlers("admin"),
+      http.get("/api/workspaces", () =>
+        HttpResponse.json([{ id: "w1", name: "Acme", roleKey: "admin" }]),
+      ),
+      http.get("/api/workspaces/w1/projects", () => HttpResponse.json([project])),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+      http.get("/api/projects/p1/backlog", () =>
+        HttpResponse.json({ sprints: [], backlog: { tasks: [] }, closedSprints: [] }),
+      ),
+      http.get("/api/projects/p1/columns", () =>
+        HttpResponse.json([
+          { id: "c1", projectId: "p1", name: "To do", isDone: false, position: 0 },
+        ]),
+      ),
+      http.get("/api/workspaces/w1/members", () => HttpResponse.json([])),
+      http.get("/api/tasks/:id", () =>
+        taskStatus === 200
+          ? HttpResponse.json(task)
+          : HttpResponse.json(
+              { error: { code: "NOT_FOUND", message: "x" } },
+              { status: taskStatus },
+            ),
+      ),
+    );
+  }
+
+  it("shows the panel of the task in the URL and closing removes taskId", async () => {
+    setup();
+    const { router } = await renderApp("/p/p1/backlog?taskId=t1");
+    expect(await screen.findByLabelText(en.task.title)).toHaveValue("Export PDF");
+    await userEvent.click(screen.getByRole("button", { name: en.task.close }));
+    await waitFor(() => expect(router.state.location.search).not.toHaveProperty("taskId"));
+    expect(screen.queryByLabelText(en.task.title)).not.toBeInTheDocument();
+  });
+
+  it("closes the panel with a message when the task belongs to another project", async () => {
+    setup();
+    server.use(http.get("/api/tasks/t1", () => HttpResponse.json({ ...task, projectId: "other" })));
+    const { router } = await renderApp("/p/p1/backlog?taskId=t1");
+    expect(await screen.findByText(en.task.gone)).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).not.toHaveProperty("taskId"));
+    expect(screen.queryByLabelText(en.task.title)).not.toBeInTheDocument();
+  });
+
+  it("closes the panel and drops taskId when the task is unknown", async () => {
+    setup(404);
+    const { router } = await renderApp("/p/p1/backlog?taskId=nope");
+    await waitFor(() => expect(router.state.location.search).not.toHaveProperty("taskId"));
+    expect(screen.queryByRole("complementary", { name: en.task.panel })).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: en.project.tabs.board })).toBeInTheDocument();
   });
 });

@@ -1,11 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ApiError, api } from "../../api/client";
 import { invitationsQuery } from "../../api/queries/members";
 import { ErrorText } from "../../components/field";
 import { accessSummary, canManageAccess, type Scope } from "./access";
-
-const buttonClass = "rounded border border-neutral-300 px-2 py-1 text-sm";
 
 export function PendingInvitations({
   workspaceId,
@@ -16,11 +24,17 @@ export function PendingInvitations({
   projects: { id: string; name: string }[];
   scope: Scope;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const invitations = useQuery(invitationsQuery(workspaceId));
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: invitationsQuery(workspaceId).queryKey });
+  const failure = (error: unknown) =>
+    toast.error(
+      error instanceof ApiError && error.status === 403
+        ? t("members.forbiddenAccess")
+        : t("common.error"),
+    );
 
   const revoke = useMutation({
     mutationFn: async (id: string) => {
@@ -29,7 +43,11 @@ export function PendingInvitations({
       });
       if (!response.ok) throw new ApiError(response.status);
     },
-    onSuccess: refresh,
+    onSuccess: async () => {
+      toast.success(t("members.toast.revoked"));
+      await refresh();
+    },
+    onError: failure,
   });
   const resend = useMutation({
     mutationFn: async (id: string) => {
@@ -38,62 +56,83 @@ export function PendingInvitations({
       });
       if (!response.ok) throw new ApiError(response.status);
     },
-    onSuccess: refresh,
+    onSuccess: async () => {
+      toast.success(t("members.toast.resent"));
+      await refresh();
+    },
+    onError: failure,
   });
 
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex flex-col gap-3">
       <h2 className="text-lg font-medium">{t("members.pending.title")}</h2>
       {invitations.isError && <ErrorText>{t("common.error")}</ErrorText>}
-      {invitations.data?.length === 0 && <p>{t("members.pending.empty")}</p>}
-      {revoke.isError && (
-        <ErrorText>
-          {revoke.error instanceof ApiError && revoke.error.status === 403
-            ? t("members.forbiddenAccess")
-            : t("common.error")}
-        </ErrorText>
+      {invitations.data?.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t("members.pending.empty")}</p>
       )}
-      {resend.isError && <ErrorText>{t("common.error")}</ErrorText>}
-      <ul className="flex flex-col gap-2">
-        {invitations.data?.map((invitation) => (
-          <li
-            key={invitation.id}
-            className="flex items-center gap-3 rounded border border-neutral-200 bg-white px-4 py-2 text-sm"
-          >
-            <span className="font-medium">{invitation.email}</span>
-            <span>{t(`roles.${invitation.roleKey}`, { defaultValue: invitation.roleKey })}</span>
-            <span>
-              {accessSummary(t, projects, invitation.projectIds, invitation.hasHiddenProjects)}
-            </span>
-            <span className="text-neutral-500">
-              {t("members.pending.expires", {
-                date: new Date(invitation.expiresAt).toLocaleDateString(),
-              })}
-            </span>
-            <span className="ml-auto flex gap-2">
-              <button
-                type="button"
-                className={buttonClass}
-                onClick={() => resend.mutate(invitation.id)}
-              >
-                {t("members.pending.resend")}
-              </button>
-              {canManageAccess(scope, {
-                all: invitation.projectIds === null,
-                hasHiddenProjects: invitation.hasHiddenProjects,
-              }) && (
-                <button
-                  type="button"
-                  className={buttonClass}
-                  onClick={() => revoke.mutate(invitation.id)}
-                >
-                  {t("members.pending.revoke")}
-                </button>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {invitations.data && invitations.data.length > 0 && (
+        <div className="rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("members.email")}</TableHead>
+                <TableHead>{t("members.role")}</TableHead>
+                <TableHead>{t("members.access")}</TableHead>
+                <TableHead>{t("members.pending.expiry")}</TableHead>
+                <TableHead>
+                  <span className="sr-only">{t("members.actions")}</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {invitations.data.map((invitation) => (
+                <TableRow key={invitation.id}>
+                  <TableCell className="font-medium">{invitation.email}</TableCell>
+                  <TableCell>
+                    {t(`roles.${invitation.roleKey}`, { defaultValue: invitation.roleKey })}
+                  </TableCell>
+                  <TableCell className="whitespace-normal text-muted-foreground">
+                    {accessSummary(
+                      t,
+                      projects,
+                      invitation.projectIds,
+                      invitation.hasHiddenProjects,
+                    )}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {new Date(invitation.expiresAt).toLocaleDateString(i18n.language)}
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => resend.mutate(invitation.id)}
+                      >
+                        {t("members.pending.resend")}
+                      </Button>
+                      {canManageAccess(scope, {
+                        all: invitation.projectIds === null,
+                        hasHiddenProjects: invitation.hasHiddenProjects,
+                      }) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => revoke.mutate(invitation.id)}
+                        >
+                          {t("members.pending.revoke")}
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
     </section>
   );
 }

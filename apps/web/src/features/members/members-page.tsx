@@ -1,12 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { membersQuery } from "../../api/queries/members";
 import { projectsQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
 import { meQuery } from "../auth/me";
 import { useCan } from "../permissions/use-can";
+import { useSearchFlag } from "../shell/use-search-flag";
 import type { Scope } from "./access";
-import { InviteForm } from "./invite-form";
+import { InviteDialog } from "./invite-form";
 import { MemberRow } from "./member-row";
 import { PendingInvitations } from "./pending-invitations";
 
@@ -16,7 +20,10 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
   const members = useQuery(membersQuery(workspaceId));
   const projects = useQuery(projectsQuery(workspaceId));
   const me = useQuery(meQuery);
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const [invite, setInvite] = useSearchFlag("invite");
   const projectList = projects.data ?? [];
+  const canInvite = can("member.invite");
   // The API only returns e-mails to those who may see them.
   const showEmail = members.data?.some((m) => m.email !== undefined) ?? false;
 
@@ -27,41 +34,59 @@ export function MembersPage({ workspaceId }: { workspaceId: string }) {
   };
 
   return (
-    <main className="mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8">
-      <h1 className="text-2xl font-semibold">{t("members.title")}</h1>
-      {members.isPending && <p>{t("common.loading")}</p>}
+    <main className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-8">
+      <div className="flex items-center justify-between gap-4">
+        <h1 className="text-2xl font-semibold">{t("members.title")}</h1>
+        {canInvite && (
+          <Button ref={inviteButton} type="button" onClick={() => setInvite(true)}>
+            {t("members.invite.title")}
+          </Button>
+        )}
+      </div>
+      {members.isPending && <p className="text-sm text-muted-foreground">{t("common.loading")}</p>}
       {members.isError && <ErrorText>{t("common.error")}</ErrorText>}
       {members.data && (
-        <table className="w-full rounded border border-neutral-200 bg-white text-left text-sm">
-          <thead>
-            <tr>
-              <th className="px-3 py-2">{t("members.name")}</th>
-              {showEmail && <th className="px-3 py-2">{t("members.email")}</th>}
-              <th className="px-3 py-2">{t("members.role")}</th>
-              <th className="px-3 py-2">{t("members.access")}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {members.data.map((member) => (
-              <MemberRow
-                key={member.userId}
-                workspaceId={workspaceId}
-                member={member}
-                projects={projectList}
-                showEmail={showEmail}
-                scope={scope}
-                canUpdate={can("member.update")}
-                canRemove={can("member.remove")}
-              />
-            ))}
-          </tbody>
-        </table>
+        <div className="rounded-lg border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t("members.name")}</TableHead>
+                {showEmail && <TableHead>{t("members.email")}</TableHead>}
+                <TableHead>{t("members.role")}</TableHead>
+                <TableHead>{t("members.access")}</TableHead>
+                <TableHead>
+                  <span className="sr-only">{t("members.actions")}</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {members.data.map((member) => (
+                <MemberRow
+                  key={member.userId}
+                  workspaceId={workspaceId}
+                  member={member}
+                  projects={projectList}
+                  showEmail={showEmail}
+                  scope={scope}
+                  canUpdate={can("member.update")}
+                  canRemove={can("member.remove")}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
-      {can("member.invite") && (
+      {canInvite && (
         <>
           <PendingInvitations workspaceId={workspaceId} projects={projectList} scope={scope} />
-          <InviteForm workspaceId={workspaceId} projects={projectList} limited={scope.limited} />
+          <InviteDialog
+            workspaceId={workspaceId}
+            projects={projectList}
+            limited={scope.limited}
+            open={invite}
+            onOpenChange={setInvite}
+            returnFocusRef={inviteButton}
+          />
         </>
       )}
     </main>

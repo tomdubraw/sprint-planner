@@ -1,21 +1,42 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type RefObject, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
 import { ApiError, api } from "../../api/client";
 import { invitationsQuery } from "../../api/queries/members";
-import { ErrorText, Field, SubmitButton } from "../../components/field";
+import { ErrorText, Field } from "../../components/field";
 import { AccessPicker, type AccessValue } from "./access-picker";
 import { ASSIGNABLE_ROLES, RoleSelect } from "./role-select";
 
-export function InviteForm({
+export function InviteDialog({
   workspaceId,
   projects,
   limited,
+  open,
+  onOpenChange,
+  returnFocusRef,
 }: {
   workspaceId: string;
   projects: { id: string; name: string }[];
   limited: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
+  const roleId = useId();
+  const returnFocus = (event: Event) => {
+    event.preventDefault();
+    returnFocusRef?.current?.focus();
+  };
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
@@ -32,11 +53,24 @@ export function InviteForm({
       if (!response.ok) throw new ApiError(response.status);
     },
     onSuccess: async () => {
+      toast.success(t("members.toast.invited", { email }));
       setEmail("");
       setChosen("all");
+      onOpenChange(false);
       await queryClient.invalidateQueries({ queryKey: invitationsQuery(workspaceId).queryKey });
     },
   });
+
+  function errorMessage(error: unknown): string {
+    if (error instanceof ApiError && error.status === 409) return t("members.invite.alreadyMember");
+    if (error instanceof ApiError && error.status === 403) return t("members.forbiddenAccess");
+    return t("common.error");
+  }
+
+  function close(next: boolean) {
+    if (!next) invite.reset();
+    onOpenChange(next);
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -44,33 +78,46 @@ export function InviteForm({
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="flex flex-col gap-4 rounded border border-neutral-200 bg-white p-4"
-    >
-      <h2 className="text-lg font-medium">{t("members.invite.title")}</h2>
-      <Field
-        label={t("members.invite.email")}
-        type="email"
-        required
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-      />
-      <div className="flex flex-col gap-1 text-sm font-medium text-neutral-700">
-        {t("members.invite.role")}
-        <RoleSelect label={t("members.invite.role")} value={roleKey} onChange={setRoleKey} />
-      </div>
-      <AccessPicker value={access} onChange={setChosen} projects={projects} allowAll={!limited} />
-      {invite.isError && (
-        <ErrorText>
-          {invite.error instanceof ApiError && invite.error.status === 409
-            ? t("members.invite.alreadyMember")
-            : invite.error instanceof ApiError && invite.error.status === 403
-              ? t("members.forbiddenAccess")
-              : t("common.error")}
-        </ErrorText>
-      )}
-      <SubmitButton disabled={invite.isPending}>{t("members.invite.submit")}</SubmitButton>
-    </form>
+    <Dialog open={open} onOpenChange={close}>
+      <DialogContent aria-describedby={undefined} onCloseAutoFocus={returnFocus}>
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>{t("members.invite.title")}</DialogTitle>
+          </DialogHeader>
+          <Field
+            label={t("members.invite.email")}
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={roleId}>{t("members.invite.role")}</Label>
+            <RoleSelect
+              id={roleId}
+              label={t("members.invite.role")}
+              value={roleKey}
+              onChange={setRoleKey}
+              className="w-full"
+            />
+          </div>
+          <AccessPicker
+            value={access}
+            onChange={setChosen}
+            projects={projects}
+            allowAll={!limited}
+          />
+          {invite.isError && <ErrorText>{errorMessage(invite.error)}</ErrorText>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => close(false)}>
+              {t("members.cancel")}
+            </Button>
+            <Button type="submit" disabled={invite.isPending}>
+              {t("members.invite.submit")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

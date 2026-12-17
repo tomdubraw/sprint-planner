@@ -3,7 +3,11 @@
     "appName": "Sprint Planner",
     "loading": "Loading…",
     "error": "Something went wrong. Please try again.",
-    "notFound": "Not found"
+    "notFound": "Not found",
+    "close": "Close",
+    "breadcrumb": "Breadcrumb",
+    "commandTitle": "Command palette",
+    "commandDescription": "Search for a command to run"
   },
   "header": {
     "language": "Language",
@@ -25,7 +29,8 @@
       "email": "Email",
       "password": "Password",
       "submit": "Sign in",
-      "invalid": "Incorrect email or password."
+      "invalid": "Incorrect email or password.",
+      "subtitle": "Sign in to your Sprint Planner account"
     }
   },
   "invitation": {
@@ -38,7 +43,8 @@
     "signedInAs": "Signed in as {{email}}.",
     "expired": "This invitation has expired.",
     "notFound": "This invitation could not be found.",
-    "wrongAccount": "This invitation is meant for another account. Sign out, then sign in with the right account."
+    "wrongAccount": "This invitation is meant for another account. Sign out, then sign in with the right account.",
+    "subtitle": "Create your account or sign in to accept"
   },
   "workspaces": {
     "title": "My workspaces",
@@ -46,7 +52,11 @@
     "createTitle": "Create a workspace",
     "name": "Workspace name",
     "ownerEmail": "Owner email",
-    "create": "Create"
+    "create": "Create",
+    "new": "New workspace",
+    "created": "Workspace created",
+    "emptyTitle": "No workspace yet",
+    "createDescription": "Name the workspace and enter the e-mail of its owner."
   },
   "projects": {
     "title": "Projects",
@@ -55,17 +65,31 @@
     "name": "Project name",
     "key": "Key (e.g. APP)",
     "create": "Create project",
-    "membersLink": "Members"
+    "new": "New project",
+    "created": "Project created",
+    "emptyTitle": "No project yet",
+    "createDescription": "The key prefixes task numbers (e.g. APP-12). It is suggested from the name."
   },
   "project": {
     "tabs": {
       "backlog": "Backlog",
       "board": "Board",
       "settings": "Settings"
-    }
+    },
+    "tabsLabel": "Project views"
   },
   "members": {
     "title": "Members",
+    "actions": "Actions",
+    "actionsFor": "Actions for {{name}}",
+    "toast": {
+      "invited": "Invitation sent to {{email}}",
+      "roleChanged": "Role updated",
+      "accessChanged": "Access updated",
+      "removed": "Member removed",
+      "revoked": "Invitation revoked",
+      "resent": "Invitation resent"
+    },
     "name": "Name",
     "email": "E-mail",
     "role": "Role",
@@ -98,12 +122,13 @@
       "empty": "No pending invitations.",
       "revoke": "Revoke",
       "resend": "Resend",
-      "expires": "Expires {{date}}"
+      "expiry": "Expiration"
     }
   },
   "settings": {
     "columns": {
       "title": "Columns",
+      "doneBadge": "Completed",
       "name": "Column name",
       "newName": "New column name",
       "isDone": "Done",
@@ -121,66 +146,87 @@
     "title": "Backlog",
     "loadError": "The backlog could not be loaded.",
     "status": {
-      "planned": "planned",
-      "active": "active",
-      "closed": "closed"
+      "planned": "Planned",
+      "active": "Active",
+      "closed": "Closed"
     },
     "late_one": "{{count}} day late",
     "late_other": "{{count}} days late",
+    "taskCount_one": "{{count}} task",
+    "taskCount_other": "{{count}} tasks",
     "count": "{{done}} / {{total}} done",
-    "emptySprint": "Empty — drag tasks here",
+    "emptySprint": "Drag tasks here to plan this sprint",
     "emptyBacklog": "The backlog is empty.",
+    "noMatch": "No task matches the filters.",
     "dragHandle": "Drag {{key}}",
     "select": "Select {{key}}",
-    "priority": {
-      "low": "Low",
-      "medium": "Medium",
-      "high": "High",
-      "urgent": "Urgent"
-    },
-    "createSprint": "+ Create a sprint",
-    "backlogTitle": "Backlog ({{count}})",
-    "addTask": "+ Task",
+    "createSprint": "Create a sprint",
+    "backlogTitle": "Backlog",
+    "addTask": "Create task",
     "newTaskTitle": "Task title",
-    "createTask": "Add",
-    "start": "Start",
-    "close": "Close sprint",
+    "createTask": "Create",
+    "newTaskDialogTitle": "New task",
+    "start": "Start sprint",
+    "close": "Complete sprint",
     "delete": "Delete",
+    "edit": "Edit",
+    "sprintMenu": "Actions for {{name}}",
     "deleteConfirm": "Delete this sprint? Its tasks ({{count}}) will return to the backlog.",
     "deleteConfirmAction": "Delete the sprint",
     "cancel": "Cancel",
-    "moveTo": "Move to…",
+    "moveTo": "Move to",
     "moveToBacklog": "Backlog",
-    "selected": "{{count}} selected",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "clearSelection": "Clear selection",
     "moveError": "The move was refused. The backlog has been restored.",
     "actionError": "This action failed. Please try again.",
+    "createError": "The task could not be created.",
     "alreadyActive": "Another sprint is already active.",
-    "closedSprints": "Closed sprints ({{count}})",
+    "sprintStarted": "{{name}} started.",
+    "sprintClosed": "{{name}} completed.",
+    "sprintUpdated": "{{name}} updated.",
+    "sprintDeleted": "{{name}} deleted.",
+    "closedSprints": "Completed sprints ({{count}})",
     "snapshotEmpty": "No task in this sprint.",
     "doneMark": "Done",
+    "pickDate": "Pick a date",
     "startDialog": {
       "title": "Start {{name}}",
       "name": "Name",
       "goal": "Goal",
       "startDate": "Start date",
       "endDate": "End date",
-      "confirm": "Start the sprint",
+      "confirm": "Start",
       "invalidDates": "The end date must not be before the start date."
     },
+    "editDialog": {
+      "title": "Edit {{name}}",
+      "confirm": "Save"
+    },
     "closeDialog": {
-      "title": "Close {{name}}",
-      "summary": "{{done}} task(s) done, {{unfinished}} not done.",
+      "title": "Complete {{name}}",
+      "summary": "$t(backlog.closeDialog.doneCount, {\"count\": {{done}} }), $t(backlog.closeDialog.unfinishedCount, {\"count\": {{unfinished}} }).",
+      "doneCount_one": "{{count}} task done",
+      "doneCount_other": "{{count}} tasks done",
+      "unfinishedCount_one": "{{count}} not done",
+      "unfinishedCount_other": "{{count}} not done",
       "destination": "Move unfinished tasks to",
       "newSprint": "New sprint",
       "backlog": "Backlog",
-      "confirmOnly": "All tasks are done. Close this sprint?",
-      "confirm": "Close sprint"
+      "confirmOnly": "All tasks are done. Complete this sprint?",
+      "confirm": "Complete"
     }
   },
   "board": {
     "loadError": "The board could not be loaded.",
-    "empty": "No sprint is active.",
-    "startNext": "Start the next sprint",
+    "emptyTitle": "No active sprint",
+    "emptyDescription": "Start a sprint from the backlog to follow its tasks here.",
+    "startNext": "Start {{name}}",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left",
+    "backlogError": "The planned sprints could not be loaded: starting and closing a sprint are unavailable.",
+    "viewLabel": "Display",
     "goBacklog": "Go to the backlog",
     "overdue_one": "{{count}} day overdue",
     "overdue_other": "{{count}} days overdue",
@@ -200,6 +246,8 @@
     "cancelled": "Move cancelled. {{key}} returned to its place."
   },
   "list": {
+    "empty": "No task matches the filters.",
+    "emptySprint": "No task in this sprint.",
     "key": "Key",
     "title": "Title",
     "status": "Status",
@@ -209,6 +257,19 @@
   "task": {
     "panel": "Task",
     "close": "Close",
+    "copyLink": "Copy link",
+    "noDate": "No date",
+    "clearDate": "Clear date",
+    "linkCopied": "Link copied",
+    "more": "More actions",
+    "delete": "Delete task",
+    "deleteDescription": "This task will be permanently deleted.",
+    "deleteConfirm": "Delete",
+    "deleteCancel": "Cancel",
+    "deleteError": "The task could not be deleted.",
+    "sprint": "Sprint",
+    "inBacklog": "Backlog",
+    "descriptionPlaceholder": "Add a description…",
     "loadError": "The task could not be loaded.",
     "title": "Title",
     "description": "Description",
@@ -226,6 +287,43 @@
       "medium": "Medium",
       "high": "High",
       "urgent": "Urgent"
-    }
+    },
+    "gone": "This task no longer exists or is not part of this project."
+  },
+  "command": {
+    "placeholder": "Search a project, a task or an action…",
+    "empty": "No result.",
+    "projects": "Projects",
+    "tasks": "Tasks",
+    "actions": "Actions",
+    "createTask": "Create a task",
+    "goBacklog": "Go to the backlog",
+    "goBoard": "Go to the board",
+    "toggleTheme": "Toggle theme"
+  },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "shell": {
+    "workspace": "Workspace",
+    "workspaces": "Workspaces",
+    "allWorkspaces": "All workspaces",
+    "createWorkspace": "Create a workspace",
+    "search": "Search",
+    "projects": "Projects",
+    "newProject": "New project",
+    "members": "Members",
+    "invite": "Invite",
+    "toggleSidebar": "Toggle the sidebar",
+    "userMenu": "Account menu",
+    "nav": "Main navigation",
+    "notifications": "Notifications"
+  },
+  "filters": {
+    "search": "Filter tasks",
+    "assignees": "Filter by assignee"
   }
 }

@@ -27,6 +27,33 @@ describe("login page", () => {
     expect(body).toEqual({ email: "a@b.c", password: "secret-password" });
   });
 
+  it("leaves /login for / when the visitor arrived through the auth guard", async () => {
+    let signedIn = false;
+    server.use(
+      http.post("/api/auth/sign-in/email", () => {
+        signedIn = true;
+        return HttpResponse.json({ ok: true });
+      }),
+      http.get("/api/me", () =>
+        signedIn
+          ? HttpResponse.json(me)
+          : HttpResponse.json(
+              { error: { code: "UNAUTHENTICATED", message: "x" } },
+              { status: 401 },
+            ),
+      ),
+      http.get("/api/workspaces", () => HttpResponse.json([])),
+    );
+    const { router } = await renderApp("/");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/login"));
+    await userEvent.type(await screen.findByLabelText(en.auth.login.email), "a@b.c");
+    await userEvent.type(screen.getByLabelText(en.auth.login.password), "secret-password");
+    await userEvent.click(screen.getByRole("button", { name: en.auth.login.submit }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(router.state.location.href).toBe("/");
+    expect(screen.queryByLabelText(en.auth.login.password)).not.toBeInTheDocument();
+  });
+
   it("shows the translated error on 401", async () => {
     server.use(
       http.post("/api/auth/sign-in/email", () =>

@@ -13,16 +13,16 @@ Monorepo pnpm :
 
 ## Commandes
 
-| Action | Commande |
-|---|---|
-| Services locaux (Postgres sur 55432, Mailpit sur 8025) | `docker compose up -d` |
-| Migrations | `pnpm db:migrate` ; nouvelle migration après un changement de schéma : `pnpm db:generate` |
-| API / front en dev | `pnpm --filter @sp/api dev` (port 3000) / `pnpm --filter @sp/web dev` (port 5173, proxifie `/api`) |
-| Premier super-admin | `SUPERADMIN_PASSWORD=… pnpm --filter @sp/api bootstrap-superadmin --email <e> --name <n>` |
-| Lint | `pnpm run lint` (Biome) |
-| Typecheck | `pnpm typecheck` |
-| Tests | `pnpm -r test` (Docker requis : les tests d'API tournent sur un vrai PostgreSQL via Testcontainers) |
-| Types du front après un changement de schéma de route | `pnpm api:types` |
+| Action                                                 | Commande                                                                                            |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| Services locaux (Postgres sur 55432, Mailpit sur 8025) | `docker compose up -d`                                                                              |
+| Migrations                                             | `pnpm db:migrate` ; nouvelle migration après un changement de schéma : `pnpm db:generate`           |
+| API / front en dev                                     | `pnpm --filter @sp/api dev` (port 3000) / `pnpm --filter @sp/web dev` (port 5173, proxifie `/api`)  |
+| Premier super-admin                                    | `SUPERADMIN_PASSWORD=… pnpm --filter @sp/api bootstrap-superadmin --email <e> --name <n>`           |
+| Lint                                                   | `pnpm run lint` (Biome)                                                                             |
+| Typecheck                                              | `pnpm typecheck`                                                                                    |
+| Tests                                                  | `pnpm -r test` (Docker requis : les tests d'API tournent sur un vrai PostgreSQL via Testcontainers) |
+| Types du front après un changement de schéma de route  | `pnpm api:types`                                                                                    |
 
 ## Règles
 

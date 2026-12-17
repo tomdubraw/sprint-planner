@@ -2,6 +2,7 @@ import { BUILT_IN_ROLES } from "@sp/permissions";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
+import { toast } from "sonner";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/en-US.json";
 import { capabilityHandlers, me, project } from "../../test/fixtures";
@@ -17,6 +18,23 @@ const editor = {
   projectAccess: { projectIds: ["p1"] },
 };
 
+async function pickOption(trigger: HTMLElement, name: string) {
+  await userEvent.click(trigger);
+  await userEvent.click(await screen.findByRole("option", { name }));
+}
+
+const actionsOf = (name: string) => en.members.actionsFor.replace("{{name}}", name);
+
+async function openRowMenu(row: HTMLElement, item: string, name = "Eddy") {
+  await userEvent.click(within(row).getByRole("button", { name: actionsOf(name) }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: item }));
+}
+
+async function openInviteDialog() {
+  await userEvent.click(await screen.findByRole("button", { name: en.members.invite.title }));
+  return await screen.findByRole("dialog");
+}
+
 function commonHandlers(members: object[]) {
   return [
     http.get("/api/workspaces/w1/members", () => HttpResponse.json(members)),
@@ -29,11 +47,54 @@ describe("members page", () => {
     server.use(...capabilityHandlers("editor"), ...commonHandlers([owner, editor]));
     await renderApp("/w/w1/members");
     expect(await screen.findByText("Eddy")).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: en.members.invite.submit }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: en.members.invite.title })).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: en.members.email })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: en.members.remove })).not.toBeInTheDocument();
+  });
+
+  it("opens the invite dialog from ?invite=true; sending closes it, drops the param and toasts", async () => {
+    let invited: unknown;
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner]),
+      http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
+      http.post("/api/workspaces/w1/invitations", async ({ request }) => {
+        invited = await request.json();
+        return HttpResponse.json({ id: "i2" }, { status: 201 });
+      }),
+    );
+    const { router } = await renderApp("/w/w1/members?invite=true");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(en.members.invite.email), "n@x.y");
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.invite.submit }));
+    await waitFor(() =>
+      expect(invited).toEqual({ email: "n@x.y", roleKey: "reader", projectIds: null }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).toEqual({});
+    expect(
+      await screen.findByText(en.members.toast.invited.replace("{{email}}", "n@x.y")),
+    ).toBeInTheDocument();
+  });
+
+  it("removes the invite param when the dialog is dismissed", async () => {
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner]),
+      http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
+    );
+    const { router } = await renderApp("/w/w1/members?invite=true");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.cancel }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(router.state.location.search).toEqual({});
+  });
+
+  it("never opens the invite dialog without member.invite, even with ?invite=true", async () => {
+    server.use(...capabilityHandlers("editor"), ...commonHandlers([owner, editor]));
+    await renderApp("/w/w1/members?invite=true");
+    expect(await screen.findByText("Eddy")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("as an admin: shows emails, translated roles, access summary and the owner row is read-only", async () => {
@@ -81,28 +142,34 @@ describe("members page", () => {
       }),
       http.delete("/api/workspaces/w1/invitations/i1", () => {
         revoked = true;
-        return new HttpResponse(null, { status: 200 });
+        return new HttpResponse(null, { status: 204 });
       }),
       http.post("/api/workspaces/w1/invitations/i1/resend", () => {
         resent = true;
-        return new HttpResponse(null, { status: 200 });
+        return new HttpResponse(null, { status: 204 });
       }),
     );
     await renderApp("/w/w1/members");
-    await userEvent.type(await screen.findByLabelText(en.members.invite.email), "n@x.y");
-    await userEvent.selectOptions(screen.getByLabelText(en.members.invite.role), "reader");
-    await userEvent.click(screen.getByLabelText(en.members.invite.accessSelected));
-    await userEvent.click(screen.getByRole("checkbox", { name: "App" }));
-    await userEvent.click(screen.getByRole("button", { name: en.members.invite.submit }));
+    const dialog = await openInviteDialog();
+    await userEvent.type(within(dialog).getByLabelText(en.members.invite.email), "n@x.y");
+    await pickOption(
+      within(dialog).getByRole("combobox", { name: en.members.invite.role }),
+      en.roles.editor,
+    );
+    await userEvent.click(within(dialog).getByLabelText(en.members.invite.accessSelected));
+    await userEvent.click(within(dialog).getByRole("checkbox", { name: "App" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.invite.submit }));
     await waitFor(() =>
-      expect(invited).toEqual({ email: "n@x.y", roleKey: "reader", projectIds: ["p1"] }),
+      expect(invited).toEqual({ email: "n@x.y", roleKey: "editor", projectIds: ["p1"] }),
     );
 
-    const pending = (await screen.findByText("p@x.y")).closest("li") as HTMLElement;
+    const pending = (await screen.findByText("p@x.y")).closest("tr") as HTMLElement;
     await userEvent.click(within(pending).getByRole("button", { name: en.members.pending.resend }));
     await waitFor(() => expect(resent).toBe(true));
+    expect(await screen.findByText(en.members.toast.resent)).toBeInTheDocument();
     await userEvent.click(within(pending).getByRole("button", { name: en.members.pending.revoke }));
     await waitFor(() => expect(revoked).toBe(true));
+    expect(await screen.findByText(en.members.toast.revoked)).toBeInTheDocument();
   });
 
   it("admin changes a member role and removes a member", async () => {
@@ -114,31 +181,33 @@ describe("members page", () => {
       http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
       http.patch("/api/workspaces/w1/members/u2", async ({ request }) => {
         patch = await request.json();
-        return new HttpResponse(null, { status: 200 });
+        return new HttpResponse(null, { status: 204 });
       }),
       http.delete("/api/workspaces/w1/members/u2", () => {
         removed = true;
-        return new HttpResponse(null, { status: 200 });
+        return new HttpResponse(null, { status: 204 });
       }),
     );
     await renderApp("/w/w1/members");
     const row = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
-    await userEvent.selectOptions(within(row).getByLabelText(en.members.role), "admin");
+    await pickOption(within(row).getByRole("combobox", { name: en.members.role }), en.roles.admin);
     await waitFor(() => expect(patch).toEqual({ roleKey: "admin" }));
-    await userEvent.click(within(row).getByRole("button", { name: en.members.remove }));
+    expect(await screen.findByText(en.members.toast.roleChanged)).toBeInTheDocument();
+    await openRowMenu(row, en.members.remove);
     expect(removed).toBe(false);
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent(en.members.removeDialog.message);
     await userEvent.click(within(dialog).getByRole("button", { name: en.members.cancel }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(removed).toBe(false);
-    await userEvent.click(within(row).getByRole("button", { name: en.members.remove }));
+    await openRowMenu(row, en.members.remove);
     await userEvent.click(
       within(await screen.findByRole("dialog")).getByRole("button", {
         name: en.members.removeDialog.confirm,
       }),
     );
     await waitFor(() => expect(removed).toBe(true));
+    expect(await screen.findByText(en.members.toast.removed)).toBeInTheDocument();
   });
 
   it("shows no role selector, edit-access or remove on the current user's own row", async () => {
@@ -150,7 +219,8 @@ describe("members page", () => {
     expect(within(own).queryByLabelText(en.members.role)).not.toBeInTheDocument();
     expect(within(own).queryByRole("button")).not.toBeInTheDocument();
     const other = screen.getByText("Eddy").closest("tr") as HTMLElement;
-    expect(within(other).getByRole("button", { name: en.members.remove })).toBeInTheDocument();
+    await userEvent.click(within(other).getByRole("button", { name: actionsOf("Eddy") }));
+    expect(await screen.findByRole("menuitem", { name: en.members.remove })).toBeInTheDocument();
   });
 
   it("tells the admin when the invited person is already a member (409)", async () => {
@@ -166,9 +236,34 @@ describe("members page", () => {
       ),
     );
     await renderApp("/w/w1/members");
-    await userEvent.type(await screen.findByLabelText(en.members.invite.email), "x@b.c");
-    await userEvent.click(screen.getByRole("button", { name: en.members.invite.submit }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(en.members.invite.alreadyMember);
+    const dialog = await openInviteDialog();
+    await userEvent.type(within(dialog).getByLabelText(en.members.invite.email), "x@b.c");
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.invite.submit }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      en.members.invite.alreadyMember,
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("shows the invitation expiry date in the app language", async () => {
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner]),
+      http.get("/api/workspaces/w1/invitations", () =>
+        HttpResponse.json([
+          {
+            id: "i1",
+            email: "p@x.y",
+            roleKey: "reader",
+            projectIds: null,
+            hasHiddenProjects: false,
+            expiresAt: "2030-01-15T12:00:00.000Z",
+          },
+        ]),
+      ),
+    );
+    await renderApp("/w/w1/members", "fr-FR");
+    expect(await screen.findByText("15/01/2030")).toBeInTheDocument();
   });
 
   it("admin edits a member's project access", async () => {
@@ -179,15 +274,17 @@ describe("members page", () => {
       http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
       http.patch("/api/workspaces/w1/members/u2", async ({ request }) => {
         patch = await request.json();
-        return new HttpResponse(null, { status: 200 });
+        return new HttpResponse(null, { status: 204 });
       }),
     );
     await renderApp("/w/w1/members");
     const row = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
-    await userEvent.click(within(row).getByRole("button", { name: en.members.editAccess }));
-    await userEvent.click(within(row).getByLabelText(en.members.invite.accessAll));
-    await userEvent.click(within(row).getByRole("button", { name: en.members.save }));
+    await openRowMenu(row, en.members.editAccess);
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByLabelText(en.members.invite.accessAll));
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.save }));
     await waitFor(() => expect(patch).toEqual({ projectAccess: "all" }));
+    expect(await screen.findByText(en.members.toast.accessChanged)).toBeInTheDocument();
   });
 
   it("shows the translated error when a role change fails", async () => {
@@ -201,8 +298,8 @@ describe("members page", () => {
     );
     await renderApp("/w/w1/members");
     const row = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
-    await userEvent.selectOptions(within(row).getByLabelText(en.members.role), "admin");
-    expect(await within(row).findByRole("alert")).toHaveTextContent(en.common.error);
+    await pickOption(within(row).getByRole("combobox", { name: en.members.role }), en.roles.admin);
+    expect(await screen.findByText(en.common.error)).toBeInTheDocument();
   });
 
   describe("as an admin limited to some projects", () => {
@@ -260,10 +357,11 @@ describe("members page", () => {
         }),
       );
       await renderApp("/w/w1/members");
-      await userEvent.type(await screen.findByLabelText(en.members.invite.email), "n@x.y");
-      expect(screen.queryByLabelText(en.members.invite.accessAll)).not.toBeInTheDocument();
-      expect(await screen.findByRole("checkbox", { name: "App" })).not.toBeChecked();
-      await userEvent.click(screen.getByRole("button", { name: en.members.invite.submit }));
+      const dialog = await openInviteDialog();
+      await userEvent.type(within(dialog).getByLabelText(en.members.invite.email), "n@x.y");
+      expect(within(dialog).queryByLabelText(en.members.invite.accessAll)).not.toBeInTheDocument();
+      expect(await within(dialog).findByRole("checkbox", { name: "App" })).not.toBeChecked();
+      await userEvent.click(within(dialog).getByRole("button", { name: en.members.invite.submit }));
       await waitFor(() =>
         expect(invited).toEqual({ email: "n@x.y", roleKey: "reader", projectIds: [] }),
       );
@@ -278,12 +376,10 @@ describe("members page", () => {
       await renderApp("/w/w1/members");
       const row = (name: string) => screen.getByText(name).closest("tr") as HTMLElement;
       await screen.findByText("Eddy");
-      expect(
-        within(row("Eddy")).getByRole("button", { name: en.members.editAccess }),
-      ).toBeInTheDocument();
-      expect(
-        within(row("Eddy")).getByRole("button", { name: en.members.remove }),
-      ).toBeInTheDocument();
+      await userEvent.click(within(row("Eddy")).getByRole("button", { name: actionsOf("Eddy") }));
+      expect(await screen.findByRole("menuitem", { name: en.members.editAccess })).toBeVisible();
+      expect(screen.getByRole("menuitem", { name: en.members.remove })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
       for (const name of ["Allie", "Hugo", "Hana"]) {
         expect(within(row(name)).queryByRole("button")).not.toBeInTheDocument();
       }
@@ -300,8 +396,11 @@ describe("members page", () => {
       );
       await renderApp("/w/w1/members");
       const row = (await screen.findByText("Allie")).closest("tr") as HTMLElement;
-      expect(within(row).getByRole("button", { name: en.members.remove })).toBeInTheDocument();
-      expect(screen.getByLabelText(en.members.invite.accessAll)).toBeInTheDocument();
+      await userEvent.click(within(row).getByRole("button", { name: actionsOf("Allie") }));
+      expect(await screen.findByRole("menuitem", { name: en.members.remove })).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      const dialog = await openInviteDialog();
+      expect(within(dialog).getByLabelText(en.members.invite.accessAll)).toBeInTheDocument();
     });
 
     it("hides revoke on invitations it cannot manage but keeps resend", async () => {
@@ -318,7 +417,7 @@ describe("members page", () => {
       );
       await renderApp("/w/w1/members");
       const item = async (id: string) =>
-        (await screen.findByText(`${id}@x.y`)).closest("li") as HTMLElement;
+        (await screen.findByText(`${id}@x.y`)).closest("tr") as HTMLElement;
       const revoke = en.members.pending.revoke;
       expect(within(await item("ok")).getByRole("button", { name: revoke })).toBeInTheDocument();
       for (const id of ["all", "hidden"]) {
@@ -345,7 +444,7 @@ describe("members page", () => {
       const hana = screen.getByText("Hana").closest("tr") as HTMLElement;
       expect(within(hana).getByText(en.members.otherProjects)).toBeInTheDocument();
       expect(within(hana).queryByText(en.members.noAccess)).not.toBeInTheDocument();
-      const pending = (await screen.findByText("hid@x.y")).closest("li") as HTMLElement;
+      const pending = (await screen.findByText("hid@x.y")).closest("tr") as HTMLElement;
       expect(within(pending).getByText(en.members.otherProjects)).toBeInTheDocument();
     });
 
@@ -364,25 +463,29 @@ describe("members page", () => {
       );
       await renderApp("/w/w1/members");
       const row = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
-      await userEvent.selectOptions(within(row).getByLabelText(en.members.role), "admin");
-      expect(await within(row).findByRole("alert")).toHaveTextContent(en.members.forbiddenAccess);
-      await userEvent.click(within(row).getByRole("button", { name: en.members.remove }));
+      const forbiddenToasts = () => screen.queryAllByText(en.members.forbiddenAccess);
+      const nextToast = async () => {
+        await waitFor(() => expect(forbiddenToasts()).toHaveLength(1));
+        toast.dismiss();
+        await waitFor(() => expect(forbiddenToasts()).toHaveLength(0));
+      };
+      await pickOption(
+        within(row).getByRole("combobox", { name: en.members.role }),
+        en.roles.admin,
+      );
+      await nextToast();
+      await openRowMenu(row, en.members.remove);
       await userEvent.click(
         within(await screen.findByRole("dialog")).getByRole("button", {
           name: en.members.removeDialog.confirm,
         }),
       );
-      await waitFor(() =>
-        expect(within(row).getByRole("alert")).toHaveTextContent(en.members.forbiddenAccess),
-      );
-      const pending = (await screen.findByText("ok@x.y")).closest("li") as HTMLElement;
+      await nextToast();
+      const pending = (await screen.findByText("ok@x.y")).closest("tr") as HTMLElement;
       await userEvent.click(
         within(pending).getByRole("button", { name: en.members.pending.revoke }),
       );
-      const section = pending.closest("section") as HTMLElement;
-      expect(await within(section).findByRole("alert")).toHaveTextContent(
-        en.members.forbiddenAccess,
-      );
+      await nextToast();
     });
   });
 });

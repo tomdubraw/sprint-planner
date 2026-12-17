@@ -48,7 +48,9 @@ export function SignInForm({
         onChange={(e) => setPassword(e.target.value)}
       />
       {error && <ErrorText>{error}</ErrorText>}
-      <SubmitButton disabled={pending}>{t("auth.login.submit")}</SubmitButton>
+      <SubmitButton disabled={pending} className="w-full">
+        {t("auth.login.submit")}
+      </SubmitButton>
     </form>
   );
 }
