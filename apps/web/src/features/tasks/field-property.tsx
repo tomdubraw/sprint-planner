@@ -50,6 +50,13 @@ function FieldLabel({ id, children }: { id: string; children: string }) {
   );
 }
 
+function decimalSeparator(language: string): string {
+  return (
+    new Intl.NumberFormat(language).formatToParts(1.5).find((p) => p.type === "decimal")?.value ??
+    "."
+  );
+}
+
 /** Text and number: a draft saved on blur or Enter; Escape puts the saved value back. */
 function TextEditor({
   field,
@@ -59,11 +66,17 @@ function TextEditor({
   onReject,
   labelId,
 }: Editor & { labelId: string }) {
-  const { t } = useTranslation();
-  const saved = value === undefined ? "" : String(value);
+  const { t, i18n } = useTranslation();
+  const isNumber = field.type === "number";
+  // A number takes the decimal separator of the language (3,5 in French) and nothing else, so it parses back exactly.
+  const saved =
+    value === undefined
+      ? ""
+      : isNumber
+        ? String(value).replace(".", decimalSeparator(i18n.language))
+        : String(value);
   const [draft, setDraft] = useSyncedDraft(saved);
   const cancelled = useRef(false);
-  const isNumber = field.type === "number";
 
   function commit() {
     if (cancelled.current) {

@@ -30,6 +30,8 @@ export function RichText({ markdown }: { markdown: string }) {
     content: markdown,
     contentType: "markdown",
     editable: false,
+    // TipTap adds role="textbox" by default; read-only content is plain content, not a field.
+    editorProps: { attributes: { role: "presentation" } },
   });
   // Follow later changes of the prop (a save, a refetch); the first value is already loaded above.
   const loaded = useRef(markdown);

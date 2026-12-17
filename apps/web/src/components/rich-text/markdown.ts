@@ -105,6 +105,8 @@ export function richTextExtensions({ placeholder, checkboxLabel }: RichTextLabel
     TaskList,
     TaskItem.configure({
       nested: true,
+      // The node view only sets data-checked; RICH_TEXT_CLASSES lays the item out through data-type.
+      HTMLAttributes: { "data-type": "taskItem" },
       a11y: { checkboxLabel: (node) => checkboxLabel(node.textContent) },
     }),
     Markdown.configure({ marked: markedWithoutHtml() }),

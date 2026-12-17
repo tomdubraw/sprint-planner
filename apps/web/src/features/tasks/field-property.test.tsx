@@ -84,7 +84,12 @@ function GrantsLoaded() {
   return capabilities.data ? <span>grants loaded</span> : null;
 }
 
-async function renderField(field: Field, value: FieldValue | undefined, authorId = "u1") {
+async function renderField(
+  field: Field,
+  value: FieldValue | undefined,
+  authorId = "u1",
+  lang: "fr-FR" | "en-US" = "en-US",
+) {
   const utils = await renderWithProviders(
     <>
       <Observer />
@@ -96,6 +101,7 @@ async function renderField(field: Field, value: FieldValue | undefined, authorId
         workspaceId="w1"
       />
     </>,
+    lang,
   );
   await screen.findByText("grants loaded");
   return utils;
@@ -149,6 +155,18 @@ describe("text and number fields", () => {
     await renderField(def("number"), undefined);
     await userEvent.type(screen.getByRole("textbox", { name: "Estimate" }), "3,5{Enter}");
     await waitFor(() => expect(calls.puts).toEqual([{ value: 3.5 }]));
+  });
+
+  it("shows a stored number with the decimal comma in French, and sends nothing if untouched", async () => {
+    const calls = setup("admin");
+    await renderField(def("number"), 3.5, "u1", "fr-FR");
+    const input = screen.getByRole("textbox", { name: "Estimate" });
+    expect(input).toHaveValue("3,5");
+    await userEvent.click(input);
+    await userEvent.type(input, "{Enter}");
+    // A later real edit proves the earlier blur had been handled.
+    await userEvent.type(input, "{Backspace}7{Enter}");
+    await waitFor(() => expect(calls.puts).toEqual([{ value: 3.7 }]));
   });
 
   it("does not erase the stored number when the entry is not a number", async () => {

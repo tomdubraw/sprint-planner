@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { I18nextProvider } from "react-i18next";
 import { describe, expect, it, vi } from "vitest";
@@ -148,6 +148,28 @@ describe("RichText", () => {
     expect(box).toHaveAttribute("aria-label", label.replace("{{text}}", "todo"));
     expect(box.getAttribute("aria-label")).not.toMatch(/Task item/);
     await i18n.changeLanguage("en-US");
+  });
+
+  // RICH_TEXT_CLASSES lays a checklist item out on one line through li[data-type=taskItem];
+  // TipTap's node view only sets data-checked, so the item must carry the hook itself.
+  it("marks checklist items with the hook the typography lays out on one line", async () => {
+    const { container } = render(wrap(<RichText markdown={"- [ ] Valider"} />));
+    await screen.findByText("Valider");
+    expect(
+      container.querySelector("ul[data-type=taskList] > li[data-type=taskItem]"),
+    ).not.toBeNull();
+    const editor = renderEditor({ value: "- [x] Livrer" });
+    await within(editor.container).findByText("Livrer");
+    expect(
+      editor.container.querySelector("ul[data-type=taskList] > li[data-type=taskItem]"),
+    ).not.toBeNull();
+  });
+
+  // Screen readers would announce every comment as an empty, read-only text field.
+  it("is not exposed as a text field", async () => {
+    render(wrap(<RichText markdown="hello" />));
+    await screen.findByText("hello");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
   it("is not editable and has no toolbar", async () => {
