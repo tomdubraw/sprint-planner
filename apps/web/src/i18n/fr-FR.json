@@ -269,6 +269,7 @@
     "deleteConfirm": "Supprimer",
     "deleteCancel": "Annuler",
     "deleteError": "La tâche n'a pas pu être supprimée.",
+    "deleteBlockedBySubtasks": "Cette tâche ne peut pas être supprimée : certaines de ses sous-tâches appartiennent à d'autres membres.",
     "sprint": "Sprint",
     "inBacklog": "Backlog",
     "descriptionPlaceholder": "Ajouter une description…",

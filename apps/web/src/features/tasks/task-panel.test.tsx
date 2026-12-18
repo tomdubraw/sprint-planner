@@ -562,6 +562,28 @@ describe("task panel", () => {
     expect(router.state.location.search).toMatchObject({ taskId: "t1" });
   });
 
+  it("explains that subtasks of other members block the deletion", async () => {
+    setup("admin", [
+      http.delete("/api/tasks/t1", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "FORBIDDEN",
+              message: "Subtasks of other members prevent deleting this task",
+            },
+          },
+          { status: 403 },
+        ),
+      ),
+    ]);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.click(await screen.findByRole("button", { name: en.task.more }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: en.task.delete }));
+    await userEvent.click(await screen.findByRole("button", { name: en.task.deleteConfirm }));
+    expect(await screen.findByText(en.task.deleteBlockedBySubtasks)).toBeInTheDocument();
+    expect(screen.queryByText(en.task.deleteError)).not.toBeInTheDocument();
+  });
+
   it("deletes the task after confirmation from the menu", async () => {
     let deleted = false;
     let backlogReads = 0;

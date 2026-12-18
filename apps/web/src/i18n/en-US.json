@@ -269,6 +269,7 @@
     "deleteConfirm": "Delete",
     "deleteCancel": "Cancel",
     "deleteError": "The task could not be deleted.",
+    "deleteBlockedBySubtasks": "This task cannot be deleted: some of its subtasks belong to other members.",
     "sprint": "Sprint",
     "inBacklog": "Backlog",
     "descriptionPlaceholder": "Add a description…",

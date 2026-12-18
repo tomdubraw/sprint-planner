@@ -135,7 +135,8 @@ Une seule page, de haut en bas :
 
 **Sous-tâches et sprints** **[proposition]**
 
-- Une sous-tâche suit toujours le sprint de sa tâche parente (comme dans Jira) ; on ne la range pas séparément. Déplacer la parente déplace ses sous-tâches.
+- Une sous-tâche suit toujours le sprint de sa tâche parente (comme dans Jira) ; on ne la range pas séparément. Déplacer la parente déplace ses sous-tâches. Le droit de déplacer la parente suffit, y compris en portée « les miennes » : rien n'est perdu.
+- Supprimer la parente supprime ses sous-tâches (comme Jira avec `deleteSubtasks`), à condition que l'acteur puisse supprimer chacune d'elles : en portée « les miennes », une sous-tâche d'un autre auteur bloque la suppression (403, message explicite dans l'interface).
 - Les compteurs du sprint et la fenêtre de clôture comptent les tâches parentes, pas les sous-tâches.
 - À la clôture, une parente compte comme **terminée seulement si elle et toutes ses sous-tâches le sont**. Sinon elle est reportée avec toutes ses sous-tâches, même si elle est elle-même dans une colonne « terminé » ; la fenêtre de clôture signale ce cas (« WEB-31 : terminée mais 2 sous-tâches ouvertes »). Rien n'est donc bloqué dans un sprint en lecture seule, et l'instantané garde l'historique.
 - Passer une parente en « terminé » alors que des sous-tâches sont ouvertes : avertissement, pas de blocage.

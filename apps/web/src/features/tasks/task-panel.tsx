@@ -10,7 +10,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, Suspense, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ApiError, api } from "@/api/client";
+import { ApiError, api, errorDetail } from "@/api/client";
 import { activityQuery } from "@/api/queries/activity";
 import { backlogQuery } from "@/api/queries/backlog";
 import { type TaskDetail, type TaskPatch, taskQuery } from "@/api/queries/board";
@@ -353,19 +353,21 @@ function TaskBody({
   });
   const remove = useMutation({
     mutationFn: async () => {
-      const { response } = await api.DELETE("/api/tasks/{taskId}", {
+      const { response, error } = await api.DELETE("/api/tasks/{taskId}", {
         params: { path: { taskId: task.id } },
       });
-      if (!response.ok) throw new ApiError(response.status);
+      if (!response.ok) throw new ApiError(response.status, errorDetail(error));
     },
     onSuccess: async () => {
       setConfirmDelete(false);
       onClose();
       await client.invalidateQueries({ queryKey: ["projects", projectId] });
     },
-    onError: () => {
+    onError: (e) => {
       setConfirmDelete(false);
-      setError(t("task.deleteError"));
+      // In "own" scope, a subtask written by someone else keeps the parent.
+      const blocked = e instanceof ApiError && e.detail?.startsWith("Subtasks of other members");
+      setError(t(blocked ? "task.deleteBlockedBySubtasks" : "task.deleteError"));
     },
   });
 

@@ -1,15 +1,16 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
+import { can } from "@sp/permissions";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
 import { type ActivityEntry, recordActivity } from "../activity/service";
-import { badRequest, conflict, notFound } from "../errors";
+import { badRequest, conflict, forbidden, notFound } from "../errors";
 import { type FieldValues, fieldValuesByTask } from "../fields/service";
 import { assertCan, canSeeProject, loadMembership, type Membership } from "../http/access";
 import { labelIdsByTask } from "../labels/service";
 import { listTaskRelations, type RelationDto } from "../relations/service";
 import { isTaskDone, type Tx } from "./done";
-import { lockProjects } from "./locks";
+import { lockProjects, lockTaskProjects } from "./locks";
 import { rankAtEnd, rankBetween } from "./ranking";
 
 type TaskRow = typeof schema.task.$inferSelect;
@@ -388,10 +389,29 @@ export async function updateTask(
   });
 }
 
+/**
+ * La parente emporte ses sous-tâches (comme Jira), mais chacune doit pouvoir être supprimée par
+ * l'acteur : en portée « les miennes », une sous-tâche d'un autre bloque la suppression.
+ */
 export async function deleteTask(db: Db, m: Membership, taskId: string) {
   const task = await loadTask(db, taskId);
   assertCan(m, "task.delete", task.authorId);
-  await db.delete(schema.task).where(eq(schema.task.id, taskId));
+  await db.transaction(async (tx) => {
+    // Sous le verrou du projet, aucune sous-tâche ne s'ajoute avant la suppression.
+    await lockTaskProjects(tx, [taskId]);
+    const subtasks = await tx
+      .select({ authorId: schema.task.authorId })
+      .from(schema.task)
+      .where(eq(schema.task.parentId, taskId));
+    if (
+      subtasks.some(
+        (s) => !can(m.grants, "task.delete", { actorId: m.userId, authorId: s.authorId }),
+      )
+    ) {
+      throw forbidden("Subtasks of other members prevent deleting this task");
+    }
+    await tx.delete(schema.task).where(eq(schema.task.id, taskId));
+  });
 }
 
 export async function moveTaskToProject(

@@ -4,6 +4,7 @@ import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
+import { holdTx, stillPending } from "../testing/tx-hold";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 type Col = { id: string; name: string; isDone: boolean };
@@ -366,6 +367,44 @@ describe("subtasks", () => {
     const a = await s.mkSub(parent.id, "a");
     expect((await call(s.cookie, "DELETE", `/api/tasks/${parent.id}`)).statusCode).toBe(204);
     expect(await ctx.db.select().from(schema.task).where(eq(schema.task.id, a.id))).toEqual([]);
+  });
+
+  it("refuses an own-scope member deleting a parent that carries someone else's subtask", async () => {
+    const s = await setup();
+    await s.customRole("ownwork", { "task.create_backlog": "all", "task.delete": "own" });
+    const alice = await s.member("ownwork");
+    const mine = (
+      await call(alice.cookie, "POST", `/api/projects/${s.web.id}/tasks`, { title: "mine" })
+    ).json() as Task;
+    const mySub = (await s.sub(mine.id, { title: "my sub" }, alice.cookie)).json() as Task;
+    const theirs = await s.mkSub(mine.id, "owner sub");
+    const res = await call(alice.cookie, "DELETE", `/api/tasks/${mine.id}`);
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toStrictEqual({
+      error: { code: "FORBIDDEN", message: "Subtasks of other members prevent deleting this task" },
+    });
+    for (const id of [mine.id, mySub.id, theirs.id]) expect((await s.row(id))?.id).toBe(id);
+    // Without the other member's subtask, her own family goes with the parent.
+    expect((await call(s.cookie, "DELETE", `/api/tasks/${theirs.id}`)).statusCode).toBe(204);
+    expect((await call(alice.cookie, "DELETE", `/api/tasks/${mine.id}`)).statusCode).toBe(204);
+    expect(await s.row(mine.id)).toBeUndefined();
+    expect(await s.row(mySub.id)).toBeUndefined();
+  });
+
+  it("checks the subtasks under the project lock, where no subtask can be added", async () => {
+    const s = await setup();
+    const parent = await s.mkTask(s.web.id, "p");
+    const hold = await holdTx(ctx.db, (tx) =>
+      tx
+        .select({ id: schema.project.id })
+        .from(schema.project)
+        .where(eq(schema.project.id, s.web.id))
+        .for("update"),
+    );
+    const deleted = call(s.cookie, "DELETE", `/api/tasks/${parent.id}`);
+    expect(await stillPending(deleted)).toBe(true);
+    await hold.finish();
+    expect((await deleted).statusCode).toBe(204);
   });
 
   describe("closed-sprint subtasks when their done column goes away", () => {
