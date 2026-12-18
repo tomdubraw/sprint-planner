@@ -10,3 +10,13 @@
 - Incident : la première re-mesure avait un délai d'une heure, tué pendant le lot `api-projects` ; Stryker travaillant en place, les sources d'`apps/api` sont restées instrumentées. Restaurées depuis `HEAD` (aucune modification de source non commitée), `@ts-nocheck` retiré des nouveaux tests, `stryker-setup-*.js` supprimés, lot relancé sans délai.
 - Derniers survivants triés : deux tués par des tests ajoutés (rôle seul conservant les projets sélectionnés, annonce de survol pour une tâche inconnue), le reste équivalent.
 - Aucun bug suspecté.
+
+## 2026-12-17 / 2026-12-18 (plan 3, contenu des tâches)
+
+- **Mesure `p3-before`** (2026-12-17, 15:04 → 17:11, 2 h 07) : lots content, relations, fields, plus remesure complète des lots tasks, sprints, workspaces, projects et web. Trop large : le lot web relançait toute la suite pour 57 mutants statiques (30 dans `label-colors.ts`, présentation), et les lots du plan 1 n'avaient que peu de lignes changées.
+- Incident : des rejeux à la main tués par délai ont laissé 106 conteneurs Postgres de test (Testcontainers), saturant Docker (6 Go) ; tous les lancements suivants bloquaient. Conteneurs de la session supprimés. Cause côté test aussi : un test de course qui échouait avant `hold.finish()` laissait sa transaction ouverte et le pool ne se fermait plus ; `holdTx` libère désormais la transaction en fin de test (vérifié : mutant appliqué, échec en 137 ms au lieu d'un blocage).
+- Veille du Mac (batterie, couvercle fermé) pendant la nuit : tests en dépassement de délai sans rapport avec le code ; rien de mesuré pendant ce temps.
+- **Méthode retenue ensuite** : ne mesurer que les lignes modifiées ou survivantes (plages `fichier.ts:L-L` de Stryker), avec les tests du domaine concerné. Lot web : 40 min → 6 min ; lignes restantes des services du plan 1 : 3 min.
+- **Mesure `p3-after`** (2026-12-18, 09:04 → 09:32) : content 94,7 %, relations 97,6 %, fields 96,9 %, web (lignes survivantes) 82,9 %, lignes restantes des services du plan 1 82,2 % (les 8 restants équivalents).
+- Deux mutants comptés survivants par Stryker sont tués au rejeu à la main : `markdown.ts:103` (`trailingNode`) et `relations/service.ts:304` (test ajouté après la mesure : un lecteur reçoit 404 et non 403). Le premier relève de l'attribution de couverture par test de Stryker.
+- Aucun bug suspecté.

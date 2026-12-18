@@ -53,3 +53,34 @@ Le code muté se comporte exactement comme l'original : aucun test ne peut les t
 | Fichier:ligne | Mutateur | Raison |
 |---|---|---|
 | `apps/api/src/tasks/service.ts:151` | ArrayDeclaration `lockProjects(tx, [projectId])` → `[]` | Le numéro de tâche reste sérialisé (l'`UPDATE` de `nextNumber` prend le même verrou juste après). Seule la lecture du statut du sprint précède ce verrou : la course avec une clôture simultanée n'est pas reproductible de façon déterministe. Équivalent sous l'environnement de test, pas en théorie |
+
+## Plan 3 (contenu des tâches), 2026-12-18
+
+Mesure `p3-after` : survivants restants après les tests ajoutés. Rejoués à la main quand c'est indiqué.
+
+| Fichier:ligne | Mutateur | Raison |
+|---|---|---|
+| `apps/api/src/comments/service.ts:54`, `labels/service.ts:155`, `relations/service.ts:202`, `fields/service.ts:98` | ObjectLiteral `select({})` | Le résultat ne sert qu'à tester l'existence ou à verrouiller |
+| `apps/api/src/labels/service.ts:111`, `:162`, `relations/service.ts:60`, `fields/service.ts:330` | ConditionalExpression `length === 0` → `false` | `inArray` vide rendu `false` par Drizzle : même résultat |
+| `apps/api/src/labels/service.ts:184` | ConditionalExpression / EqualityOperator `removed.length > 0` | Une liste vide n'écrit aucune entrée d'historique |
+| `apps/api/src/comments/service.ts:63`, `:103` | ConditionalExpression / StringLiteral sur `if (!row)` / `if (!updated)` | Inaccessible : l'insertion renvoie toujours sa ligne ; la mise à jour suit un `for update` sur la même ligne |
+| `apps/api/src/relations/service.ts:226` | ConditionalExpression → `false` | Revérifié sous verrou ligne 238, même 404 ; `assertCan` passe avant, donc pas de 403 à la place |
+| `apps/api/src/relations/service.ts:230` | BlockStatement `{}` | Une tâche supprimée donne ensuite `inScope(undefined)` faux : même 404 |
+| `apps/api/src/fields/service.ts:92` | ArrayDeclaration `[]` → `["Stryker was here"]` | Options existantes ignorées à la création (rejoué : survit) |
+| `apps/api/src/fields/service.ts:198`, `:200` | ArrayDeclaration / ConditionalExpression | Réécrit des positions identiques : aucun effet visible (rejoué : survit) |
+| `apps/api/src/fields/values.ts:11` | Regex sans `^` ou sans `$` | La date reconstruite doit égaler la chaîne entière : un préfixe ou un suffixe échoue quand même |
+| `apps/api/src/fields/values.ts:25`, `:28`, `:31`, `:36` | ConditionalExpression `typeof … === …` → `true` | Le second test le couvre : `Number.isFinite` ne convertit pas, `isIsoDate` exige l'égalité stricte, les options ne contiennent que des chaînes |
+| `apps/web/src/components/rich-text/markdown.ts:14` | Regex `/^[a-z]+:/i` → `/[a-z]+:/i` | `new URL()` sans base rejette déjà tout href sans schéma (rejoué : survit) |
+| `apps/web/src/components/rich-text/markdown.ts:67` | StringLiteral nom d'extension | Aucun effet observable (rejoué : survit) |
+| `apps/web/src/components/rich-text/markdown.ts:70` | ObjectLiteral / StringLiteral (×4) du document vide | TipTap traite `{}`, `[]` et `""` comme un document vide ; le garde lui-même est tué |
+| `apps/web/src/components/rich-text/markdown.ts:78` | ObjectLiteral `{ default: null }` → `{}` (×2) | Attribut absent : `undefined` au lieu de `null`, même rendu et même Markdown (rejoué : survit) |
+| `apps/web/src/components/rich-text/markdown.ts:82` | ConditionalExpression → `true` | `safeHref(null)` renvoie `null` comme la branche d'origine (rejoué : survit) |
+| `apps/web/src/components/rich-text/markdown.ts:114` | ArrayDeclaration `[]` → `["Stryker was here"]` | Sans placeholder, une chaîne dans `extensions` est ignorée par TipTap (rejoué : survit) |
+| `apps/web/src/lib/relative-time.ts:15`, `:17`, `:42`, `:44` | ConditionalExpression / CallExpression du cache | Le cache n'est qu'une optimisation : le format recréé est identique |
+| `apps/web/src/lib/relative-time.ts:31`, `:32`, `:34`, `:36` | OptionalChaining / StringLiteral `?? "year"` | Index toujours valide : le dernier seuil est infini |
+| `apps/api/src/tasks/service.ts:123` | ConditionalExpression `id === null` → `false` | La requête sur `id = null` ne trouve aucune ligne : même `null` |
+| `apps/api/src/tasks/service.ts:250`, `:588` | ConditionalExpression / EqualityOperator sur `length` | `inArray` vide rendu `false` par Drizzle ; la mise à jour d'une liste vide ne touche rien |
+| `apps/api/src/tasks/service.ts:732` | ConditionalExpression `!fromRefs.has(from)` → `true` | Cache : la référence relue est identique |
+| `apps/api/src/sprints/service.ts:336` | ConditionalExpression → `true` | `destRow` n'est renseigné que pour une destination « sprint » : `null` sinon dans les deux cas |
+| `apps/api/src/views/service.ts:49` | ConditionalExpression → `false` | `byId.get(null)` vaut `undefined` comme la branche d'origine |
+| `apps/api/src/projects/columns-service.ts:99` | StringLiteral `"closedSprints"` → `""` | `appendTasks` ne compare le périmètre qu'à `"all"` : `""` prend la même branche |

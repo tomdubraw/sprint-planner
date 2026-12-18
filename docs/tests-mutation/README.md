@@ -24,6 +24,20 @@ Outil : StrykerJS 10.1.1 avec le runner Vitest, démarré le 2026-12-16 (plan 1,
 
 Scores mesurés avec les seuls tests de chaque section : borne basse. Les mutants restants sont tous listés dans [equivalents.md](equivalents.md), sauf deux tués après la dernière mesure par des tests ajoutés et rejoués à la main (`workspaces/service.ts:250`, `use-dnd-accessibility.ts:18`).
 
+### Plan 3 (contenu des tâches)
+
+| Lot | Périmètre | Mutants | Détectés avant | Détectés après | Cible | Durée (après) |
+|---|---|---|---|---|---|---|
+| `api-content-a` | activity, labels, comments (fichiers entiers) | 187 | 156 (83,4 %) | 177 (94,7 %) | 90 % | 5 min |
+| `api-relations` | relations (fichier entier) | 209 | 170 (81,3 %) | 204 (97,6 %) | 90 % | 5 min |
+| `api-fields` | fields, values (fichiers entiers) | 355 | 305 (85,9 %) | 344 (96,9 %) | 90 % | 7 min |
+| `api-p3-reste` | lignes survivantes du plan 3 dans tasks, sprints, views, columns | 45 | — | 37 (82,2 %) | équivalents listés | 3 min |
+| `web-contenu` | lignes survivantes de 4 fichiers web | 117 | — | 97 (82,9 %) | 80 % | 6 min |
+
+- Base web avant, sur les 4 fichiers entiers et avec tous les tests web : 131/188 (69,7 %). Le lot après ne mesure que les lignes qui avaient des survivants, avec les seuls tests de ces fichiers : borne basse, pas directement comparable. Les mutants restants de ces lignes sont tous équivalents (dont `markdown.ts:103`, tué au rejeu à la main).
+- `relations/service.ts:304` est tué par un test ajouté après la mesure (rejoué à la main) : 205/209.
+- Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 3.
+
 Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte).
 
 ## Méthode
@@ -33,6 +47,8 @@ Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte).
 3. Score : `python3 <skill>/scripts/score.py reports/<lot>-<tag>.json --by-file` ; survivants : `--survivors <fichier>`.
 4. Survivants triés : tests pour les trous, [equivalents.md](equivalents.md), [to-decide.md](to-decide.md).
 5. Re-mesure des seuls lots touchés, sans mode incrémental, avec un nouveau tag.
+6. Pour une branche : ne mesurer que les lignes modifiées ou survivantes (plages Stryker `src/x.ts:12-30` dans le fichier de lots), avec les tests du domaine (y compris `src/activity/` quand la ligne écrit l'historique). Pas de remesure des fichiers entiers du plan précédent.
+7. Rejouer un mutant à la main toujours avec un délai externe (`timeout`) et jamais en tuant Vitest en boucle : chaque Vitest tué laisse son conteneur Postgres de test (`docker ps --filter label=org.testcontainers=true`).
 
 `<skill>` = le dossier des scripts de lots (`run-batches.sh`, `score.py`). Les rapports JSON (`reports/`) ne sont pas versionnés.
 
@@ -42,4 +58,4 @@ Stryker mute les sources **en place** pendant une mesure. Ne jamais lancer `run-
 
 ## Reprise
 
-Plan 1 terminé côté mutation. Pour une branche suivante : re-mesurer les lots des fichiers modifiés avec un nouveau tag.
+Plans 1 et 3 terminés côté mutation. Pour une branche suivante : lots limités aux lignes modifiées (point 6 de la méthode), nouveau tag.
