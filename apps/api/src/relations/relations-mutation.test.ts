@@ -335,6 +335,24 @@ describe("relations (mutation hardening)", () => {
     expect((await s.unrel(w2.id, asTarget.id)).statusCode).toBe(204);
   });
 
+  it("a reader gets 404, not 403, for a relation to an invisible project: its existence stays hidden", async () => {
+    const s = await setup();
+    const reader = await s.member("reader", [s.web.id]);
+    const w = await s.mkTask(s.web.id, "W");
+    const i = await s.mkTask(s.int.id, "I");
+    const hidden = (await s.rel(w.id, i.id, "relates")).json() as { id: string };
+    const res = await s.unrel(w.id, hidden.id, reader.cookie);
+    expect(res.statusCode).toBe(404);
+    expect(errorOf(res)).toStrictEqual({ code: "NOT_FOUND", message: "Relation not found" });
+    // Control: on a visible relation the same reader is refused for lack of permission.
+    const w2 = await s.mkTask(s.web.id, "W2");
+    const visible = (await s.rel(w.id, w2.id, "relates")).json() as { id: string };
+    expect((await s.unrel(w.id, visible.id, reader.cookie)).statusCode).toBe(403);
+    expect((await s.rows(w.id, i.id)).map((r) => r.id).sort()).toEqual(
+      [hidden.id, visible.id].sort(),
+    );
+  });
+
   it("writes relation_removed with the right orientation whichever side deletes", async () => {
     const s = await setup();
     const make = async (type: RelType) => {
