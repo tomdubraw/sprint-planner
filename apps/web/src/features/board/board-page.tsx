@@ -22,7 +22,7 @@ import { projectQuery } from "../../api/queries/projects";
 import { EmptyState } from "../../components/empty-state";
 import { ErrorText } from "../../components/field";
 import { Button } from "../../components/ui/button";
-import { projectedListDrop, projectListDrop } from "../../dnd/list-projection";
+import { projectListDrop, settleListDrop } from "../../dnd/list-projection";
 import { CloseSprintDialog } from "../backlog/close-sprint-dialog";
 import { StartSprintDialog } from "../backlog/start-sprint-dialog";
 import { useCloseSprint } from "../backlog/use-close-sprint";
@@ -203,8 +203,9 @@ export function BoardPage({ projectId }: { projectId: string }) {
     setTargetId(target?.id);
     if (!target || lastOver.current === over || over === id) return;
     lastOver.current = over;
+    // Inside one column the sortable view moves the card; only a change of column is projected.
     const source = lists.find((list) => list.tasks.some((task) => task.id === id));
-    if (!preview && source?.id === target.id) return;
+    if (source?.id === target.id) return;
     const result = projectListDrop(lists, id, over, containerOf);
     if (result) setPreview(result.lists);
   }
@@ -214,7 +215,8 @@ export function BoardPage({ projectId }: { projectId: string }) {
     const active = flat.find((task) => task.id === taskId);
     if (!event.over || !active || !canMoveTask(active)) return;
     // Resolve against the full columns: filtered-out neighbours still hold ranks.
-    const projected = preview && projectedListDrop(columns, preview, taskId);
+    const projected =
+      preview && settleListDrop(columns, preview, taskId, String(event.over.id), containerOf);
     const body = preview
       ? projected &&
         projected.listId !== null && {

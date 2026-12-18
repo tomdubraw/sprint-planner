@@ -30,6 +30,9 @@ export function TaskRowPreview({
 }) {
   return (
     <div className="flex h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm text-card-foreground shadow-lg">
+      {/* Same leading columns as the row (checkbox, handle): the overlay sits exactly on it. */}
+      <span className="size-4 shrink-0" />
+      <GripVertical className="size-4 shrink-0 text-muted-foreground" />
       <RowPriority priority={task.priority} />
       <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">{task.key}</span>
       <span className="min-w-0 flex-1 truncate">{task.title}</span>

@@ -38,7 +38,7 @@ import {
 import { membersQuery } from "../../api/queries/members";
 import { columnsQuery, projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
-import { projectedListDrop, projectListDrop } from "../../dnd/list-projection";
+import { projectListDrop, settleListDrop } from "../../dnd/list-projection";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
@@ -283,8 +283,9 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     setTargetId(targetList?.id);
     if (!targetList || lastOver.current === over || over === id) return;
     lastOver.current = over;
+    // Inside one list the sortable view moves the row; only a change of list is projected.
     const source = lists.find((list) => list.tasks.some((task) => task.id === id));
-    if (!preview && source?.id === targetList.id) return;
+    if (source?.id === targetList.id) return;
     const result = projectListDrop(lists, id, over, containerOf);
     if (result) setPreview(result.lists);
   }
@@ -294,7 +295,15 @@ export function BacklogPage({ projectId }: { projectId: string }) {
       (task) => task.id === String(event.active.id),
     );
     if (!event.over || !active || !canMoveTask(active)) return;
-    const projected = preview && projectedListDrop(sections, preview, String(event.active.id));
+    const projected =
+      preview &&
+      settleListDrop(
+        sections,
+        preview,
+        String(event.active.id),
+        String(event.over.id),
+        containerOf,
+      );
     const body = preview
       ? projected && {
           sprintId: projected.listId,

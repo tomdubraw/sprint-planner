@@ -28,6 +28,21 @@ export function projectListDrop<
   return { lists: projected, drop };
 }
 
+/**
+ * Final position of a drag that crossed lists. Inside its list, the sortable view shows the
+ * projection with the task moved onto the hovered item: the drop applies that same move.
+ */
+export function settleListDrop<L extends { id: string | null; tasks: { id: string }[] }>(
+  original: L[],
+  projected: L[],
+  activeId: string,
+  overId: string,
+  containerOf: (id: string) => string | null | undefined,
+) {
+  const settled = projectListDrop(projected, activeId, overId, containerOf)?.lists ?? projected;
+  return projectedListDrop(original, settled, activeId);
+}
+
 /** Resolve the final projection without moving the task a second time. */
 export function projectedListDrop(
   original: { id: string | null; tasks: { id: string }[] }[],
