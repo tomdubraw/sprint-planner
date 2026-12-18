@@ -399,7 +399,10 @@ describe("subtasks", () => {
     const m = (await loadMembership(ctx.db, lim.user.id, s.ws)) as Membership;
     const task = await s.mkTask(s.web.id, "t");
     // The route checked access to WEB; the task then moved to INT before the service ran.
-    await ctx.db.update(schema.task).set({ projectId: s.int.id }).where(eq(schema.task.id, task.id));
+    await ctx.db
+      .update(schema.task)
+      .set({ projectId: s.int.id })
+      .where(eq(schema.task.id, task.id));
     await expect(deleteTask(ctx.db, m, task.id)).rejects.toMatchObject({
       status: 404,
       message: "Task not found",
