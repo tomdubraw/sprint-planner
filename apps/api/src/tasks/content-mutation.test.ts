@@ -1,6 +1,6 @@
 import { schema } from "@sp/db";
 import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { z } from "zod";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
@@ -34,13 +34,32 @@ describe("task content (mutation hardening)", () => {
 
   const msg = (res: { json(): unknown }) => ErrorBody.parse(res.json()).error.message;
 
-  /** Resolves once `count` sessions are queued on a lock not yet granted. */
-  async function lockWaiters(count: number) {
+  /**
+   * Resolves once a session of this test database waits for a lock. Fails as soon as `waiter`
+   * settles first (it did not wait) or the test ends (timeout), instead of polling forever.
+   */
+  async function waitsForLock(waiter: Promise<unknown>) {
+    let settled = false;
+    let ended = false;
+    waiter.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    onTestFinished(() => {
+      ended = true;
+    });
     for (;;) {
       const { rows } = await ctx.db.execute<{ n: number }>(
-        sql`select count(*)::int as n from pg_locks where not granted`,
+        sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid
+            where not l.granted and a.datname = current_database()`,
       );
-      if ((rows[0]?.n ?? 0) >= count) return;
+      if ((rows[0]?.n ?? 0) > 0) return;
+      if (settled) throw new Error("finished without waiting for the lock");
+      if (ended) throw new Error("test ended while waiting for the lock");
       await new Promise((r) => setImmediate(r));
     }
   }
@@ -112,7 +131,7 @@ describe("task content (mutation hardening)", () => {
         projectId: s.int.id,
       });
       // The mover queues on the lock first, so it moves the parent before the subtask is created.
-      await lockWaiters(1);
+      await waitsForLock(mover);
       const created = s.sub(parent.id, { title: "late" });
       expect(await stillPending(Promise.all([mover, created]))).toBe(true);
       await hold.finish();
