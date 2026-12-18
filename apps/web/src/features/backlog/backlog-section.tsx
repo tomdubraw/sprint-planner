@@ -7,6 +7,7 @@ export function BacklogSection({
   workspaceId,
   total,
   targeted,
+  projected,
   tasks,
   assigneeNames,
   canMoveTask,
@@ -19,6 +20,7 @@ export function BacklogSection({
   /** Tasks in the backlog before the header filters. */
   total: number;
   targeted?: boolean;
+  projected: boolean;
   /** Tasks after the header filters. */
   tasks: BacklogTask[];
   assigneeNames: Map<string, string>;
@@ -51,6 +53,7 @@ export function BacklogSection({
         onOpen={onOpen}
         empty={total === 0 ? t("backlog.emptyBacklog") : t("backlog.noMatch")}
         dashed={false}
+        projected={projected}
       />
       {footer}
     </SectionFrame>

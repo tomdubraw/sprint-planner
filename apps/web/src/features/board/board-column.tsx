@@ -2,6 +2,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useTranslation } from "react-i18next";
 import type { BoardColumn as BoardColumnData, BoardTask } from "@/api/queries/board";
+import { projectedOrder } from "@/dnd/list-projection";
 import { cn } from "@/lib/utils";
 import { columnDropId } from "./board-drop";
 import { TaskCard } from "./task-card";
@@ -10,6 +11,7 @@ export function BoardColumn({
   column,
   workspaceId,
   targeted,
+  projected,
   assigneeNames,
   canMoveTask,
   onOpen,
@@ -17,6 +19,8 @@ export function BoardColumn({
   column: BoardColumnData;
   workspaceId: string;
   targeted?: boolean;
+  /** The drag left its column: cards are shown in the projected order, without sortable shifts. */
+  projected: boolean;
   assigneeNames: Map<string, string>;
   canMoveTask: (task: BoardTask) => boolean;
   onOpen: (taskId: string) => void;
@@ -36,7 +40,7 @@ export function BoardColumn({
       </h3>
       <SortableContext
         items={column.tasks.map((task) => task.id)}
-        strategy={verticalListSortingStrategy}
+        strategy={projected ? projectedOrder : verticalListSortingStrategy}
       >
         <ul ref={setNodeRef} className="flex min-h-12 flex-1 flex-col gap-2">
           {column.tasks.length === 0 && (

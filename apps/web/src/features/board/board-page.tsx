@@ -1,7 +1,7 @@
 import {
   DndContext,
   type DragEndEvent,
-  type DragOverEvent,
+  type DragMoveEvent,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
@@ -12,7 +12,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { KanbanSquare } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { backlogQuery } from "../../api/queries/backlog";
@@ -22,7 +22,7 @@ import { projectQuery } from "../../api/queries/projects";
 import { EmptyState } from "../../components/empty-state";
 import { ErrorText } from "../../components/field";
 import { Button } from "../../components/ui/button";
-import { projectListDrop, settleListDrop } from "../../dnd/list-projection";
+import { centreBelow, projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { CloseSprintDialog } from "../backlog/close-sprint-dialog";
 import { StartSprintDialog } from "../backlog/start-sprint-dialog";
 import { useCloseSprint } from "../backlog/use-close-sprint";
@@ -63,7 +63,6 @@ export function BoardPage({ projectId }: { projectId: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [preview, setPreview] = useState<NonNullable<typeof board.data>["columns"] | null>(null);
   const [targetId, setTargetId] = useState<string | undefined>();
-  const lastOver = useRef<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -183,31 +182,34 @@ export function BoardPage({ projectId }: { projectId: string }) {
     setActiveId(null);
     setPreview(null);
     setTargetId(undefined);
-    lastOver.current = null;
   }
-  function dragOver(event: DragOverEvent) {
+  const columnOf = (lists: typeof columns, over: string) => {
+    const container = containerOf(over);
+    return container !== undefined
+      ? lists.find((list) => list.id === container)
+      : lists.find((list) => list.tasks.some((task) => task.id === over));
+  };
+  /**
+   * Inside its own column the sortable view moves the card. Once the drag left that column, the
+   * preview places it before or after the hovered card, by the half the dragged card is over.
+   */
+  function dragMove(event: DragMoveEvent) {
     const id = String(event.active.id);
     const active = flat.find((task) => task.id === id);
     if (!active || !canMoveTask(active) || !event.over) {
       setTargetId(undefined);
-      lastOver.current = null;
       return;
     }
     const over = String(event.over.id);
-    const lists = preview ?? columns;
-    const container = containerOf(over);
-    const target =
-      container !== undefined
-        ? lists.find((list) => list.id === container)
-        : lists.find((list) => list.tasks.some((task) => task.id === over));
-    setTargetId(target?.id);
-    if (!target || lastOver.current === over || over === id) return;
-    lastOver.current = over;
-    // Inside one column the sortable view moves the card; only a change of column is projected.
-    const source = lists.find((list) => list.tasks.some((task) => task.id === id));
-    if (source?.id === target.id) return;
-    const result = projectListDrop(lists, id, over, containerOf);
-    if (result) setPreview(result.lists);
+    const below = centreBelow(event.active, event.over);
+    setTargetId(columnOf(preview ?? columns, over)?.id);
+    setPreview((current) => {
+      const lists = current ?? columns;
+      const target = columnOf(lists, over);
+      const source = lists.find((list) => list.tasks.some((task) => task.id === id));
+      if (!target || (!current && source?.id === target.id)) return current;
+      return projectListDrop(lists, id, over, below, containerOf) ?? current;
+    });
   }
   function dragEnd(event: DragEndEvent) {
     clearDrag();
@@ -215,8 +217,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
     const active = flat.find((task) => task.id === taskId);
     if (!event.over || !active || !canMoveTask(active)) return;
     // Resolve against the full columns: filtered-out neighbours still hold ranks.
-    const projected =
-      preview && settleListDrop(columns, preview, taskId, String(event.over.id), containerOf);
+    const projected = preview && projectedListDrop(columns, preview, taskId);
     const body = preview
       ? projected &&
         projected.listId !== null && {
@@ -266,7 +267,8 @@ export function BoardPage({ projectId }: { projectId: string }) {
           collisionDetection={boardCollision}
           onDragStart={(event) => setActiveId(String(event.active.id))}
           onDragCancel={clearDrag}
-          onDragOver={dragOver}
+          onDragMove={dragMove}
+          onDragOver={dragMove}
           accessibility={accessibility}
           onDragEnd={dragEnd}
         >
@@ -277,6 +279,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
                 column={column}
                 workspaceId={workspaceId}
                 targeted={targetId === column.id}
+                projected={preview !== null}
                 assigneeNames={names}
                 canMoveTask={canMoveTask}
                 onOpen={openTask}

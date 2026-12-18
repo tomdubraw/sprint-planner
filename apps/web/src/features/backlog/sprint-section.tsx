@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { projectedOrder } from "@/dnd/list-projection";
 import { daysOverdue, formatSprintRange } from "@/lib/format-date";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ export function TaskList({
   onOpen,
   empty,
   dashed,
+  projected,
 }: {
   sectionId: string | null;
   workspaceId: string;
@@ -44,10 +46,15 @@ export function TaskList({
   empty: string;
   /** Empty drop zone look (a sprint with no task at all). */
   dashed: boolean;
+  /** The drag left its list: rows are shown in the projected order, without sortable shifts. */
+  projected: boolean;
 }) {
   const { setNodeRef } = useDroppable({ id: sectionDropId(sectionId) });
   return (
-    <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+    <SortableContext
+      items={tasks.map((task) => task.id)}
+      strategy={projected ? projectedOrder : verticalListSortingStrategy}
+    >
       <ul ref={setNodeRef} className="min-h-8">
         {tasks.length === 0 && (
           <li
@@ -136,6 +143,7 @@ export function SprintSection({
   sprint,
   workspaceId,
   targeted,
+  projected,
   assigneeNames,
   canMoveTask,
   canStart,
@@ -158,6 +166,7 @@ export function SprintSection({
   sprint: BacklogSprint;
   workspaceId: string;
   targeted?: boolean;
+  projected: boolean;
   assigneeNames: Map<string, string>;
   canMoveTask: (task: BacklogTask) => boolean;
   canStart: boolean;
@@ -296,6 +305,7 @@ export function SprintSection({
             onOpen={onOpen}
             empty={total === 0 ? t("backlog.emptySprint") : t("backlog.noMatch")}
             dashed={total === 0}
+            projected={projected}
           />
           {footer}
         </>

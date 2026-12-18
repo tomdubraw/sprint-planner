@@ -3,7 +3,7 @@ import {
   closestCorners,
   DndContext,
   type DragEndEvent,
-  type DragOverEvent,
+  type DragMoveEvent,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
@@ -13,7 +13,7 @@ import {
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -38,7 +38,7 @@ import {
 import { membersQuery } from "../../api/queries/members";
 import { columnsQuery, projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
-import { projectListDrop, settleListDrop } from "../../dnd/list-projection";
+import { centreBelow, projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
@@ -115,7 +115,6 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     null,
   );
   const [targetId, setTargetId] = useState<string | null | undefined>(undefined);
-  const lastOver = useRef<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [newTask, setNewTask] = useSearchFlag("newTask");
   const [closedOpen, setClosedOpen] = useState(false);
@@ -263,31 +262,34 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     setActiveId(null);
     setPreview(null);
     setTargetId(undefined);
-    lastOver.current = null;
   }
-  function dragOver(event: DragOverEvent) {
+  const listOf = (lists: typeof sections, over: string) => {
+    const container = containerOf(over);
+    return container !== undefined
+      ? lists.find((list) => list.id === container)
+      : lists.find((list) => list.tasks.some((task) => task.id === over));
+  };
+  /**
+   * Inside its own list the sortable view moves the row. Once the drag left that list, the
+   * preview places it before or after the hovered row, by the half the dragged row is over.
+   */
+  function dragMove(event: DragMoveEvent) {
     const id = String(event.active.id);
     const active = sections.flatMap((section) => section.tasks).find((task) => task.id === id);
     if (!active || !canMoveTask(active) || !event.over) {
       setTargetId(undefined);
-      lastOver.current = null;
       return;
     }
     const over = String(event.over.id);
-    const lists = preview ?? sections;
-    const target = containerOf(over);
-    const targetList =
-      target !== undefined
-        ? lists.find((list) => list.id === target)
-        : lists.find((list) => list.tasks.some((task) => task.id === over));
-    setTargetId(targetList?.id);
-    if (!targetList || lastOver.current === over || over === id) return;
-    lastOver.current = over;
-    // Inside one list the sortable view moves the row; only a change of list is projected.
-    const source = lists.find((list) => list.tasks.some((task) => task.id === id));
-    if (source?.id === targetList.id) return;
-    const result = projectListDrop(lists, id, over, containerOf);
-    if (result) setPreview(result.lists);
+    const below = centreBelow(event.active, event.over);
+    setTargetId(listOf(preview ?? sections, over)?.id);
+    setPreview((current) => {
+      const lists = current ?? sections;
+      const target = listOf(lists, over);
+      const source = lists.find((list) => list.tasks.some((task) => task.id === id));
+      if (!target || (!current && source?.id === target.id)) return current;
+      return projectListDrop(lists, id, over, below, containerOf) ?? current;
+    });
   }
   function dragEnd(event: DragEndEvent) {
     clearDrag();
@@ -295,15 +297,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
       (task) => task.id === String(event.active.id),
     );
     if (!event.over || !active || !canMoveTask(active)) return;
-    const projected =
-      preview &&
-      settleListDrop(
-        sections,
-        preview,
-        String(event.active.id),
-        String(event.over.id),
-        containerOf,
-      );
+    const projected = preview && projectedListDrop(sections, preview, String(event.active.id));
     const body = preview
       ? projected && {
           sprintId: projected.listId,
@@ -343,7 +337,8 @@ export function BacklogPage({ projectId }: { projectId: string }) {
         accessibility={accessibility}
         onDragStart={(event) => setActiveId(String(event.active.id))}
         onDragCancel={clearDrag}
-        onDragOver={dragOver}
+        onDragMove={dragMove}
+        onDragOver={dragMove}
         onDragEnd={dragEnd}
       >
         {sprints.map((sprint) => (
@@ -352,6 +347,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
             sprint={sprint}
             workspaceId={workspaceId}
             targeted={targetId === sprint.id}
+            projected={preview !== null}
             assigneeNames={names}
             canMoveTask={canMoveTask}
             canStart={can("sprint.start")}
@@ -392,6 +388,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           workspaceId={workspaceId}
           total={data.backlog.tasks.length}
           targeted={targetId === null}
+          projected={preview !== null}
           tasks={visible(
             preview?.find((section) => section.id === null)?.tasks ?? data.backlog.tasks,
           )}
