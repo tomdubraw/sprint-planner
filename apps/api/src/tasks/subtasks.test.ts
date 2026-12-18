@@ -2,9 +2,11 @@ import { createId } from "@paralleldrive/cuid2";
 import { schema } from "@sp/db";
 import { asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadMembership, type Membership } from "../http/access";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
 import { holdTx, stillPending } from "../testing/tx-hold";
+import { deleteTask } from "./service";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 type Col = { id: string; name: string; isDone: boolean };
@@ -389,6 +391,20 @@ describe("subtasks", () => {
     expect((await call(alice.cookie, "DELETE", `/api/tasks/${mine.id}`)).statusCode).toBe(204);
     expect(await s.row(mine.id)).toBeUndefined();
     expect(await s.row(mySub.id)).toBeUndefined();
+  });
+
+  it("does not delete a task that moved to an invisible project after the access check", async () => {
+    const s = await setup();
+    const lim = await s.member("editor", [s.web.id]);
+    const m = (await loadMembership(ctx.db, lim.user.id, s.ws)) as Membership;
+    const task = await s.mkTask(s.web.id, "t");
+    // The route checked access to WEB; the task then moved to INT before the service ran.
+    await ctx.db.update(schema.task).set({ projectId: s.int.id }).where(eq(schema.task.id, task.id));
+    await expect(deleteTask(ctx.db, m, task.id)).rejects.toMatchObject({
+      status: 404,
+      message: "Task not found",
+    });
+    expect((await s.row(task.id))?.id).toBe(task.id);
   });
 
   it("checks the subtasks under the project lock, where no subtask can be added", async () => {

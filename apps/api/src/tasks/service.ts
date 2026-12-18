@@ -399,6 +399,12 @@ export async function deleteTask(db: Db, m: Membership, taskId: string) {
   await db.transaction(async (tx) => {
     // Sous le verrou du projet, aucune sous-tâche ne s'ajoute avant la suppression.
     await lockTaskProjects(tx, [taskId]);
+    // La tâche a pu changer de projet depuis le contrôle d'accès de la route (déplacements dans l'espace).
+    const [locked] = await tx
+      .select({ projectId: schema.task.projectId })
+      .from(schema.task)
+      .where(eq(schema.task.id, taskId));
+    if (!locked || !canSeeProject(m, locked.projectId)) throw notFound("Task not found");
     const subtasks = await tx
       .select({ authorId: schema.task.authorId })
       .from(schema.task)
