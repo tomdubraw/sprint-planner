@@ -1,10 +1,10 @@
 import { schema } from "@sp/db";
-import { eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
-import { holdTx, stillPending } from "../testing/tx-hold";
+import { holdTx, stillPending, waitsForLock } from "../testing/tx-hold";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 type Task = { id: string; key: string; projectId: string };
@@ -33,36 +33,6 @@ describe("task content (mutation hardening)", () => {
   ) => ctx.app.inject({ method, url, headers: { cookie }, payload });
 
   const msg = (res: { json(): unknown }) => ErrorBody.parse(res.json()).error.message;
-
-  /**
-   * Resolves once a session of this test database waits for a lock. Fails as soon as `waiter`
-   * settles first (it did not wait) or the test ends (timeout), instead of polling forever.
-   */
-  async function waitsForLock(waiter: Promise<unknown>) {
-    let settled = false;
-    let ended = false;
-    waiter.then(
-      () => {
-        settled = true;
-      },
-      () => {
-        settled = true;
-      },
-    );
-    onTestFinished(() => {
-      ended = true;
-    });
-    for (;;) {
-      const { rows } = await ctx.db.execute<{ n: number }>(
-        sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid
-            where not l.granted and a.datname = current_database()`,
-      );
-      if ((rows[0]?.n ?? 0) > 0) return;
-      if (settled) throw new Error("finished without waiting for the lock");
-      if (ended) throw new Error("test ended while waiting for the lock");
-      await new Promise((r) => setImmediate(r));
-    }
-  }
 
   async function setup() {
     n++;
@@ -131,7 +101,7 @@ describe("task content (mutation hardening)", () => {
         projectId: s.int.id,
       });
       // The mover queues on the lock first, so it moves the parent before the subtask is created.
-      await waitsForLock(mover);
+      await waitsForLock(ctx.db, mover);
       const created = s.sub(parent.id, { title: "late" });
       expect(await stillPending(Promise.all([mover, created]))).toBe(true);
       await hold.finish();

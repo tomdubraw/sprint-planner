@@ -7,6 +7,7 @@ import { isUniqueViolation } from "../db-errors";
 import { badRequest, conflict, notFound } from "../errors";
 import { assertCan, canSeeProject, type Membership } from "../http/access";
 import { isTaskDone, type Tx } from "../tasks/done";
+import { lockTaskProjects } from "../tasks/locks";
 
 /** `blocked_by` n'existe pas en base : c'est un `blocks` lu depuis la cible. */
 export type RelationType = "relates" | "blocks" | "blocked_by";
@@ -194,8 +195,12 @@ export async function blockedTaskIds(
   return out;
 }
 
-/** Verrouille les deux tâches toujours dans le même ordre : pas d'interblocage entre deux appels croisés. */
+/**
+ * Verrouille les projets des deux tâches puis les deux tâches, toujours dans l'ordre des ids : même
+ * ordre que les écrivains du plan (projet puis tâches), pas d'interblocage avec eux ni entre deux appels croisés.
+ */
 async function lockTasks(tx: Tx, ids: string[]): Promise<number> {
+  await lockTaskProjects(tx, ids);
   let found = 0;
   for (const id of [...ids].sort()) {
     const rows = await tx

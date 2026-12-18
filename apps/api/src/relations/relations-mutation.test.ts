@@ -5,7 +5,7 @@ import { AppError } from "../errors";
 import { loadMembership, type Membership } from "../http/access";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
-import { holdTx, stillPending } from "../testing/tx-hold";
+import { holdTx, stillPending, waitsForLock } from "../testing/tx-hold";
 import { createRelation, deleteRelation } from "./service";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
@@ -468,6 +468,75 @@ describe("relations (mutation hardening)", () => {
     expect(await s.activity(a.id).then((e) => e.map((x) => x.type))).toStrictEqual([
       "relation_added",
     ]);
+  });
+
+  /** Holds a project row lock in an open transaction, as every plan writer takes it first. */
+  const holdProject = (projectId: string) =>
+    holdTx(ctx.db, (tx) =>
+      tx
+        .select({ id: schema.project.id })
+        .from(schema.project)
+        .where(eq(schema.project.id, projectId))
+        .for("update"),
+    );
+
+  it("creating and deleting take the project locks before the task locks, like plan writers", async () => {
+    const s = await setup();
+    const a = await s.mkTask(s.web.id, "A");
+    const b = await s.mkTask(s.int.id, "B");
+    // The other task's project: both projects are locked, not only the first one.
+    let hold = await holdProject(s.int.id);
+    const created = s.rel(a.id, b.id, "relates");
+    expect(await stillPending(created)).toBe(true);
+    await hold.finish();
+    const res = await created;
+    expect(res.statusCode).toBe(201);
+    hold = await holdProject(s.int.id);
+    const removed = s.unrel(a.id, (res.json() as { id: string }).id);
+    expect(await stillPending(removed)).toBe(true);
+    await hold.finish();
+    expect((await removed).statusCode).toBe(204);
+  });
+
+  it("never deadlocks with a bulk move writing the two tasks in the other order", async () => {
+    const s = await setup();
+    const a = await s.mkTask(s.web.id, "A");
+    const b = await s.mkTask(s.web.id, "B");
+    const [lo, hi] = [a.id, b.id].sort() as [string, string];
+    const sprint = (await call(s.cookie, "POST", `/api/projects/${s.web.id}/sprints`, {})).json()
+      .id as string;
+    // The bulk move holds the project lock and stops on `hi`, before writing `lo`.
+    const hold = await holdTx(ctx.db, (tx) =>
+      tx.select().from(schema.task).where(eq(schema.task.id, hi)).for("update"),
+    );
+    const bulk = call(s.cookie, "POST", `/api/projects/${s.web.id}/tasks/bulk-move-plan`, {
+      taskIds: [hi, lo],
+      sprintId: sprint,
+    });
+    await waitsForLock(ctx.db, bulk);
+    const rel = s.rel(lo, hi, "relates");
+    expect(await stillPending(rel)).toBe(true);
+    await hold.finish();
+    const [moved, related] = await Promise.all([bulk, rel]);
+    expect([moved.statusCode, related.statusCode]).toEqual([200, 201]);
+    expect(await s.rows(lo, hi)).toHaveLength(1);
+  });
+
+  it("answers 409 when a task changed project while waiting for its project lock", async () => {
+    const s = await setup();
+    const a = await s.mkTask(s.web.id, "A");
+    const b = await s.mkTask(s.web.id, "B");
+    const hold = await holdProject(s.web.id);
+    const pending = s.rel(a.id, b.id, "relates");
+    expect(await stillPending(pending)).toBe(true);
+    await hold.finish(s.moveToProject(b.id, s.int.id));
+    const res = await pending;
+    expect(res.statusCode).toBe(409);
+    expect(errorOf(res)).toStrictEqual({
+      code: "CONFLICT",
+      message: "Task changed projects; retry",
+    });
+    expect(await s.rows(a.id, b.id)).toHaveLength(0);
   });
 
   it("deleting a relation that vanished meanwhile answers 404 and writes no history", async () => {
