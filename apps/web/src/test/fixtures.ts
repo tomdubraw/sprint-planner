@@ -21,6 +21,16 @@ export const project = {
   archivedAt: null,
 };
 
+/** A custom role holding exactly these grants (scope `all` or `own`). */
+export function grantHandlers(grants: Record<string, string>, workspaceId = "w1") {
+  return [
+    http.get("/api/me", () => HttpResponse.json(me)),
+    http.get(`/api/workspaces/${workspaceId}/capabilities`, () =>
+      HttpResponse.json({ roleKey: "custom", grants }),
+    ),
+  ];
+}
+
 /** A custom role that may only move the tasks it authored. */
 export function ownMoveHandlers(workspaceId = "w1") {
   return [

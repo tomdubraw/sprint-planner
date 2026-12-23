@@ -1,7 +1,7 @@
 import {
   DndContext,
   type DragEndEvent,
-  type DragOverEvent,
+  type DragMoveEvent,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
@@ -12,17 +12,22 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { KanbanSquare } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { backlogQuery } from "../../api/queries/backlog";
-import { applyBoardMove, boardQuery, type MoveBoardBody } from "../../api/queries/board";
+import {
+  applyBoardMove,
+  type BoardData,
+  boardQuery,
+  type MoveBoardBody,
+} from "../../api/queries/board";
 import { membersQuery } from "../../api/queries/members";
 import { projectQuery } from "../../api/queries/projects";
 import { EmptyState } from "../../components/empty-state";
 import { ErrorText } from "../../components/field";
 import { Button } from "../../components/ui/button";
-import { projectedListDrop, projectListDrop } from "../../dnd/list-projection";
+import { hoveredBelow, projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { CloseSprintDialog } from "../backlog/close-sprint-dialog";
 import { StartSprintDialog } from "../backlog/start-sprint-dialog";
 import { useCloseSprint } from "../backlog/use-close-sprint";
@@ -30,6 +35,7 @@ import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { ListView } from "../list/list-view";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
+import { heldBackParents, useOpenSubtasksWarning } from "../tasks/subtasks";
 import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
 import { useTaskParam } from "../tasks/use-task-param";
 import { boardCollision } from "./board-collision";
@@ -62,7 +68,6 @@ export function BoardPage({ projectId }: { projectId: string }) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [preview, setPreview] = useState<NonNullable<typeof board.data>["columns"] | null>(null);
   const [targetId, setTargetId] = useState<string | undefined>();
-  const lastOver = useRef<string | null>(null);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -77,8 +82,19 @@ export function BoardPage({ projectId }: { projectId: string }) {
     }
     return { tasks, targets };
   });
+  const warnOpenSubtasks = useOpenSubtasksWarning();
   const move = useMutation({
-    mutationFn: async ({ taskId, body }: { taskId: string; body: MoveBoardBody }) => {
+    mutationFn: async ({
+      taskId,
+      body,
+    }: {
+      taskId: string;
+      body: MoveBoardBody;
+      /** Open subtasks of a parent that enters a done column: warned about once the move is saved. */
+      openSubtasks: number;
+      /** The board as it was before the drop wrote the move into the cache: restored on failure. */
+      previous: BoardData | undefined;
+    }) => {
       const { response } = await api.POST("/api/tasks/{taskId}/move-board", {
         params: { path: { taskId } },
         body,
@@ -88,12 +104,12 @@ export function BoardPage({ projectId }: { projectId: string }) {
     onMutate: async ({ taskId, body }) => {
       setError(null);
       await client.cancelQueries({ queryKey: key });
-      const previous = client.getQueryData(key);
-      if (previous) client.setQueryData(key, applyBoardMove(previous, taskId, body));
-      return { previous };
+      // A refetch cancelled above restores the data it started from: move again (idempotent).
+      client.setQueryData(key, (data) => data && applyBoardMove(data, taskId, body));
     },
-    onError: (_error, _variables, context) => {
-      if (context?.previous) client.setQueryData(key, context.previous);
+    onSuccess: (_data, { openSubtasks }) => warnOpenSubtasks(openSubtasks),
+    onError: (_error, { previous }) => {
+      if (previous) client.setQueryData(key, previous);
       setError(t("board.moveError"));
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["projects", projectId] }),
@@ -156,7 +172,12 @@ export function BoardPage({ projectId }: { projectId: string }) {
   }));
   const dragged = activeId ? flat.find((task) => task.id === activeId) : undefined;
   const visibleTasks = visible.flatMap((column) => column.tasks);
-  const done = columns.filter((c) => c.isDone).reduce((n, c) => n + c.tasks.length, 0);
+  // Subtasks are cards of their own, but the sprint counts (and the API) are about parents.
+  const parents = flat.filter((task) => task.parent === null);
+  const doneColumnIds = new Set(columns.filter((c) => c.isDone).map((c) => c.id));
+  const openSubtasks = heldBackParents(parents, doneColumnIds);
+  const done =
+    parents.filter((task) => doneColumnIds.has(task.columnId)).length - openSubtasks.length;
 
   function setView(next: View) {
     localStorage.setItem(viewKey(projectId), next);
@@ -167,30 +188,34 @@ export function BoardPage({ projectId }: { projectId: string }) {
     setActiveId(null);
     setPreview(null);
     setTargetId(undefined);
-    lastOver.current = null;
   }
-  function dragOver(event: DragOverEvent) {
+  const columnOf = (lists: typeof columns, over: string) => {
+    const container = containerOf(over);
+    return container !== undefined
+      ? lists.find((list) => list.id === container)
+      : lists.find((list) => list.tasks.some((task) => task.id === over));
+  };
+  /**
+   * Inside its own column the sortable view moves the card. Once the drag left that column, the
+   * preview places it before or after the hovered card, by the half the pointer is over.
+   */
+  function dragMove(event: DragMoveEvent) {
     const id = String(event.active.id);
     const active = flat.find((task) => task.id === id);
     if (!active || !canMoveTask(active) || !event.over) {
       setTargetId(undefined);
-      lastOver.current = null;
       return;
     }
     const over = String(event.over.id);
-    const lists = preview ?? columns;
-    const container = containerOf(over);
-    const target =
-      container !== undefined
-        ? lists.find((list) => list.id === container)
-        : lists.find((list) => list.tasks.some((task) => task.id === over));
-    setTargetId(target?.id);
-    if (!target || lastOver.current === over || over === id) return;
-    lastOver.current = over;
-    const source = lists.find((list) => list.tasks.some((task) => task.id === id));
-    if (!preview && source?.id === target.id) return;
-    const result = projectListDrop(lists, id, over, containerOf);
-    if (result) setPreview(result.lists);
+    const below = hoveredBelow(event.active, event.over, event.activatorEvent);
+    setTargetId(columnOf(preview ?? columns, over)?.id);
+    setPreview((current) => {
+      const lists = current ?? columns;
+      const target = columnOf(lists, over);
+      const source = lists.find((list) => list.tasks.some((task) => task.id === id));
+      if (!target || (!current && source?.id === target.id)) return current;
+      return projectListDrop(lists, id, over, below, containerOf) ?? current;
+    });
   }
   function dragEnd(event: DragEndEvent) {
     clearDrag();
@@ -207,7 +232,19 @@ export function BoardPage({ projectId }: { projectId: string }) {
           beforeTaskId: projected.beforeTaskId,
         }
       : resolveBoardDrop(columns, taskId, String(event.over.id));
-    if (body) move.mutate({ taskId, body });
+    if (!body) return;
+    // Entering a done column with subtasks still open is allowed, but worth a warning.
+    const enters = doneColumnIds.has(body.columnId) && !doneColumnIds.has(active.columnId);
+    const previous = client.getQueryData(key);
+    // Written in the render that ends the drag: the drop animation lands on the new place
+    // instead of flying back to the old one.
+    if (previous) client.setQueryData(key, applyBoardMove(previous, taskId, body));
+    move.mutate({
+      taskId,
+      body,
+      openSubtasks: enters ? active.subtasks.total - active.subtasks.done : 0,
+      previous,
+    });
   }
 
   return (
@@ -241,7 +278,8 @@ export function BoardPage({ projectId }: { projectId: string }) {
           collisionDetection={boardCollision}
           onDragStart={(event) => setActiveId(String(event.active.id))}
           onDragCancel={clearDrag}
-          onDragOver={dragOver}
+          onDragMove={dragMove}
+          onDragOver={dragMove}
           accessibility={accessibility}
           onDragEnd={dragEnd}
         >
@@ -250,7 +288,9 @@ export function BoardPage({ projectId }: { projectId: string }) {
               <BoardColumn
                 key={column.id}
                 column={column}
+                workspaceId={workspaceId}
                 targeted={targetId === column.id}
+                projected={preview !== null}
                 assigneeNames={names}
                 canMoveTask={canMoveTask}
                 onOpen={openTask}
@@ -261,6 +301,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
             {dragged && (
               <TaskCardPreview
                 task={dragged}
+                workspaceId={workspaceId}
                 assigneeName={dragged.assigneeId ? names.get(dragged.assigneeId) : undefined}
               />
             )}
@@ -279,7 +320,8 @@ export function BoardPage({ projectId }: { projectId: string }) {
         <CloseSprintDialog
           sprintName={sprint.name}
           done={done}
-          unfinished={flat.length - done}
+          unfinished={parents.length - done}
+          openSubtasks={openSubtasks}
           plannedSprints={planned}
           pending={close.isPending}
           onCancel={() => setClosing(false)}

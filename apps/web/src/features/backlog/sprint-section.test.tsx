@@ -41,6 +41,8 @@ function tree(collapsed: boolean) {
         <Probe />
         <SprintSection
           sprint={sprint}
+          workspaceId="w1"
+          projected={false}
           assigneeNames={new Map()}
           canMoveTask={() => true}
           canStart={false}

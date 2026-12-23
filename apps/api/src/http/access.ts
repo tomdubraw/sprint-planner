@@ -1,11 +1,27 @@
 import { type Db, schema } from "@sp/db";
 import { BUILT_IN_ROLES, can, type Grants, type Permission, validateGrants } from "@sp/permissions";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { badRequest, forbidden, notFound } from "../errors";
 import { requireSession } from "./auth-hooks";
 
 export type ProjectAccess = "all" | { projectIds: string[] };
+
+/**
+ * Parmi `userIds`, ceux qui sont super-admins. L'interface ne nomme que les membres de l'espace :
+ * l'indicateur lui permet d'étiqueter un super-admin qui n'en est pas membre.
+ */
+export async function superAdminIds(
+  db: Pick<Db, "select">,
+  userIds: string[],
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = await db
+    .select({ id: schema.user.id })
+    .from(schema.user)
+    .where(and(inArray(schema.user.id, [...new Set(userIds)]), eq(schema.user.isSuperAdmin, true)));
+  return new Set(rows.map((r) => r.id));
+}
 
 export type Membership = {
   /** `null` pour un super-admin qui n'est pas membre de l'espace. */
@@ -23,7 +39,7 @@ export type Membership = {
  * un super-admin membre garde son `memberId`/`roleKey` réels mais a les droits `owner`.
  */
 export async function loadMembership(
-  db: Db,
+  db: Pick<Db, "select">,
   userId: string,
   workspaceId: string,
 ): Promise<Membership | null> {
@@ -82,6 +98,16 @@ export async function loadMembership(
     grants: BUILT_IN_ROLES.owner.grants,
     projectAccess: "all",
   };
+}
+
+/** 403 si `m` n'a pas `permission` ; avec `authorId`, la portée « les miennes » est évaluée. */
+export function assertCan(m: Membership, permission: Permission, authorId?: string) {
+  const ok = can(
+    m.grants,
+    permission,
+    authorId === undefined ? undefined : { actorId: m.userId, authorId },
+  );
+  if (!ok) throw forbidden("Missing permission");
 }
 
 export function canSeeProject(m: Membership, projectId: string): boolean {

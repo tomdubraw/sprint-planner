@@ -7,23 +7,19 @@ import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
 import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type ReactNode, Suspense, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ApiError, api } from "@/api/client";
+import { ApiError, api, errorDetail } from "@/api/client";
+import { activityQuery } from "@/api/queries/activity";
 import { backlogQuery } from "@/api/queries/backlog";
 import { type TaskDetail, type TaskPatch, taskQuery } from "@/api/queries/board";
+import { fieldsQuery } from "@/api/queries/fields";
 import { membersQuery } from "@/api/queries/members";
 import { columnsQuery } from "@/api/queries/projects";
 import { ErrorText } from "@/components/field";
-import { PriorityIcon } from "@/components/task/priority-icon";
+import { LazyRichText, LazyRichTextEditor } from "@/components/rich-text/lazy";
+import { PRIORITIES, PriorityIcon } from "@/components/task/priority-icon";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -42,14 +38,21 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { useCan } from "../permissions/use-can";
+import { ActivityTabs } from "./activity-tabs";
+import { FIELD_ATTR } from "./field-attr";
+import { FieldProperty } from "./field-property";
+import { LabelsProperty } from "./labels-property";
+import { RelationsBlock } from "./relations-block";
+import { useOpenSubtasksWarning } from "./subtasks";
+import { SubtasksBlock } from "./subtasks-block";
 import { TaskDateProperty } from "./task-date-property";
+import { useTaskParam } from "./use-task-param";
 
-const PRIORITIES = ["none", "low", "medium", "high", "urgent"] as const;
 const UNASSIGNED = "__none__";
-const FIELD_ATTR = "data-task-field";
 
 type Option = { value: string; label: string; icon: ReactNode };
 
@@ -164,18 +167,38 @@ function MoreMenu({ onDelete }: { onDelete: () => void }) {
 
 function Header({
   taskKey,
+  parent,
   actions,
   onClose,
 }: {
   taskKey?: string;
+  /** Set on a subtask: a link back to its parent. */
+  parent?: { id: string; key: string; title: string } | null;
   actions?: ReactNode;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const { ref, triggerProps } = useIconHover();
+  const { openTask } = useTaskParam();
   return (
     <div className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-      <span className="font-mono text-sm text-muted-foreground">{taskKey}</span>
+      <span className="flex items-center gap-1 font-mono text-sm text-muted-foreground">
+        {parent && (
+          <>
+            <button
+              type="button"
+              title={parent.title}
+              aria-label={t("subtasks.openParent", { key: parent.key })}
+              className="rounded underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => openTask(parent.id)}
+            >
+              {parent.key}
+            </button>
+            <span aria-hidden>/</span>
+          </>
+        )}
+        {taskKey}
+      </span>
       <div className="flex items-center gap-1">
         {actions}
         <Button
@@ -195,44 +218,55 @@ function Header({
 
 function Description({
   value,
-  onChange,
-  onCommit,
-  onKeyDown,
-  disabled,
+  editable,
   label,
   placeholder,
+  onChange,
+  onCommit,
+  onCancel,
 }: {
   value: string;
-  onChange: (value: string) => void;
-  onCommit: () => void;
-  onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
-  disabled: boolean;
+  editable: boolean;
   label: string;
   placeholder: string;
+  onChange: (markdown: string) => void;
+  onCommit: () => void;
+  onCancel: () => void;
 }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  // Grow with the content instead of scrolling inside a fixed box.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` is what changes the height
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+  const fallback = <Skeleton className="h-24 w-full" />;
+  if (!editable)
+    return (
+      <section aria-label={label} className="px-2">
+        {value !== "" && (
+          <Suspense fallback={fallback}>
+            <LazyRichText markdown={value} />
+          </Suspense>
+        )}
+      </section>
+    );
   return (
-    <textarea
-      ref={ref}
-      aria-label={label}
-      rows={3}
-      className="min-h-24 w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-1.5 text-sm outline-none transition-colors placeholder:text-muted-foreground hover:border-border focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:border-transparent"
-      placeholder={disabled ? undefined : placeholder}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-      onKeyDown={onKeyDown}
-      onBlur={onCommit}
+    // biome-ignore lint/a11y/noStaticElementInteractions: focusout bubbles from the editor and its toolbar
+    <div
       {...{ [FIELD_ATTR]: "" }}
-    />
+      // The description saves when focus leaves the whole editor (toolbar included).
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) onCommit();
+      }}
+    >
+      <Suspense fallback={fallback}>
+        <LazyRichTextEditor
+          value={value}
+          placeholder={placeholder}
+          ariaLabel={label}
+          onChange={onChange}
+          onSubmit={() => {
+            // Leaving the field saves it; a second save path would send the same PATCH twice.
+            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          }}
+          onCancel={onCancel}
+        />
+      </Suspense>
+    </div>
   );
 }
 
@@ -251,14 +285,17 @@ function TaskBody({
   const client = useQueryClient();
   const can = useCan(workspaceId);
   const columns = useQuery(columnsQuery(projectId));
+  const warnOpenSubtasks = useOpenSubtasksWarning();
   const members = useQuery({ ...membersQuery(workspaceId), enabled: workspaceId !== "" });
   const backlog = useQuery(backlogQuery(projectId));
+  const fields = useQuery(fieldsQuery(projectId));
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const cancelled = useRef(false);
-  const descCancelled = useRef(false);
+  // Bumped to remount the editor on its original text when an edit is cancelled.
+  const [descEpoch, setDescEpoch] = useState(0);
 
   const target = { authorId: task.authorId };
   const canUpdate = can("task.update", target);
@@ -269,7 +306,9 @@ function TaskBody({
   const refresh = async () => {
     await Promise.all([
       client.invalidateQueries({ queryKey: ["projects", projectId] }),
-      client.invalidateQueries({ queryKey: taskQuery(task.id).queryKey }),
+      // Exact: the comments live under the same key prefix and a field edit does not change them.
+      client.invalidateQueries({ queryKey: taskQuery(task.id).queryKey, exact: true }),
+      client.invalidateQueries({ queryKey: activityQuery(task.id).queryKey }),
     ]);
   };
   const patch = useMutation({
@@ -300,7 +339,13 @@ function TaskBody({
       if (!response.ok) throw new ApiError(response.status);
     },
     onMutate: () => setError(null),
-    onSuccess: refresh,
+    onSuccess: async (_data, columnId) => {
+      // Allowed, but the parent now looks done while some of its subtasks are not.
+      const isDone = (id: string) => columns.data?.find((c) => c.id === id)?.isDone === true;
+      if (isDone(columnId) && !isDone(task.columnId))
+        warnOpenSubtasks(task.subtasks.filter((subtask) => !subtask.done).length);
+      await refresh();
+    },
     onError: async () => {
       setError(t("task.saveError"));
       await refresh();
@@ -308,19 +353,21 @@ function TaskBody({
   });
   const remove = useMutation({
     mutationFn: async () => {
-      const { response } = await api.DELETE("/api/tasks/{taskId}", {
+      const { response, error } = await api.DELETE("/api/tasks/{taskId}", {
         params: { path: { taskId: task.id } },
       });
-      if (!response.ok) throw new ApiError(response.status);
+      if (!response.ok) throw new ApiError(response.status, errorDetail(error));
     },
     onSuccess: async () => {
       setConfirmDelete(false);
       onClose();
       await client.invalidateQueries({ queryKey: ["projects", projectId] });
     },
-    onError: () => {
+    onError: (e) => {
       setConfirmDelete(false);
-      setError(t("task.deleteError"));
+      // In "own" scope, a subtask written by someone else keeps the parent.
+      const blocked = e instanceof ApiError && e.detail?.startsWith("Subtasks of other members");
+      setError(t(blocked ? "task.deleteBlockedBySubtasks" : "task.deleteError"));
     },
   });
 
@@ -390,6 +437,7 @@ function TaskBody({
     <>
       <Header
         taskKey={task.key}
+        parent={task.parent}
         onClose={onClose}
         actions={
           <>
@@ -412,26 +460,26 @@ function TaskBody({
             onBlur={commitTitle}
           />
           <Description
+            key={descEpoch}
             label={t("task.description")}
             placeholder={t("task.descriptionPlaceholder")}
-            value={description}
-            disabled={!canUpdate}
+            value={task.description ?? ""}
+            editable={canUpdate}
             onChange={setDescription}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              descCancelled.current = true;
+            onCancel={() => {
               setDescription(task.description ?? "");
-              e.currentTarget.blur();
+              setDescEpoch((n) => n + 1);
             }}
             onCommit={() => {
-              if (descCancelled.current) {
-                descCancelled.current = false;
-                return;
-              }
               if (description !== (task.description ?? ""))
                 patch.mutate({ description: description === "" ? null : description });
             }}
           />
+          {task.parent === null && (
+            <SubtasksBlock task={task} workspaceId={workspaceId} projectId={projectId} />
+          )}
+          <RelationsBlock task={task} workspaceId={workspaceId} projectId={projectId} />
+          <ActivityTabs taskId={task.id} workspaceId={workspaceId} />
         </div>
         <div className="flex shrink-0 flex-col gap-1 border-t p-4 md:w-64 md:border-t-0 md:border-l md:overflow-y-auto">
           <PropertySelect
@@ -455,6 +503,7 @@ function TaskBody({
             disabled={!canAssign}
             onChange={(id) => patch.mutate({ assigneeId: id === UNASSIGNED ? null : id })}
           />
+          <LabelsProperty task={task} workspaceId={workspaceId} />
           {sprintName !== null && (
             <div className="flex min-h-8 items-center gap-2">
               <span className="w-24 shrink-0 text-sm text-muted-foreground">
@@ -478,13 +527,26 @@ function TaskBody({
             disabled={!canUpdate}
             onChange={dateChange("dueDate")}
           />
+          {(fields.data ?? []).map((field) => (
+            <FieldProperty
+              key={field.id}
+              field={field}
+              value={task.fieldValues[field.id]}
+              task={task}
+              workspaceId={workspaceId}
+            />
+          ))}
         </div>
       </div>
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("task.delete")}</DialogTitle>
-            <DialogDescription>{t("task.deleteDescription")}</DialogDescription>
+            <DialogDescription>
+              {task.subtasks.length > 0
+                ? t("subtasks.deleteDescription", { count: task.subtasks.length })
+                : t("task.deleteDescription")}
+            </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>
@@ -527,7 +589,7 @@ export function TaskPanel({
         className="w-full gap-0 sm:max-w-none md:w-[720px] md:max-w-[720px]"
         onEscapeKeyDown={(event) => {
           // Escape inside the title or description cancels the edit, it does not close the panel.
-          if (event.target instanceof HTMLElement && event.target.hasAttribute(FIELD_ATTR))
+          if (event.target instanceof HTMLElement && event.target.closest(`[${FIELD_ATTR}]`))
             event.preventDefault();
         }}
       >

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -25,16 +25,25 @@ const base = {
   dueDate: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
+  labelIds: [] as string[],
+  fieldValues: {} as Record<string, string | number | boolean | string[]>,
 };
 
-function setup(role: "admin" | "reader", extra: Parameters<typeof server.use> = []) {
+/** The task as a backlog row. */
+const listed = { ...base, parent: null, subtasks: { total: 0, done: 0 } };
+
+function setup(
+  role: "admin" | "reader",
+  extra: Parameters<typeof server.use> = [],
+  detail: Omit<typeof base, "description"> & { description: string | null } = base,
+) {
   server.use(
     ...capabilityHandlers(role),
     http.get("/api/projects/p1", () => HttpResponse.json(project)),
     http.get("/api/projects/p1/backlog", () =>
       HttpResponse.json({
         sprints: [],
-        backlog: { tasks: [base] },
+        backlog: { tasks: [listed] },
         closedSprints: [],
       }),
     ),
@@ -44,7 +53,21 @@ function setup(role: "admin" | "reader", extra: Parameters<typeof server.use> = 
         { id: "c2", projectId: "p1", name: "Done", isDone: true, position: 1 },
       ]),
     ),
-    http.get("/api/tasks/t1", () => HttpResponse.json(base)),
+    http.get("/api/tasks/t1", () =>
+      HttpResponse.json({ parent: null, subtasks: [], relations: [], ...detail }),
+    ),
+    http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
+    http.get("/api/tasks/t1/activity", () =>
+      HttpResponse.json([
+        {
+          id: "a1",
+          type: "created",
+          actorId: "u9",
+          data: {},
+          createdAt: "2026-12-01T00:00:00.000Z",
+        },
+      ]),
+    ),
     http.get("/api/workspaces/w1/members", () =>
       HttpResponse.json([
         { userId: "u9", name: "Marie", image: null, roleKey: "editor", projectAccess: "all" },
@@ -61,9 +84,126 @@ function setup(role: "admin" | "reader", extra: Parameters<typeof server.use> = 
   );
 }
 
+function caretAtEnd(box: HTMLElement) {
+  const range = document.createRange();
+  range.selectNodeContents(box.lastElementChild ?? box);
+  range.collapse(false);
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(range);
+}
+
 const open = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
 
 describe("task panel", () => {
+  it("shows the labels property with the task's labels in the sidebar", async () => {
+    setup(
+      "admin",
+      [
+        http.get("/api/workspaces/w1/labels", () =>
+          HttpResponse.json([
+            { id: "l1", workspaceId: "w1", name: "Bug", color: "red" },
+            { id: "l2", workspaceId: "w1", name: "UX", color: "blue" },
+          ]),
+        ),
+      ],
+      { ...base, labelIds: ["l2"] },
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const labels = await open(en.task.labels);
+    await waitFor(() => expect(labels).toHaveTextContent("UX"));
+    expect(labels).not.toHaveTextContent("Bug");
+  });
+
+  it("shows the comments under the description, and the history on its tab", async () => {
+    setup("admin");
+    await renderApp("/p/p1/backlog?taskId=t1");
+    expect(await screen.findByRole("textbox", { name: en.comments.add })).toBeVisible();
+    const comments = screen.getByRole("tab", { name: en.taskTabs.comments });
+    expect(comments).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.history }));
+    expect(await screen.findByText("Marie created this task")).toBeInTheDocument();
+    // Hidden, not unmounted: a draft must survive the tab switch.
+    expect(screen.getByRole("textbox", { name: en.comments.add, hidden: true })).not.toBeVisible();
+  });
+
+  it("keeps a comment draft when switching to the history and back", async () => {
+    setup("admin");
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.type(await screen.findByRole("textbox", { name: en.comments.add }), "Draft");
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.history }));
+    await screen.findByText("Marie created this task");
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.comments }));
+    const box = await screen.findByRole("textbox", { name: en.comments.add });
+    expect(box).toBeVisible();
+    expect(box).toHaveTextContent("Draft");
+  });
+
+  it("refreshes the history, not the comments, after a field edit", async () => {
+    let comments = 0;
+    let activity = 0;
+    setup("admin", [http.patch("/api/tasks/t1", () => HttpResponse.json(base))]);
+    // Registered after `setup`, so they take precedence over its defaults.
+    server.use(
+      http.get("/api/tasks/t1/comments", () => {
+        comments += 1;
+        return HttpResponse.json([]);
+      }),
+      http.get("/api/tasks/t1/activity", () => {
+        activity += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await screen.findByRole("textbox", { name: en.comments.add });
+    await userEvent.click(screen.getByRole("tab", { name: en.taskTabs.history }));
+    await waitFor(() => expect(activity).toBe(1));
+    const title = await screen.findByLabelText(en.task.title);
+    await userEvent.clear(title);
+    await userEvent.type(title, "Export CSV");
+    await userEvent.tab();
+    await waitFor(() => expect(activity).toBe(2));
+    expect(comments).toBe(1);
+  });
+
+  it("Escape leaves the comment box first and only then closes the panel", async () => {
+    setup("admin");
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const box = await screen.findByRole("textbox", { name: en.comments.add });
+    await userEvent.click(box);
+    expect(box).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(box).not.toHaveFocus();
+    expect(screen.getByLabelText(en.task.title)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByLabelText(en.task.title)).toBeNull());
+  });
+
+  it("Escape in a comment being edited cancels the edit without closing the panel", async () => {
+    setup("admin");
+    server.use(
+      http.get("/api/tasks/t1/comments", () =>
+        HttpResponse.json([
+          {
+            id: "c1",
+            taskId: "t1",
+            authorId: "u1",
+            body: "Mine",
+            createdAt: "2026-12-01T00:00:00.000Z",
+            editedAt: null,
+          },
+        ]),
+      ),
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.click(await screen.findByRole("button", { name: en.comments.edit }));
+    await screen.findByRole("textbox", { name: en.comments.editLabel });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: en.comments.editLabel })).toBeNull(),
+    );
+    expect(screen.getByLabelText(en.task.title)).toBeInTheDocument();
+  });
+
   it("opens from a backlog row and saves the title on blur", async () => {
     let body: unknown;
     setup("admin", [
@@ -99,20 +239,116 @@ describe("task panel", () => {
     expect(bodies).toEqual([{ title: "Export CSV" }]);
   });
 
-  it("cancels the description edit on Escape without closing the panel", async () => {
-    let saved = false;
+  it("saves the description as Markdown when the field loses focus", async () => {
+    const bodies: unknown[] = [];
     setup("admin", [
-      http.patch("/api/tasks/t1", () => {
-        saved = true;
+      http.patch("/api/tasks/t1", async ({ request }) => {
+        bodies.push(await request.json());
         return HttpResponse.json(base);
       }),
     ]);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    await userEvent.type(description, "Ship it");
+    // The comment box has its own toolbar; the description's comes first.
+    const [descriptionBold] = await screen.findAllByRole("button", { name: en.richText.bold });
+    await userEvent.click(descriptionBold as HTMLElement);
+    expect(bodies).toEqual([]);
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await waitFor(() => expect(bodies).toEqual([{ description: "Ship it" }]));
+  });
+
+  it("clears the description with null", async () => {
+    const bodies: unknown[] = [];
+    const detail = { ...base, description: "gone" };
+    setup(
+      "admin",
+      [
+        http.patch("/api/tasks/t1", async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json(base);
+        }),
+      ],
+      detail,
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    await userEvent.click(description);
+    await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await waitFor(() => expect(bodies).toEqual([{ description: null }]));
+  });
+
+  it("does not save a description that was only normalised by the editor", async () => {
+    let patched = 0;
+    const detail = { ...base, description: "* a\n* b\n\n__strong__ and *em*\n\n***" };
+    setup(
+      "admin",
+      [
+        http.patch("/api/tasks/t1", () => {
+          patched += 1;
+          return HttpResponse.json(base);
+        }),
+      ],
+      detail,
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    expect(description).toHaveTextContent("strong and em");
+    await userEvent.click(description);
+    expect(description).toHaveFocus();
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    expect(description).not.toHaveFocus();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(patched).toBe(0);
+  });
+
+  it("cancels the description edit on Escape without closing the panel or saving", async () => {
+    let saved = false;
+    const detail = { ...base, description: "Original" };
+    setup(
+      "admin",
+      [
+        http.patch("/api/tasks/t1", () => {
+          saved = true;
+          return HttpResponse.json(base);
+        }),
+      ],
+      detail,
+    );
     const { router } = await renderApp("/p/p1/backlog?taskId=t1");
-    const description = await screen.findByLabelText(en.task.description);
-    await userEvent.type(description, "Draft{Escape}");
-    expect(description).toHaveValue("");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    await userEvent.click(description);
+    caretAtEnd(description);
+    await userEvent.keyboard(" draft");
+    expect(description).toHaveTextContent("Original draft");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: en.task.description })).toHaveTextContent(
+        /^Original$/,
+      ),
+    );
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(saved).toBe(false);
     expect(router.state.location.search).toMatchObject({ taskId: "t1" });
+  });
+
+  it("saves the description on Ctrl+Enter once", async () => {
+    const bodies: unknown[] = [];
+    setup("admin", [
+      http.patch("/api/tasks/t1", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(base);
+      }),
+    ]);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.type(await screen.findByRole("textbox", { name: en.task.description }), "Done");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(bodies).toEqual([{ description: "Done" }]);
   });
 
   it("sends nothing when the current status is picked again", async () => {
@@ -139,7 +375,15 @@ describe("task panel", () => {
       }),
     ]);
     server.use(
-      http.get("/api/tasks/t1", () => HttpResponse.json({ ...base, dueDate: "2026-12-10" })),
+      http.get("/api/tasks/t1", () =>
+        HttpResponse.json({
+          ...base,
+          parent: null,
+          subtasks: [],
+          relations: [],
+          dueDate: "2026-12-10",
+        }),
+      ),
     );
     await renderApp("/p/p1/backlog?taskId=t1");
     expect(await open(en.task.startDate)).toHaveTextContent(en.task.noDate);
@@ -148,6 +392,55 @@ describe("task panel", () => {
     await waitFor(() => expect(bodies).toEqual([{ dueDate: "2026-12-20" }]));
     await userEvent.click(await screen.findByRole("button", { name: /Clear date/ }));
     await waitFor(() => expect(bodies).toEqual([{ dueDate: "2026-12-20" }, { dueDate: null }]));
+  });
+
+  it("shows one property per custom field, in order, and saves an edit", async () => {
+    const puts: unknown[] = [];
+    setup(
+      "admin",
+      [
+        http.get("/api/projects/p1/fields", () =>
+          HttpResponse.json([
+            {
+              id: "f1",
+              projectId: "p1",
+              name: "Estimate",
+              type: "number",
+              position: 0,
+              required: false,
+              options: [],
+            },
+            {
+              id: "f2",
+              projectId: "p1",
+              name: "Team",
+              type: "select",
+              position: 1,
+              required: false,
+              options: [{ id: "o1", label: "Front" }],
+            },
+          ]),
+        ),
+        http.put("/api/tasks/t1/fields/f1", async ({ request }) => {
+          const body = await request.json();
+          puts.push(body);
+          return HttpResponse.json(body);
+        }),
+      ],
+      { ...base, fieldValues: { f1: 5, f2: "o1" } },
+    );
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const estimate = await screen.findByRole("textbox", { name: "Estimate" });
+    expect(estimate).toHaveValue("5");
+    expect(screen.getByRole("button", { name: /^Team/ })).toHaveTextContent("Front");
+    // In the order the API lists them (by position): Estimate before Team.
+    expect(
+      estimate.compareDocumentPosition(screen.getByRole("button", { name: /^Team/ })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.clear(estimate);
+    await userEvent.type(estimate, "8{Enter}");
+    await waitFor(() => expect(puts).toEqual([{ value: 8 }]));
   });
 
   it("cancels the title edit on Escape without saving or closing the panel", async () => {
@@ -244,7 +537,11 @@ describe("task panel", () => {
         return HttpResponse.json(base);
       }),
     ]);
-    server.use(http.get("/api/tasks/t1", () => HttpResponse.json({ ...base, assigneeId: "u9" })));
+    server.use(
+      http.get("/api/tasks/t1", () =>
+        HttpResponse.json({ ...base, parent: null, subtasks: [], relations: [], assigneeId: "u9" }),
+      ),
+    );
     await renderApp("/p/p1/backlog?taskId=t1");
     await userEvent.click(await open(en.task.assignee));
     await userEvent.click(await screen.findByRole("menuitemradio", { name: en.task.unassigned }));
@@ -265,6 +562,28 @@ describe("task panel", () => {
     expect(router.state.location.search).toMatchObject({ taskId: "t1" });
   });
 
+  it("explains that subtasks of other members block the deletion", async () => {
+    setup("admin", [
+      http.delete("/api/tasks/t1", () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: "FORBIDDEN",
+              message: "Subtasks of other members prevent deleting this task",
+            },
+          },
+          { status: 403 },
+        ),
+      ),
+    ]);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.click(await screen.findByRole("button", { name: en.task.more }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: en.task.delete }));
+    await userEvent.click(await screen.findByRole("button", { name: en.task.deleteConfirm }));
+    expect(await screen.findByText(en.task.deleteBlockedBySubtasks)).toBeInTheDocument();
+    expect(screen.queryByText(en.task.deleteError)).not.toBeInTheDocument();
+  });
+
   it("deletes the task after confirmation from the menu", async () => {
     let deleted = false;
     let backlogReads = 0;
@@ -277,7 +596,7 @@ describe("task panel", () => {
     server.use(
       http.get("/api/projects/p1/backlog", () => {
         backlogReads += 1;
-        return HttpResponse.json({ sprints: [], backlog: { tasks: [base] }, closedSprints: [] });
+        return HttpResponse.json({ sprints: [], backlog: { tasks: [listed] }, closedSprints: [] });
       }),
     );
     const { router } = await renderApp("/p/p1/backlog?taskId=t1");
@@ -292,11 +611,22 @@ describe("task panel", () => {
     await waitFor(() => expect(router.state.location.search).not.toHaveProperty("taskId"));
   });
 
+  it("shows the rendered description without any editing control to a reader", async () => {
+    setup("reader", [], { ...base, description: "**Bold** <img src=x onerror=alert(1)>" });
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const region = await screen.findByRole("region", { name: en.task.description });
+    expect(await within(region).findByText("Bold")).toBeInTheDocument();
+    expect(region.querySelector("strong")).not.toBeNull();
+    expect(region.querySelector("img")).toBeNull();
+    expect(region.querySelector("[contenteditable=true]")).toBeNull();
+    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: en.task.description })).not.toBeInTheDocument();
+  });
+
   it("disables every field and hides the menu for a reader", async () => {
     setup("reader");
     await renderApp("/p/p1/backlog?taskId=t1");
     expect(await screen.findByLabelText(en.task.title)).toBeDisabled();
-    expect(await screen.findByLabelText(en.task.description)).toBeDisabled();
     for (const label of [en.task.status, en.task.priorityLabel, en.task.assignee])
       expect(await open(label)).toBeDisabled();
     expect(await open(en.task.startDate)).toBeDisabled();

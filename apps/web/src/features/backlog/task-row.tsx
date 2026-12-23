@@ -7,6 +7,9 @@ import { PriorityIcon } from "@/components/task/priority-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { UserAvatar } from "@/components/user-avatar";
 import { cn } from "@/lib/utils";
+import { TaskLabelChips } from "../labels/label-chip";
+import { BlockedIndicator } from "../tasks/blocked-indicator";
+import { SubtaskCounter } from "../tasks/subtasks";
 
 /** Priority icon; « none » keeps its width so the keys stay aligned. */
 function RowPriority({ priority }: { priority: BacklogTask["priority"] }) {
@@ -27,6 +30,9 @@ export function TaskRowPreview({
 }) {
   return (
     <div className="flex h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm text-card-foreground shadow-lg">
+      {/* Same leading columns as the row (checkbox, handle): the overlay sits exactly on it. */}
+      <span className="size-4 shrink-0" />
+      <GripVertical className="size-4 shrink-0 text-muted-foreground" />
       <RowPriority priority={task.priority} />
       <span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">{task.key}</span>
       <span className="min-w-0 flex-1 truncate">{task.title}</span>
@@ -38,6 +44,7 @@ export function TaskRowPreview({
 /** Dense sortable row: checkbox and drag handle on hover, priority, key, title, assignee. */
 export function TaskRow({
   task,
+  workspaceId,
   assigneeName,
   canMove,
   selected,
@@ -46,6 +53,7 @@ export function TaskRow({
   onOpen,
 }: {
   task: BacklogTask;
+  workspaceId: string;
   assigneeName?: string;
   canMove: boolean;
   selected: boolean;
@@ -117,6 +125,13 @@ export function TaskRow({
       >
         {task.title}
       </button>
+      {task.blocked && <BlockedIndicator />}
+      <TaskLabelChips
+        workspaceId={workspaceId}
+        labelIds={task.labelIds}
+        className="hidden max-w-[40%] overflow-hidden md:flex"
+      />
+      <SubtaskCounter counts={task.subtasks} />
       <UserAvatar name={assigneeName} />
     </li>
   );

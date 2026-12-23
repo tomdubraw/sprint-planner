@@ -1058,6 +1058,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1069,6 +1070,52 @@ export interface paths {
                 };
             };
         };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}/tasks/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    q?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            key: string;
+                            title: string;
+                            done: boolean;
+                            parentId: string | null;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1113,12 +1160,55 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
                             dueDate: string | null;
                             createdAt: string;
                             updatedAt: string;
+                            parent: {
+                                id: string;
+                                key: string;
+                                title: string;
+                            } | null;
+                            subtasks: {
+                                id: string;
+                                projectId: string;
+                                key: string;
+                                number: number;
+                                title: string;
+                                description: string | null;
+                                columnId: string;
+                                /** @enum {string} */
+                                priority: "none" | "low" | "medium" | "high" | "urgent";
+                                assigneeId: string | null;
+                                authorId: string;
+                                sprintId: string | null;
+                                parentId: string | null;
+                                planRank: string;
+                                boardRank: string;
+                                startDate: string | null;
+                                dueDate: string | null;
+                                createdAt: string;
+                                updatedAt: string;
+                                done: boolean;
+                            }[];
+                            labelIds: string[];
+                            relations: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "relates" | "blocks" | "blocked_by";
+                                task: {
+                                    id: string;
+                                    key: string;
+                                    title: string;
+                                    done: boolean;
+                                };
+                            }[];
+                            fieldValues: {
+                                [key: string]: string | number | boolean | string[];
+                            };
                         };
                     };
                 };
@@ -1169,12 +1259,55 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
                             dueDate: string | null;
                             createdAt: string;
                             updatedAt: string;
+                            parent: {
+                                id: string;
+                                key: string;
+                                title: string;
+                            } | null;
+                            subtasks: {
+                                id: string;
+                                projectId: string;
+                                key: string;
+                                number: number;
+                                title: string;
+                                description: string | null;
+                                columnId: string;
+                                /** @enum {string} */
+                                priority: "none" | "low" | "medium" | "high" | "urgent";
+                                assigneeId: string | null;
+                                authorId: string;
+                                sprintId: string | null;
+                                parentId: string | null;
+                                planRank: string;
+                                boardRank: string;
+                                startDate: string | null;
+                                dueDate: string | null;
+                                createdAt: string;
+                                updatedAt: string;
+                                done: boolean;
+                            }[];
+                            labelIds: string[];
+                            relations: {
+                                id: string;
+                                /** @enum {string} */
+                                type: "relates" | "blocks" | "blocked_by";
+                                task: {
+                                    id: string;
+                                    key: string;
+                                    title: string;
+                                    done: boolean;
+                                };
+                            }[];
+                            fieldValues: {
+                                [key: string]: string | number | boolean | string[];
+                            };
                         };
                     };
                 };
@@ -1248,6 +1381,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1259,6 +1393,70 @@ export interface paths {
                 };
             };
         };
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/subtasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        title: string;
+                        assigneeId?: string | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            key: string;
+                            number: number;
+                            title: string;
+                            description: string | null;
+                            columnId: string;
+                            /** @enum {string} */
+                            priority: "none" | "low" | "medium" | "high" | "urgent";
+                            assigneeId: string | null;
+                            authorId: string;
+                            sprintId: string | null;
+                            parentId: string | null;
+                            planRank: string;
+                            boardRank: string;
+                            startDate: string | null;
+                            dueDate: string | null;
+                            createdAt: string;
+                            updatedAt: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/tasks/{taskId}/move-project": {
@@ -1306,6 +1504,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1370,6 +1569,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1434,6 +1634,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1497,6 +1698,7 @@ export interface paths {
                             assigneeId: string | null;
                             authorId: string;
                             sprintId: string | null;
+                            parentId: string | null;
                             planRank: string;
                             boardRank: string;
                             startDate: string | null;
@@ -1512,6 +1714,710 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            type: string;
+                            actorId: string;
+                            actorIsSuperAdmin: boolean;
+                            data: {
+                                [key: string]: unknown;
+                            };
+                            createdAt: string;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            workspaceId: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @enum {string} */
+                        color: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            workspaceId: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/labels/{labelId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    labelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    labelId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        /** @enum {string} */
+                        color?: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            workspaceId: string;
+                            name: string;
+                            /** @enum {string} */
+                            color: "gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple" | "pink";
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        labelIds: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            labelIds: string[];
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/relations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        targetTaskId: string;
+                        /** @enum {string} */
+                        type: "relates" | "blocks" | "blocked_by";
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            /** @enum {string} */
+                            type: "relates" | "blocks" | "blocked_by";
+                            task: {
+                                id: string;
+                                key: string;
+                                title: string;
+                                done: boolean;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/relations/{relationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                    relationId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}/fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                            options: {
+                                id: string;
+                                label: string;
+                            }[];
+                            required: boolean;
+                            position: number;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @enum {string} */
+                        type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                        options?: string[];
+                        required?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                            options: {
+                                id: string;
+                                label: string;
+                            }[];
+                            required: boolean;
+                            position: number;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}/fields/{fieldId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    fieldId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    fieldId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        required?: boolean;
+                        position?: number;
+                        options?: {
+                            id?: string;
+                            label: string;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            projectId: string;
+                            name: string;
+                            /** @enum {string} */
+                            type: "text" | "number" | "date" | "select" | "multi_select" | "checkbox";
+                            options: {
+                                id: string;
+                                label: string;
+                            }[];
+                            required: boolean;
+                            position: number;
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/fields/{fieldId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                    fieldId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        value: (string | number | boolean | string[]) | null;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            value: (string | number | boolean | string[]) | null;
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            taskId: string;
+                            authorId: string;
+                            authorIsSuperAdmin: boolean;
+                            body: string;
+                            createdAt: string;
+                            editedAt: string | null;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            taskId: string;
+                            authorId: string;
+                            authorIsSuperAdmin: boolean;
+                            body: string;
+                            createdAt: string;
+                            editedAt: string | null;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{taskId}/comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                    commentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    taskId: string;
+                    commentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        body: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            taskId: string;
+                            authorId: string;
+                            authorIsSuperAdmin: boolean;
+                            body: string;
+                            createdAt: string;
+                            editedAt: string | null;
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/projects/{projectId}/sprints": {
@@ -1617,6 +2523,7 @@ export interface paths {
                                 columnId: string;
                                 columnName: string;
                                 done: boolean;
+                                parentTaskId: string | null;
                             }[];
                         };
                     };
@@ -1885,12 +2792,27 @@ export interface paths {
                                     assigneeId: string | null;
                                     authorId: string;
                                     sprintId: string | null;
+                                    parentId: string | null;
                                     planRank: string;
                                     boardRank: string;
                                     startDate: string | null;
                                     dueDate: string | null;
                                     createdAt: string;
                                     updatedAt: string;
+                                    parent: {
+                                        id: string;
+                                        key: string;
+                                        title: string;
+                                    } | null;
+                                    subtasks: {
+                                        total: number;
+                                        done: number;
+                                    };
+                                    labelIds: string[];
+                                    blocked: boolean;
+                                    fieldValues: {
+                                        [key: string]: string | number | boolean | string[];
+                                    };
                                 }[];
                                 counts: {
                                     total: number;
@@ -1911,12 +2833,27 @@ export interface paths {
                                     assigneeId: string | null;
                                     authorId: string;
                                     sprintId: string | null;
+                                    parentId: string | null;
                                     planRank: string;
                                     boardRank: string;
                                     startDate: string | null;
                                     dueDate: string | null;
                                     createdAt: string;
                                     updatedAt: string;
+                                    parent: {
+                                        id: string;
+                                        key: string;
+                                        title: string;
+                                    } | null;
+                                    subtasks: {
+                                        total: number;
+                                        done: number;
+                                    };
+                                    labelIds: string[];
+                                    blocked: boolean;
+                                    fieldValues: {
+                                        [key: string]: string | number | boolean | string[];
+                                    };
                                 }[];
                             };
                             closedSprints: {
@@ -1995,12 +2932,27 @@ export interface paths {
                                     assigneeId: string | null;
                                     authorId: string;
                                     sprintId: string | null;
+                                    parentId: string | null;
                                     planRank: string;
                                     boardRank: string;
                                     startDate: string | null;
                                     dueDate: string | null;
                                     createdAt: string;
                                     updatedAt: string;
+                                    parent: {
+                                        id: string;
+                                        key: string;
+                                        title: string;
+                                    } | null;
+                                    subtasks: {
+                                        total: number;
+                                        done: number;
+                                    };
+                                    labelIds: string[];
+                                    blocked: boolean;
+                                    fieldValues: {
+                                        [key: string]: string | number | boolean | string[];
+                                    };
                                 }[];
                             }[];
                         };

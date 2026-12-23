@@ -20,6 +20,7 @@ async function renderDialog(props: Partial<Parameters<typeof CloseSprintDialog>[
         sprintName="Sprint 1"
         done={2}
         unfinished={3}
+        openSubtasks={[]}
         plannedSprints={planned}
         pending={false}
         onConfirm={onConfirm}
@@ -65,6 +66,22 @@ describe("CloseSprintDialog", () => {
   it("writes the counts with the right plurals", async () => {
     await renderDialog({ done: 1, unfinished: 4 });
     expect(screen.getByText("1 task done, 4 not done.")).toBeInTheDocument();
+  });
+
+  it("lists each parent counted unfinished because of open subtasks, with plurals", async () => {
+    await renderDialog({
+      openSubtasks: [
+        { key: "WEB-1", open: 2 },
+        { key: "WEB-7", open: 1 },
+      ],
+    });
+    expect(screen.getByText("WEB-1: done, but 2 open subtasks")).toBeInTheDocument();
+    expect(screen.getByText("WEB-7: done, but 1 open subtask")).toBeInTheDocument();
+  });
+
+  it("lists nothing when no parent is held back", async () => {
+    await renderDialog();
+    expect(screen.queryByText(/open subtask/)).not.toBeInTheDocument();
   });
 
   it("only asks for confirmation when every task is done", async () => {

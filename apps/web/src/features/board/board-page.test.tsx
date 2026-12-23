@@ -1,7 +1,9 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import type { ComponentProps } from "react";
+import { toast } from "sonner";
+import { describe, expect, it, vi } from "vitest";
 import en from "../../i18n/en-US.json";
 import fr from "../../i18n/fr-FR.json";
 import { formatSprintRange } from "../../lib/format-date";
@@ -16,6 +18,19 @@ function localDay(offsetDays: number) {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+// jsdom has no layout, so a drag cannot be played; keep the real context and grab its drop handler.
+const dnd = vi.hoisted(() => ({ onDragEnd: undefined as ((event: unknown) => void) | undefined }));
+vi.mock("@dnd-kit/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@dnd-kit/core")>();
+  return {
+    ...actual,
+    DndContext: (props: ComponentProps<typeof actual.DndContext>) => {
+      dnd.onDragEnd = props.onDragEnd as typeof dnd.onDragEnd;
+      return <actual.DndContext {...props} />;
+    },
+  };
+});
 
 const planned = (name: string, number: number) => ({
   id: `s${number}`,
@@ -52,7 +67,7 @@ const paul = {
   projectAccess: "all",
 };
 
-function task(id: string, number: number, title: string, columnId: string) {
+function task(id: string, number: number, title: string, columnId: string, extra = {}) {
   return {
     id,
     projectId: "p1",
@@ -71,6 +86,12 @@ function task(id: string, number: number, title: string, columnId: string) {
     dueDate: null,
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
+    parent: null as { id: string; key: string; title: string } | null,
+    subtasks: { total: 0, done: 0 },
+    labelIds: [] as string[],
+    blocked: false,
+    fieldValues: {} as Record<string, string | number | boolean | string[]>,
+    ...extra,
   };
 }
 
@@ -111,6 +132,158 @@ function setup(payload: object) {
     backlogOf([]),
   );
 }
+
+const fiveLabels = ["Bug", "UX", "Docs", "Perf", "Ops"].map((name, i) => ({
+  id: `l${i + 1}`,
+  workspaceId: "w1",
+  name,
+  color: "gray",
+}));
+
+describe("board card labels", () => {
+  function withLabels(labelIds: string[]) {
+    const payload = board(localDay(3));
+    payload.columns[0]?.tasks.splice(0, 1, task("t1", 1, "Export PDF", "c1", { labelIds }));
+    setup(payload);
+    server.use(http.get("/api/workspaces/w1/labels", () => HttpResponse.json(fiveLabels)));
+  }
+
+  it("shows three chips at most, then +N with the hidden names", async () => {
+    withLabels(["l1", "l2", "l3", "l4", "l5"]);
+    await renderApp("/p/p1/board");
+    const card = (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
+    expect(await within(card).findByText("Bug")).toBeInTheDocument();
+    expect(within(card).getByText("UX")).toBeInTheDocument();
+    expect(within(card).getByText("Docs")).toBeInTheDocument();
+    expect(within(card).queryByText("Perf")).not.toBeInTheDocument();
+    expect(within(card).queryByText("Ops")).not.toBeInTheDocument();
+    const more = within(card).getByText("+2").parentElement as HTMLElement;
+    expect(more).toHaveAttribute("title", "Perf, Ops");
+    // Screen readers get the hidden names in words, not a bare number.
+    expect(more).toHaveTextContent(en.labels.more.replace("{{names}}", "Perf, Ops"));
+  });
+
+  it("shows every chip and no +N up to three labels", async () => {
+    withLabels(["l1", "l2", "l3"]);
+    await renderApp("/p/p1/board");
+    const card = (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
+    expect(await within(card).findByText("Docs")).toBeInTheDocument();
+    expect(within(card).queryByText(/^\+\d/)).not.toBeInTheDocument();
+  });
+});
+
+const fieldDefs = [
+  { id: "f1", name: "Estimate", type: "number", options: [], required: false, position: 0 },
+  { id: "f2", name: "Release", type: "date", options: [], required: false, position: 1 },
+  {
+    id: "f3",
+    name: "Team",
+    type: "select",
+    options: [
+      { id: "o1", label: "Front" },
+      { id: "o2", label: "Back" },
+    ],
+    required: false,
+    position: 2,
+  },
+  {
+    id: "f4",
+    name: "Areas",
+    type: "multi_select",
+    options: [
+      { id: "o1", label: "Front" },
+      { id: "o2", label: "Back" },
+    ],
+    required: false,
+    position: 3,
+  },
+  { id: "f5", name: "Reviewed", type: "checkbox", options: [], required: false, position: 4 },
+].map((def) => ({ ...def, projectId: "p1" }));
+
+describe("board card custom fields", () => {
+  function withValues(fieldValues: Record<string, string | number | boolean | string[]>) {
+    const payload = board(localDay(3));
+    payload.columns[0]?.tasks.splice(0, 1, task("t1", 1, "Export PDF", "c1", { fieldValues }));
+    setup(payload);
+    server.use(http.get("/api/projects/p1/fields", () => HttpResponse.json(fieldDefs)));
+  }
+  const card = async () =>
+    (await screen.findByRole("button", { name: /Export PDF/ })) as HTMLElement;
+
+  it("shows filled fields as « Name: value » chips, formatted for the locale", async () => {
+    withValues({ f1: 1234.5, f2: "2026-12-10", f3: "o2" });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Estimate: 1,234.5")).toBeInTheDocument();
+    expect(within(el).getByText("Release: Dec 10, 2026")).toBeInTheDocument();
+    expect(within(el).getByText("Team: Back")).toBeInTheDocument();
+  });
+
+  it("does not round a number to three decimals", async () => {
+    withValues({ f1: 1.2345678 });
+    await renderApp("/p/p1/board");
+    expect(await within(await card()).findByText("Estimate: 1.2345678")).toBeInTheDocument();
+  });
+
+  it("joins a multi-select and translates a checked checkbox", async () => {
+    withValues({ f4: ["o1", "o2"], f5: true });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Areas: Front, Back")).toBeInTheDocument();
+    expect(within(el).getByText(`Reviewed: ${en.fields.yes}`)).toBeInTheDocument();
+  });
+
+  it("uses the current language for numbers and dates", async () => {
+    withValues({ f1: 1234.5, f2: "2026-12-10", f5: true });
+    await renderApp("/p/p1/board", "fr-FR");
+    const el = await card();
+    // The grouping space is a narrow no-break space; the DOM text is matched with plain spaces.
+    const number = new Intl.NumberFormat("fr-FR").format(1234.5).replace(/\s/g, " ");
+    expect(await within(el).findByText(`Estimate : ${number}`)).toBeInTheDocument();
+    const date = new Date(2026, 11, 10).toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+    expect(within(el).getByText(`Release : ${date}`)).toBeInTheDocument();
+    expect(within(el).getByText(`Reviewed : ${fr.fields.yes}`)).toBeInTheDocument();
+  });
+
+  it("shows three chips at most, in field order", async () => {
+    withValues({ f5: true, f4: ["o1"], f3: "o1", f2: "2026-12-10", f1: 2 });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Estimate: 2")).toBeInTheDocument();
+    expect(within(el).getByText("Release: Dec 10, 2026")).toBeInTheDocument();
+    expect(within(el).getByText("Team: Front")).toBeInTheDocument();
+    expect(within(el).queryByText(/^Areas:/)).toBeNull();
+    expect(within(el).queryByText(/^Reviewed:/)).toBeNull();
+  });
+
+  it("skips empty values, an unchecked box and options that no longer exist", async () => {
+    withValues({ f1: 5, f3: "gone", f4: ["gone"], f5: false });
+    await renderApp("/p/p1/board");
+    const el = await card();
+    expect(await within(el).findByText("Estimate: 5")).toBeInTheDocument();
+    expect(within(el).queryByText(/^Team:/)).toBeNull();
+    expect(within(el).queryByText(/^Areas:/)).toBeNull();
+    expect(within(el).queryByText(/^Reviewed:/)).toBeNull();
+  });
+});
+
+describe("board card blocked indicator", () => {
+  it("flags a blocked card with a named icon, and only that card", async () => {
+    const payload = board(localDay(3));
+    payload.columns[0]?.tasks.push(task("t2", 2, "Fix header", "c1", { blocked: true }));
+    setup(payload);
+    await renderApp("/p/p1/board");
+    const blocked = (await screen.findByRole("button", { name: /Fix header/ })) as HTMLElement;
+    const icon = within(blocked).getByRole("img", { name: en.relations.blocked });
+    expect(icon.closest("[title]")).toHaveAttribute("title", en.relations.blocked);
+    const free = screen.getByRole("button", { name: /Export PDF/ });
+    expect(within(free).queryByRole("img", { name: en.relations.blocked })).toBeNull();
+  });
+});
 
 describe("board page", () => {
   it("shows the overdue text for a sprint that ended yesterday", async () => {
@@ -357,7 +530,10 @@ describe("board page", () => {
   it("opens the task panel from a card", async () => {
     setup(board(localDay(3)));
     server.use(
-      http.get("/api/tasks/t1", () => HttpResponse.json(task("t1", 1, "Export PDF", "c1"))),
+      http.get("/api/tasks/t1", () =>
+        HttpResponse.json({ ...task("t1", 1, "Export PDF", "c1"), subtasks: [], relations: [] }),
+      ),
+      http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
       http.get("/api/projects/p1/columns", () => HttpResponse.json([])),
     );
     const { router } = await renderApp("/p/p1/board");
@@ -409,5 +585,206 @@ describe("board page", () => {
     expect(
       screen.queryByRole("button", { name: en.board.dragHandle.replace("{{key}}", "APP-2") }),
     ).not.toBeInTheDocument();
+  });
+
+  describe("subtasks", () => {
+    const withSubtasks = () => {
+      const payload = board(localDay(3));
+      payload.columns[0]?.tasks.splice(
+        0,
+        1,
+        task("t1", 1, "Export PDF", "c1", { subtasks: { total: 3, done: 2 } }),
+        task("t2", 2, "Write intro", "c1", {
+          parent: { id: "t1", key: "APP-1", title: "Export PDF" },
+        }),
+      );
+      return payload;
+    };
+    const card = (title: string) => {
+      const button = screen.getByRole("button", { name: new RegExp(title) });
+      return button;
+    };
+
+    it("shows the parent reference above a subtask title and the counter on a parent", async () => {
+      setup(withSubtasks());
+      await renderApp("/p/p1/board");
+      await screen.findByText("Write intro");
+      const sub = card("Write intro");
+      const ref = within(sub).getByText("APP-1");
+      expect(
+        ref.compareDocumentPosition(within(sub).getByText("Write intro")) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        within(sub).getByText(en.subtasks.parentOf.replace("{{key}}", "APP-1")),
+      ).toBeInTheDocument();
+      expect(within(sub).queryByLabelText(/subtasks done/)).not.toBeInTheDocument();
+      const parent = card("Export PDF");
+      expect(
+        within(parent).getByLabelText(
+          en.subtasks.counter_other.replace("{{count}}", "2").replace("{{total}}", "3"),
+        ),
+      ).toHaveTextContent("2/3");
+      expect(within(parent).getAllByText(/APP-/)).toHaveLength(1);
+    });
+
+    it("writes the counter with the French singular for a single finished subtask", async () => {
+      const payload = board(localDay(3));
+      payload.columns[0]?.tasks.splice(
+        0,
+        1,
+        task("t1", 1, "Export PDF", "c1", { subtasks: { total: 3, done: 1 } }),
+      );
+      setup(payload);
+      await renderApp("/p/p1/board", "fr-FR");
+      expect(
+        await screen.findByLabelText(
+          fr.subtasks.counter_one.replace("{{count}}", "1").replace("{{total}}", "3"),
+        ),
+      ).toHaveTextContent("1/3");
+    });
+
+    const moves: unknown[] = [];
+    /**
+     * Drops `taskId` on `overId` as the pointer would (jsdom has no layout to drag in), then waits
+     * for the board refetch that follows the move, so a missing toast is a real absence.
+     */
+    async function drop(payload: object, taskId: string, overId = "column:c2") {
+      moves.length = 0;
+      let refetched = 0;
+      server.use(
+        http.post("/api/tasks/:id/move-board", async ({ request, params }) => {
+          moves.push({ id: params.id, ...((await request.json()) as object) });
+          return HttpResponse.json({});
+        }),
+        http.get("/api/projects/p1/board", () => {
+          refetched += 1;
+          return HttpResponse.json(payload);
+        }),
+      );
+      await screen.findByRole("heading", { name: /^Done/ });
+      act(() => dnd.onDragEnd?.({ active: { id: taskId }, over: { id: overId } }));
+      await waitFor(() => expect(refetched).toBe(1));
+    }
+    /** Toasts render in order: once a sentinel shows, a warning that was due would be on screen. */
+    const noWarning = async () => {
+      toast("flush");
+      await screen.findByText("flush");
+      expect(screen.queryByText(/open subtask/)).not.toBeInTheDocument();
+    };
+    const parentWithOpenSubtasks = (columnId: string) =>
+      task("t1", 1, "Export PDF", columnId, { subtasks: { total: 3, done: 2 } });
+
+    it("warns when a parent with open subtasks is dragged into a done column, and moves it", async () => {
+      const payload = withSubtasks();
+      setup(payload);
+      await renderApp("/p/p1/board");
+      await drop(payload, "t1");
+      expect(
+        await screen.findByText(en.subtasks.doneWarning_one.replace("{{count}}", "1")),
+      ).toBeInTheDocument();
+      expect(moves).toMatchObject([{ id: "t1", columnId: "c2" }]);
+    });
+
+    it("does not warn for a subtask", async () => {
+      const payload = board(localDay(3));
+      payload.columns[0]?.tasks.splice(
+        0,
+        1,
+        task("t2", 2, "Write intro", "c1", { parent: { id: "t1", key: "APP-1", title: "x" } }),
+      );
+      setup(payload);
+      await renderApp("/p/p1/board");
+      await drop(payload, "t2");
+      expect(moves).toMatchObject([{ id: "t2", columnId: "c2" }]);
+      await noWarning();
+    });
+
+    it("does not warn for a parent whose subtasks are all done", async () => {
+      const payload = board(localDay(3));
+      payload.columns[0]?.tasks.splice(
+        0,
+        1,
+        task("t1", 1, "Export PDF", "c1", { subtasks: { total: 3, done: 3 } }),
+      );
+      setup(payload);
+      await renderApp("/p/p1/board");
+      await drop(payload, "t1");
+      expect(moves).toMatchObject([{ id: "t1", columnId: "c2" }]);
+      await noWarning();
+    });
+
+    describe("a parent with open subtasks that is not entering a done column", () => {
+      const inDone = () => {
+        const payload = board(localDay(3));
+        payload.columns[0]?.tasks.splice(0, 1);
+        payload.columns[1]?.tasks.push(parentWithOpenSubtasks("c2"), task("t3", 3, "Other", "c2"));
+        return payload;
+      };
+
+      it("is not warned again when dropped on the done column it is already in", async () => {
+        const payload = inDone();
+        setup(payload);
+        await renderApp("/p/p1/board");
+        await drop(payload, "t1", "column:c2");
+        expect(moves).toMatchObject([{ id: "t1", columnId: "c2" }]);
+        await noWarning();
+      });
+
+      it("is not warned again when dropped on a sibling of that done column", async () => {
+        const payload = inDone();
+        setup(payload);
+        await renderApp("/p/p1/board");
+        await drop(payload, "t1", "t3");
+        expect(moves).toMatchObject([{ id: "t1", columnId: "c2" }]);
+        await noWarning();
+      });
+
+      it("is not warned when moved between two columns that are not done", async () => {
+        const payload = board(localDay(3));
+        payload.columns[0]?.tasks.splice(0, 1, parentWithOpenSubtasks("c1"));
+        payload.columns.push({
+          id: "c3",
+          projectId: "p1",
+          name: "Review",
+          isDone: false,
+          position: 2,
+          tasks: [],
+        });
+        setup(payload);
+        await renderApp("/p/p1/board");
+        await drop(payload, "t1", "column:c3");
+        expect(moves).toMatchObject([{ id: "t1", columnId: "c3" }]);
+        await noWarning();
+      });
+    });
+
+    it("counts parents only in the close dialog and lists the done ones with open subtasks", async () => {
+      const payload = board(localDay(3));
+      payload.columns[0]?.tasks.splice(
+        0,
+        1,
+        task("t2", 2, "Write intro", "c1", { parent: { id: "t1", key: "APP-1", title: "x" } }),
+      );
+      payload.columns[1]?.tasks.push(
+        task("t1", 1, "Export PDF", "c2", { subtasks: { total: 2, done: 1 } }),
+        task("t3", 3, "Other", "c2"),
+      );
+      setup(payload);
+      await renderApp("/p/p1/board");
+      const button = await screen.findByRole("button", { name: en.backlog.close });
+      await waitFor(() => expect(button).toBeEnabled());
+      await userEvent.click(button);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText("1 task done, 1 not done.")).toBeInTheDocument();
+      expect(
+        within(dialog).getByText(
+          en.backlog.closeDialog.openSubtasks_one
+            .replace("{{key}}", "APP-1")
+            .replace("{{count}}", "1"),
+        ),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText(/APP-3/)).not.toBeInTheDocument();
+    });
   });
 });

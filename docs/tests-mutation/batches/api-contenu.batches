@@ -1,0 +1,4 @@
+# Run from apps/api. name | files to mutate | tests (all api tests: services are covered across route test files)
+api-content-a   | src/activity/service.ts,src/labels/service.ts,src/comments/service.ts | src/**/*.test.ts
+api-relations   | src/relations/service.ts                                              | src/**/*.test.ts
+api-fields      | src/fields/service.ts,src/fields/values.ts                            | src/**/*.test.ts

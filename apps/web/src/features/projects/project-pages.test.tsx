@@ -139,6 +139,10 @@ describe("task panel driven by ?taskId=", () => {
     dueDate: null,
     createdAt: "2026-12-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
+    parent: null,
+    subtasks: [],
+    relations: [],
+    labelIds: [] as string[],
   };
 
   function setup(taskStatus = 200) {
@@ -158,6 +162,7 @@ describe("task panel driven by ?taskId=", () => {
         ]),
       ),
       http.get("/api/workspaces/w1/members", () => HttpResponse.json([])),
+      http.get("/api/tasks/:id/comments", () => HttpResponse.json([])),
       http.get("/api/tasks/:id", () =>
         taskStatus === 200
           ? HttpResponse.json(task)

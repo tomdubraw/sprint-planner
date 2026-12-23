@@ -54,6 +54,7 @@ Le projet est un outil réécrit en TypeScript, qui reprend de Kaneo les idées 
 - Un même utilisateur peut appartenir à plusieurs espaces.
 - **Entrée sur l'instance : sur invitation uniquement.** Pas d'inscription libre. Seuls les super-admins créent des espaces ; un client ne peut pas en créer.
 - **Annuaire** : dans un espace, un membre voit les autres membres de cet espace, mais **seulement leur nom et leur avatar**. Les adresses e-mail ne sont visibles que des admins de l'espace et des super-admins. Les personnes extérieures à l'espace sont invisibles, que ce soit dans les sélecteurs d'assignation, la recherche, les mentions ou l'historique.
+  - Comme auteur d'un commentaire ou d'une ligne d'historique, une personne extérieure apparaît « un membre », et un super-admin extérieur à l'espace « un administrateur » ; ni l'un ni l'autre n'est nommé.
 
 Le partage avec les clients est **« open bar » selon le rôle** : un client interagit normalement avec l'outil, dans les limites de son rôle et des projets auxquels il a accès.
 
@@ -135,7 +136,8 @@ Une seule page, de haut en bas :
 
 **Sous-tâches et sprints** **[proposition]**
 
-- Une sous-tâche suit toujours le sprint de sa tâche parente (comme dans Jira) ; on ne la range pas séparément. Déplacer la parente déplace ses sous-tâches.
+- Une sous-tâche suit toujours le sprint de sa tâche parente (comme dans Jira) ; on ne la range pas séparément. Déplacer la parente déplace ses sous-tâches. Le droit de déplacer la parente suffit, y compris en portée « les miennes » : rien n'est perdu.
+- Supprimer la parente supprime ses sous-tâches (comme Jira avec `deleteSubtasks`), à condition que l'acteur puisse supprimer chacune d'elles : en portée « les miennes », une sous-tâche d'un autre auteur bloque la suppression (403, message explicite dans l'interface).
 - Les compteurs du sprint et la fenêtre de clôture comptent les tâches parentes, pas les sous-tâches.
 - À la clôture, une parente compte comme **terminée seulement si elle et toutes ses sous-tâches le sont**. Sinon elle est reportée avec toutes ses sous-tâches, même si elle est elle-même dans une colonne « terminé » ; la fenêtre de clôture signale ce cas (« WEB-31 : terminée mais 2 sous-tâches ouvertes »). Rien n'est donc bloqué dans un sprint en lecture seule, et l'instantané garde l'historique.
 - Passer une parente en « terminé » alors que des sous-tâches sont ouvertes : avertissement, pas de blocage.
@@ -164,6 +166,8 @@ Une seule page, de haut en bas :
 - Champs : titre, description (éditeur riche), statut, priorité (aucune, basse, moyenne, haute, urgente), assigné (un seul), dates de début et d'échéance, labels, sprint, champs personnalisés.
 - **Sous-tâches** : des tâches à part entière (statut, assigné), liées à une tâche parente ; un seul niveau. **[proposition]**
 - **Relations** : « lié à » et « bloque / bloqué par ». Purement informatives : une tâche bloquée peut quand même être déplacée ; sa carte affiche un indicateur tant que la tâche bloquante n'est pas terminée.
+  - Créer ou retirer une relation demande le droit de modifier la tâche d'où l'on part, pas celui de modifier l'autre : en portée « les miennes », on peut marquer bloquée la tâche d'un autre (l'effet se limite à l'indicateur et à une ligne d'historique).
+  - « Bloque / bloqué par » est refusé entre une parente et ses sous-tâches : la parente n'est terminée qu'avec toutes ses sous-tâches, l'indicateur ne pourrait jamais disparaître. « Lié à » reste permis.
 - **Champs personnalisés** par projet : texte, nombre, date, liste à choix unique ou multiple, case à cocher ; option « obligatoire ».
 - **Labels** : partagés à l'échelle de l'espace (comme Kaneo), avec une couleur.
 - **Commentaires** : ajout, modification et suppression de ses propres commentaires ; même éditeur riche que la description.

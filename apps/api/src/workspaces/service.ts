@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { BUILT_IN_ROLES } from "@sp/permissions";
 import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
+import { recordActivity } from "../activity/service";
 import type { AppDeps } from "../app";
 import { badRequest, forbidden, notFound } from "../errors";
 import {
@@ -12,6 +13,7 @@ import {
   type ProjectAccess,
 } from "../http/access";
 import { createInvitation, findRole } from "../invitations/service";
+import type { Tx } from "../tasks/done";
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
 
@@ -163,7 +165,8 @@ async function loadMember(db: Db, workspaceId: string, userId: string) {
 }
 
 async function unassignTasks(
-  tx: Pick<Db, "update" | "select">,
+  tx: Tx,
+  actorId: string,
   workspaceId: string,
   userId: string,
   keepProjectIds?: string[],
@@ -179,10 +182,20 @@ async function unassignTasks(
           )
         : eq(schema.project.workspaceId, workspaceId),
     );
-  await tx
+  const unassigned = await tx
     .update(schema.task)
     .set({ assigneeId: null })
-    .where(and(eq(schema.task.assigneeId, userId), inArray(schema.task.projectId, projects)));
+    .where(and(eq(schema.task.assigneeId, userId), inArray(schema.task.projectId, projects)))
+    .returning({ id: schema.task.id });
+  await recordActivity(
+    tx,
+    unassigned.map((t) => ({
+      taskId: t.id,
+      actorId,
+      type: "field_changed" as const,
+      data: { field: "assignee", from: userId, to: null },
+    })),
+  );
 }
 
 export async function removeMember(db: Db, actor: Membership, workspaceId: string, userId: string) {
@@ -199,7 +212,7 @@ export async function removeMember(db: Db, actor: Membership, workspaceId: strin
     assertTargetWithinActorScope(actor, links ? links.map((l) => l.projectId) : null);
   }
   await db.transaction(async (tx) => {
-    await unassignTasks(tx, workspaceId, userId);
+    await unassignTasks(tx, actor.userId, workspaceId, userId);
     await tx.delete(schema.workspaceMember).where(eq(schema.workspaceMember.id, target.id));
   });
 }
@@ -315,7 +328,7 @@ export async function updateMember(
             .insert(schema.workspaceMemberProject)
             .values(projectIds.map((projectId) => ({ memberId: target.id, projectId })));
         }
-        await unassignTasks(tx, workspaceId, userId, projectIds);
+        await unassignTasks(tx, actor.userId, workspaceId, userId, projectIds);
       }
     }
   });

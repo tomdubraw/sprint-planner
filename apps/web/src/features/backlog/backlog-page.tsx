@@ -3,7 +3,7 @@ import {
   closestCorners,
   DndContext,
   type DragEndEvent,
-  type DragOverEvent,
+  type DragMoveEvent,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
@@ -12,8 +12,8 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronRight, CornerLeftUpIcon } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { ApiError, api } from "../../api/client";
 import {
   applyMove,
+  type BacklogData,
   type BacklogSprint,
   type BacklogTask,
   backlogQuery,
@@ -36,13 +37,14 @@ import {
   sprintQuery,
 } from "../../api/queries/backlog";
 import { membersQuery } from "../../api/queries/members";
-import { projectQuery } from "../../api/queries/projects";
+import { columnsQuery, projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
-import { projectedListDrop, projectListDrop } from "../../dnd/list-projection";
+import { hoveredBelow, projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
 import { useSearchFlag } from "../shell/use-search-flag";
+import { heldBackParents } from "../tasks/subtasks";
 import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
 import { useTaskParam } from "../tasks/use-task-param";
 import { BacklogSection } from "./backlog-section";
@@ -56,6 +58,27 @@ import { StartSprintDialog } from "./start-sprint-dialog";
 import { TaskRowPreview } from "./task-row";
 import { useCloseSprint } from "./use-close-sprint";
 import { useCollapsed } from "./use-collapsed";
+
+/**
+ * Each subtask right after its parent, both in the API's order; a subtask whose parent is not in
+ * the snapshot keeps its own place.
+ */
+function nestSubtasks<T extends { taskId: string; parentTaskId: string | null }>(rows: T[]) {
+  const ids = new Set(rows.map((r) => r.taskId));
+  const children = new Map<string, T[]>();
+  for (const r of rows) {
+    if (r.parentTaskId === null || !ids.has(r.parentTaskId)) continue;
+    const list = children.get(r.parentTaskId) ?? [];
+    list.push(r);
+    children.set(r.parentTaskId, list);
+  }
+  return rows
+    .filter((r) => r.parentTaskId === null || !ids.has(r.parentTaskId))
+    .flatMap((r) => [
+      { row: r, parent: null },
+      ...(children.get(r.taskId) ?? []).map((c) => ({ row: c, parent: r })),
+    ]);
+}
 
 function ClosedSprint({ id, name, projectKey }: { id: string; name: string; projectKey: string }) {
   const { t } = useTranslation();
@@ -83,10 +106,24 @@ function ClosedSprint({ id, name, projectKey }: { id: string; name: string; proj
               {t("backlog.snapshotEmpty")}
             </li>
           )}
-          {(detail.data.snapshot ?? []).map((row) => (
-            <li key={row.taskId} className="flex gap-3 border-t px-3 py-2 text-sm">
-              <span className="font-mono text-xs text-muted-foreground">
+          {nestSubtasks(detail.data.snapshot ?? []).map(({ row, parent }) => (
+            <li
+              key={row.taskId}
+              className={cn("flex gap-3 border-t px-3 py-2 text-sm", parent && "pl-9")}
+            >
+              <span className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
                 {projectKey}-{row.taskNumber}
+                {parent && (
+                  <span className="flex items-center gap-0.5" title={parent.taskTitle}>
+                    <CornerLeftUpIcon aria-hidden className="size-3" />
+                    <span aria-hidden>
+                      {projectKey}-{parent.taskNumber}
+                    </span>
+                    <span className="sr-only">
+                      {t("subtasks.parentOf", { key: `${projectKey}-${parent.taskNumber}` })}
+                    </span>
+                  </span>
+                )}
               </span>
               <span className="flex-1">{row.taskTitle}</span>
               <span className="text-muted-foreground">{row.columnName}</span>
@@ -114,7 +151,6 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     null,
   );
   const [targetId, setTargetId] = useState<string | null | undefined>(undefined);
-  const lastOver = useRef<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [newTask, setNewTask] = useSearchFlag("newTask");
   const [closedOpen, setClosedOpen] = useState(false);
@@ -177,6 +213,8 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     onError: fail,
   });
   const close = useCloseSprint(projectId, () => setClosing(null));
+  // Which columns are « done » is only needed to explain what closing a sprint carries over.
+  const columns = useQuery({ ...columnsQuery(projectId), enabled: closing !== null });
   const bulk = useMutation({
     mutationFn: async ({ taskIds, sprintId }: { taskIds: string[]; sprintId: string | null }) => {
       const { response } = await api.POST("/api/projects/{projectId}/tasks/bulk-move-plan", {
@@ -192,7 +230,15 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     onError: fail,
   });
   const move = useMutation({
-    mutationFn: async ({ taskId, body }: { taskId: string; body: MovePlanBody }) => {
+    mutationFn: async ({
+      taskId,
+      body,
+    }: {
+      taskId: string;
+      body: MovePlanBody;
+      /** The list as it was before the drop wrote the move into the cache: restored on failure. */
+      previous: BacklogData | undefined;
+    }) => {
       const { response } = await api.POST("/api/tasks/{taskId}/move-plan", {
         params: { path: { taskId } },
         body,
@@ -201,14 +247,14 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     },
     onMutate: async ({ taskId, body }) => {
       await client.cancelQueries({ queryKey: backlogQuery(projectId).queryKey });
-      const previous = client.getQueryData(backlogQuery(projectId).queryKey);
-      if (previous)
-        client.setQueryData(backlogQuery(projectId).queryKey, applyMove(previous, taskId, body));
-      return { previous };
+      // A refetch cancelled above restores the data it started from: move again (idempotent).
+      client.setQueryData(
+        backlogQuery(projectId).queryKey,
+        (data) => data && applyMove(data, taskId, body),
+      );
     },
-    onError: (_error, _variables, context) => {
-      if (context?.previous)
-        client.setQueryData(backlogQuery(projectId).queryKey, context.previous);
+    onError: (_error, { previous }) => {
+      if (previous) client.setQueryData(backlogQuery(projectId).queryKey, previous);
       toast.error(t("backlog.moveError"));
     },
     onSettled: refresh,
@@ -260,30 +306,34 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     setActiveId(null);
     setPreview(null);
     setTargetId(undefined);
-    lastOver.current = null;
   }
-  function dragOver(event: DragOverEvent) {
+  const listOf = (lists: typeof sections, over: string) => {
+    const container = containerOf(over);
+    return container !== undefined
+      ? lists.find((list) => list.id === container)
+      : lists.find((list) => list.tasks.some((task) => task.id === over));
+  };
+  /**
+   * Inside its own list the sortable view moves the row. Once the drag left that list, the
+   * preview places it before or after the hovered row, by the half the pointer is over.
+   */
+  function dragMove(event: DragMoveEvent) {
     const id = String(event.active.id);
     const active = sections.flatMap((section) => section.tasks).find((task) => task.id === id);
     if (!active || !canMoveTask(active) || !event.over) {
       setTargetId(undefined);
-      lastOver.current = null;
       return;
     }
     const over = String(event.over.id);
-    const lists = preview ?? sections;
-    const target = containerOf(over);
-    const targetList =
-      target !== undefined
-        ? lists.find((list) => list.id === target)
-        : lists.find((list) => list.tasks.some((task) => task.id === over));
-    setTargetId(targetList?.id);
-    if (!targetList || lastOver.current === over || over === id) return;
-    lastOver.current = over;
-    const source = lists.find((list) => list.tasks.some((task) => task.id === id));
-    if (!preview && source?.id === targetList.id) return;
-    const result = projectListDrop(lists, id, over, containerOf);
-    if (result) setPreview(result.lists);
+    const below = hoveredBelow(event.active, event.over, event.activatorEvent);
+    setTargetId(listOf(preview ?? sections, over)?.id);
+    setPreview((current) => {
+      const lists = current ?? sections;
+      const target = listOf(lists, over);
+      const source = lists.find((list) => list.tasks.some((task) => task.id === id));
+      if (!target || (!current && source?.id === target.id)) return current;
+      return projectListDrop(lists, id, over, below, containerOf) ?? current;
+    });
   }
   function dragEnd(event: DragEndEvent) {
     clearDrag();
@@ -299,7 +349,14 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           beforeTaskId: projected.beforeTaskId,
         }
       : resolveDrop(sections, String(event.active.id), String(event.over.id));
-    if (body) move.mutate({ taskId: String(event.active.id), body });
+    if (!body) return;
+    const taskId = String(event.active.id);
+    const previous = client.getQueryData(backlogQuery(projectId).queryKey);
+    // Written in the render that ends the drag: the drop animation lands on the new place
+    // instead of flying back to the old one.
+    if (previous)
+      client.setQueryData(backlogQuery(projectId).queryKey, applyMove(previous, taskId, body));
+    move.mutate({ taskId, body, previous });
   }
   return (
     <div className="flex flex-col gap-4">
@@ -331,14 +388,17 @@ export function BacklogPage({ projectId }: { projectId: string }) {
         accessibility={accessibility}
         onDragStart={(event) => setActiveId(String(event.active.id))}
         onDragCancel={clearDrag}
-        onDragOver={dragOver}
+        onDragMove={dragMove}
+        onDragOver={dragMove}
         onDragEnd={dragEnd}
       >
         {sprints.map((sprint) => (
           <SprintSection
             key={sprint.id}
             sprint={sprint}
+            workspaceId={workspaceId}
             targeted={targetId === sprint.id}
+            projected={preview !== null}
             assigneeNames={names}
             canMoveTask={canMoveTask}
             canStart={can("sprint.start")}
@@ -376,8 +436,10 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           </Button>
         )}
         <BacklogSection
+          workspaceId={workspaceId}
           total={data.backlog.tasks.length}
           targeted={targetId === null}
+          projected={preview !== null}
           tasks={visible(
             preview?.find((section) => section.id === null)?.tasks ?? data.backlog.tasks,
           )}
@@ -439,6 +501,10 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           sprintName={closing.name}
           done={closing.counts.done}
           unfinished={closing.counts.total - closing.counts.done}
+          openSubtasks={heldBackParents(
+            closing.tasks,
+            new Set((columns.data ?? []).filter((c) => c.isDone).map((c) => c.id)),
+          )}
           plannedSprints={planned}
           pending={close.isPending}
           onCancel={() => setClosing(null)}

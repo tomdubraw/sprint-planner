@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { isUniqueViolation } from "../db-errors";
 import { conflict, notFound } from "../errors";
 import type { Membership } from "../http/access";
 
@@ -30,11 +31,6 @@ type ProjectRow = {
 };
 
 const toDto = (p: ProjectRow) => ({ ...p, archivedAt: p.archivedAt?.toISOString() ?? null });
-
-function isUniqueViolation(err: unknown): boolean {
-  const e = err as { code?: string; cause?: { code?: string } };
-  return e?.code === "23505" || e?.cause?.code === "23505";
-}
 
 export async function createProject(db: Db, m: Membership, input: { name: string; key: string }) {
   const id = createId();

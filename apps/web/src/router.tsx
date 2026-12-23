@@ -13,6 +13,7 @@ import { LoginPage } from "./features/auth/login-page";
 import { meQuery } from "./features/auth/me";
 import { BacklogPage } from "./features/backlog/backlog-page";
 import { BoardPage } from "./features/board/board-page";
+import { LabelsPage } from "./features/labels/labels-page";
 import { MembersPage } from "./features/members/members-page";
 import { ProjectLayout } from "./features/projects/project-layout";
 import { ProjectSettingsPage } from "./features/settings/project-settings-page";
@@ -107,6 +108,15 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     },
   });
 
+  const labelsRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/w/$workspaceId/labels",
+    component: function LabelsRoute() {
+      const { workspaceId } = labelsRoute.useParams();
+      return <LabelsPage workspaceId={workspaceId} />;
+    },
+  });
+
   const projectRoute = createRoute({
     getParentRoute: () => authedRoute,
     path: "/p/$projectId",
@@ -162,6 +172,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       workspacesRoute,
       workspaceRoute,
       membersRoute,
+      labelsRoute,
       projectRoute.addChildren([projectIndexRoute, backlogRoute, boardRoute, settingsRoute]),
     ]),
   ]);

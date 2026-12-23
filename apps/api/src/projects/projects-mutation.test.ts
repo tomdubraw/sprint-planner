@@ -241,12 +241,12 @@ describe("projects and columns: messages and edge cases", () => {
     const notFound = { code: "NOT_FOUND", status: 404, message: "Column not found" };
 
     await expect(
-      updateColumn(ctx.db, a.project.id, foreign?.id as string, { name: "x" }),
+      updateColumn(ctx.db, a.project.id, foreign?.id as string, { name: "x" }, "u1"),
     ).rejects.toMatchObject(notFound);
     await expect(
-      deleteColumn(ctx.db, a.project.id, foreign?.id as string, undefined),
+      deleteColumn(ctx.db, a.project.id, foreign?.id as string, undefined, "u1"),
     ).rejects.toMatchObject(notFound);
-    await expect(deleteColumn(ctx.db, a.project.id, "ghost", mine?.id)).rejects.toMatchObject(
+    await expect(deleteColumn(ctx.db, a.project.id, "ghost", mine?.id, "u1")).rejects.toMatchObject(
       notFound,
     );
     expect(await b.columns()).toHaveLength(4);

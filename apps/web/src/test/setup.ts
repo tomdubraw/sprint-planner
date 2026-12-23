@@ -29,6 +29,17 @@ Element.prototype.scrollIntoView = () => {};
 Element.prototype.hasPointerCapture = () => false;
 Element.prototype.setPointerCapture = () => {};
 Element.prototype.releasePointerCapture = () => {};
+// ProseMirror (TipTap) measures the caret with these when it scrolls the selection into view.
+const emptyRects = () =>
+  ({
+    length: 0,
+    item: () => null,
+    [Symbol.iterator]: [][Symbol.iterator],
+  }) as unknown as DOMRectList;
+Element.prototype.getClientRects = emptyRects;
+Range.prototype.getClientRects = emptyRects;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+document.elementFromPoint = () => null;
 
 // The default 1000 ms is too tight on a loaded machine or CI.
 configure({ asyncUtilTimeout: 3000 });
@@ -37,6 +48,10 @@ configure({ asyncUtilTimeout: 3000 });
 export const server = setupServer(
   http.get("/api/workspaces", () => HttpResponse.json([])),
   http.get("/api/workspaces/:workspaceId/projects", () => HttpResponse.json([])),
+  // Task cards and the task panel read the workspace labels.
+  http.get("/api/workspaces/:workspaceId/labels", () => HttpResponse.json([])),
+  // The task panel and the cards that show field values read the project's custom fields.
+  http.get("/api/projects/:projectId/fields", () => HttpResponse.json([])),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

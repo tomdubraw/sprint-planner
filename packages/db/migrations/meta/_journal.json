@@ -15,6 +15,48 @@
       "when": 1797421137385,
       "tag": "0001_worthless_starjammers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797499279587,
+      "tag": "0002_low_sage",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797499583235,
+      "tag": "0003_plain_daredevil",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797500400531,
+      "tag": "0004_wandering_typhoid_mary",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797500987698,
+      "tag": "0005_useful_bedlam",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797501550778,
+      "tag": "0006_sour_golden_guardian",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797502704917,
+      "tag": "0007_funny_hiroim",
+      "breakpoints": true
     }
   ]
 }

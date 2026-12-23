@@ -1,13 +1,18 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { can, type Permission } from "@sp/permissions";
+import { can } from "@sp/permissions";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { generateNKeysBetween } from "fractional-indexing";
+import { type ActivityEntry, recordActivity } from "../activity/service";
 import { badRequest, conflict, forbidden, notFound } from "../errors";
-import { canSeeProject, loadMembership, type Membership } from "../http/access";
+import { type FieldValues, fieldValuesByTask } from "../fields/service";
+import { assertCan, canSeeProject, loadMembership, type Membership } from "../http/access";
+import { labelIdsByTask } from "../labels/service";
+import { listTaskRelations, type RelationDto } from "../relations/service";
+import { isTaskDone, type Tx } from "./done";
+import { lockProjects, lockTaskProjects } from "./locks";
 import { rankAtEnd, rankBetween } from "./ranking";
 
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type TaskRow = typeof schema.task.$inferSelect;
 type Priority = TaskRow["priority"];
 
@@ -32,16 +37,6 @@ export async function projectKey(db: Pick<Db, "select">, projectId: string): Pro
     .from(schema.project)
     .where(eq(schema.project.id, projectId));
   return (p as { key: string }).key;
-}
-
-export async function lockProjects(tx: Tx, ids: string[]) {
-  for (const id of [...ids].sort()) {
-    await tx
-      .select({ id: schema.project.id })
-      .from(schema.project)
-      .where(eq(schema.project.id, id))
-      .for("update");
-  }
 }
 
 /** Prend le prochain numéro du projet (verrou de ligne déjà tenu par la transaction). */
@@ -73,6 +68,7 @@ export async function lastPlanRank(tx: Tx, projectId: string, sprintId: string |
     .where(
       and(
         eq(schema.task.projectId, projectId),
+        isNull(schema.task.parentId),
         sprintId === null ? isNull(schema.task.sprintId) : eq(schema.task.sprintId, sprintId),
       ),
     )
@@ -91,16 +87,12 @@ async function lastBoardRank(tx: Tx, columnId: string) {
   return r?.rank ?? null;
 }
 
-function assertCan(m: Membership, permission: Permission, authorId?: string) {
-  const ok = can(
-    m.grants,
-    permission,
-    authorId === undefined ? undefined : { actorId: m.userId, authorId },
-  );
-  if (!ok) throw forbidden("Missing permission");
-}
-
-async function hasProjectAccess(db: Db, userId: string, workspaceId: string, projectId: string) {
+async function hasProjectAccess(
+  db: Pick<Db, "select">,
+  userId: string,
+  workspaceId: string,
+  projectId: string,
+) {
   const m = await loadMembership(db, userId, workspaceId);
   // Un super-admin extérieur à l'espace a une appartenance synthétique : il n'est pas assignable.
   return m !== null && m.memberId !== null && canSeeProject(m, projectId);
@@ -118,24 +110,150 @@ async function assertNotInClosedSprint(tx: Pick<Db, "select">, sprintIds: (strin
   if (closed) throw conflict("Task belongs to a closed sprint");
 }
 
+type Ref = { id: string; name: string };
+
+async function columnRef(tx: Pick<Db, "select">, id: string): Promise<Ref> {
+  const [c] = await tx
+    .select({ id: schema.column.id, name: schema.column.name })
+    .from(schema.column)
+    .where(eq(schema.column.id, id));
+  return c as Ref;
+}
+
+async function sprintRef(tx: Pick<Db, "select">, id: string | null): Promise<Ref | null> {
+  if (id === null) return null;
+  const [s] = await tx
+    .select({ id: schema.sprint.id, name: schema.sprint.name })
+    .from(schema.sprint)
+    .where(eq(schema.sprint.id, id));
+  return (s as Ref | undefined) ?? null;
+}
+
 async function loadTask(db: Pick<Db, "select">, taskId: string) {
   const [t] = await db.select().from(schema.task).where(eq(schema.task.id, taskId));
   if (!t) throw notFound("Task not found");
   return t;
 }
 
-export async function getTask(db: Db, taskId: string): Promise<TaskDto> {
-  const t = await loadTask(db, taskId);
-  return toDto(t, await projectKey(db, t.projectId));
+export type TaskDetail = TaskDto & {
+  parent: { id: string; key: string; title: string } | null;
+  subtasks: Array<TaskDto & { done: boolean }>;
+  labelIds: string[];
+  relations: RelationDto[];
+  fieldValues: FieldValues;
+};
+
+async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> {
+  const key = await projectKey(db, t.projectId);
+  const [parent, subtasks, columns, labels, relations, fieldValues] = await Promise.all([
+    t.parentId === null ? null : loadTask(db, t.parentId),
+    db
+      .select()
+      .from(schema.task)
+      .where(eq(schema.task.parentId, t.id))
+      .orderBy(asc(schema.task.number)),
+    db
+      .select({ id: schema.column.id, isDone: schema.column.isDone })
+      .from(schema.column)
+      .where(eq(schema.column.projectId, t.projectId)),
+    labelIdsByTask(db, [t.id]),
+    listTaskRelations(db, m, t.id),
+    fieldValuesByTask(db, [t.id]),
+  ]);
+  const columnsById = new Map(columns.map((c) => [c.id, c]));
+  return {
+    ...toDto(t, key),
+    parent: parent ? { id: parent.id, key: `${key}-${parent.number}`, title: parent.title } : null,
+    subtasks: subtasks.map((s) => ({ ...toDto(s, key), done: isTaskDone(s, columnsById) })),
+    labelIds: labels.get(t.id) ?? [],
+    relations,
+    fieldValues: fieldValues.get(t.id) ?? {},
+  };
 }
 
-export async function getTaskByNumber(db: Db, projectId: string, number: number) {
+export async function getTaskDetail(db: Db, m: Membership, taskId: string): Promise<TaskDetail> {
+  return toDetail(db, m, await loadTask(db, taskId));
+}
+
+export async function getTaskDetailByNumber(
+  db: Db,
+  m: Membership,
+  projectId: string,
+  number: number,
+): Promise<TaskDetail> {
   const [t] = await db
     .select()
     .from(schema.task)
     .where(and(eq(schema.task.projectId, projectId), eq(schema.task.number, number)));
   if (!t) throw notFound("Task not found");
-  return toDto(t, await projectKey(db, projectId));
+  return toDetail(db, m, t);
+}
+
+export async function createSubtask(
+  db: Db,
+  m: Membership,
+  parentId: string,
+  input: { title: string; assigneeId?: string | null },
+): Promise<TaskDto> {
+  const first = await loadTask(db, parentId);
+  const assigneeId = input.assigneeId ?? null;
+  assertCan(m, first.sprintId ? "task.create_sprint" : "task.create_backlog");
+  if (assigneeId) {
+    assertCan(m, "task.assign");
+    if (!(await hasProjectAccess(db, assigneeId, m.workspaceId, first.projectId))) {
+      throw badRequest("Assignee has no access to this project");
+    }
+  }
+  return db.transaction(async (tx) => {
+    await lockProjects(tx, [first.projectId]);
+    const parent = await loadTask(tx, parentId);
+    if (parent.projectId !== first.projectId) throw notFound("Task not found");
+    if (parent.parentId !== null) throw badRequest("A subtask cannot have subtasks");
+    // Le sprint de la parente a pu changer depuis la première lecture.
+    assertCan(m, parent.sprintId ? "task.create_sprint" : "task.create_backlog");
+    await assertNotInClosedSprint(tx, [parent.sprintId]);
+    const number = await nextNumber(tx, parent.projectId);
+    const columnId = await firstOpenColumn(tx, parent.projectId);
+    const [created] = await tx
+      .insert(schema.task)
+      .values({
+        id: createId(),
+        projectId: parent.projectId,
+        number,
+        title: input.title,
+        columnId,
+        assigneeId,
+        authorId: m.userId,
+        sprintId: parent.sprintId,
+        parentId: parent.id,
+        // Hors des rangs du plan (seules les parentes y figurent) : le rang de la parente suffit.
+        planRank: parent.planRank,
+        boardRank: rankAtEnd(await lastBoardRank(tx, columnId)),
+      })
+      .returning();
+    const row = created as TaskRow;
+    const key = await projectKey(tx, parent.projectId);
+    await recordActivity(tx, [
+      { taskId: row.id, actorId: m.userId, type: "created", data: {} },
+      {
+        taskId: parent.id,
+        actorId: m.userId,
+        type: "subtask_added",
+        data: { id: row.id, key: `${key}-${number}` },
+      },
+    ]);
+    return toDto(row, key);
+  });
+}
+
+/** Sous-tâches des parentes données, dans l'ordre des numéros. */
+async function subtasksOf(tx: Pick<Db, "select">, parentIds: string[]): Promise<TaskRow[]> {
+  if (parentIds.length === 0) return [];
+  return tx
+    .select()
+    .from(schema.task)
+    .where(inArray(schema.task.parentId, parentIds))
+    .orderBy(asc(schema.task.number));
 }
 
 export async function createTask(
@@ -189,7 +307,9 @@ export async function createTask(
         boardRank: rankAtEnd(await lastBoardRank(tx, columnId)),
       })
       .returning();
-    return toDto(created as TaskRow, await projectKey(tx, project.id));
+    const row = created as TaskRow;
+    await recordActivity(tx, [{ taskId: row.id, actorId: m.userId, type: "created", data: {} }]);
+    return toDto(row, await projectKey(tx, project.id));
   });
 }
 
@@ -232,18 +352,88 @@ export async function updateTask(
   const set = { ...fields, ...(assigneeId !== undefined ? { assigneeId } : {}) };
   const defined = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
   if (Object.keys(defined).length === 0) return toDto(task, await projectKey(db, task.projectId));
-  const [row] = await db
-    .update(schema.task)
-    .set(defined)
-    .where(eq(schema.task.id, taskId))
-    .returning();
-  return toDto(row as TaskRow, await projectKey(db, task.projectId));
+  return db.transaction(async (tx) => {
+    const [before] = await tx
+      .select()
+      .from(schema.task)
+      .where(eq(schema.task.id, taskId))
+      .for("update");
+    if (!before) throw notFound("Task not found");
+    const [row] = await tx
+      .update(schema.task)
+      .set(defined)
+      .where(eq(schema.task.id, taskId))
+      .returning();
+    const after = row as TaskRow;
+    const changes: ActivityEntry[] = [];
+    const push = (data: Record<string, unknown>) =>
+      changes.push({ taskId, actorId: m.userId, type: "field_changed", data });
+    if (after.title !== before.title) {
+      push({ field: "title", from: before.title, to: after.title });
+    }
+    if (after.description !== before.description) push({ field: "description" });
+    if (after.priority !== before.priority) {
+      push({ field: "priority", from: before.priority, to: after.priority });
+    }
+    if (after.startDate !== before.startDate) {
+      push({ field: "startDate", from: before.startDate, to: after.startDate });
+    }
+    if (after.dueDate !== before.dueDate) {
+      push({ field: "dueDate", from: before.dueDate, to: after.dueDate });
+    }
+    if (after.assigneeId !== before.assigneeId) {
+      push({ field: "assignee", from: before.assigneeId, to: after.assigneeId });
+    }
+    await recordActivity(tx, changes);
+    return toDto(after, await projectKey(tx, after.projectId));
+  });
 }
 
+/**
+ * La parente emporte ses sous-tâches (comme Jira), mais chacune doit pouvoir être supprimée par
+ * l'acteur : en portée « les miennes », une sous-tâche d'un autre bloque la suppression.
+ */
 export async function deleteTask(db: Db, m: Membership, taskId: string) {
   const task = await loadTask(db, taskId);
   assertCan(m, "task.delete", task.authorId);
-  await db.delete(schema.task).where(eq(schema.task.id, taskId));
+  await db.transaction(async (tx) => {
+    // Sous le verrou du projet, aucune sous-tâche ne s'ajoute avant la suppression.
+    await lockTaskProjects(tx, [taskId]);
+    // La tâche a pu changer de projet depuis le contrôle d'accès de la route (déplacements dans l'espace).
+    // Le numéro change avec le projet : la clé de `subtask_removed` se lit ici, pas avant la transaction.
+    const [locked] = await tx
+      .select({
+        projectId: schema.task.projectId,
+        number: schema.task.number,
+        parentId: schema.task.parentId,
+      })
+      .from(schema.task)
+      .where(eq(schema.task.id, taskId));
+    if (!locked || !canSeeProject(m, locked.projectId)) throw notFound("Task not found");
+    const subtasks = await tx
+      .select({ authorId: schema.task.authorId })
+      .from(schema.task)
+      .where(eq(schema.task.parentId, taskId));
+    if (
+      subtasks.some(
+        (s) => !can(m.grants, "task.delete", { actorId: m.userId, authorId: s.authorId }),
+      )
+    ) {
+      throw forbidden("Subtasks of other members prevent deleting this task");
+    }
+    if (locked.parentId !== null) {
+      const key = await projectKey(tx, locked.projectId);
+      await recordActivity(tx, [
+        {
+          taskId: locked.parentId,
+          actorId: m.userId,
+          type: "subtask_removed",
+          data: { key: `${key}-${locked.number}` },
+        },
+      ]);
+    }
+    await tx.delete(schema.task).where(eq(schema.task.id, taskId));
+  });
 }
 
 export async function moveTaskToProject(
@@ -254,6 +444,7 @@ export async function moveTaskToProject(
 ): Promise<TaskDto> {
   const task = await loadTask(db, taskId);
   assertCan(m, "task.move", task.authorId);
+  if (task.parentId !== null) throw badRequest("A subtask moves with its parent");
 
   const [target] = await db
     .select({ id: schema.project.id, workspaceId: schema.project.workspaceId })
@@ -264,31 +455,70 @@ export async function moveTaskToProject(
   assertCan(m, "task.create_backlog");
   if (target.id === task.projectId) throw badRequest("Task is already in this project");
 
-  const keepAssignee =
-    task.assigneeId !== null &&
-    (await hasProjectAccess(db, task.assigneeId, target.workspaceId, target.id));
+  // Un assigné garde sa tâche s'il a accès au projet cible (résultat mémorisé par assigné).
+  const access = new Map<string, boolean>();
+  const keeps = async (conn: Pick<Db, "select">, assigneeId: string | null) => {
+    if (assigneeId === null) return false;
+    if (!access.has(assigneeId)) {
+      access.set(
+        assigneeId,
+        await hasProjectAccess(conn, assigneeId, target.workspaceId, target.id),
+      );
+    }
+    return access.get(assigneeId) === true;
+  };
 
   return db.transaction(async (tx) => {
     await lockProjects(tx, [task.projectId, target.id]);
     const current = await loadTask(tx, taskId);
     if (current.projectId !== task.projectId) throw notFound("Task not found");
     await assertNotInClosedSprint(tx, [current.sprintId]);
-    const number = await nextNumber(tx, target.id);
+    const subtasks = await subtasksOf(tx, [taskId]);
+    const fromKey = await projectKey(tx, current.projectId);
+    const toKey = await projectKey(tx, target.id);
     const columnId = await firstOpenColumn(tx, target.id);
-    const [row] = await tx
-      .update(schema.task)
-      .set({
-        projectId: target.id,
-        number,
-        sprintId: null,
-        columnId,
-        assigneeId: keepAssignee ? current.assigneeId : null,
-        planRank: rankAtEnd(await lastPlanRank(tx, target.id, null)),
-        boardRank: rankAtEnd(await lastBoardRank(tx, columnId)),
-      })
-      .where(eq(schema.task.id, taskId))
-      .returning();
-    return toDto(row as TaskRow, await projectKey(tx, target.id));
+    let boardRank = await lastBoardRank(tx, columnId);
+    const activity: ActivityEntry[] = [];
+    let moved: TaskRow | undefined;
+    for (const t of [current, ...subtasks]) {
+      const assigneeId = (await keeps(tx, t.assigneeId)) ? t.assigneeId : null;
+      const number = await nextNumber(tx, target.id);
+      boardRank = rankAtEnd(boardRank);
+      const [row] = await tx
+        .update(schema.task)
+        .set({
+          projectId: target.id,
+          number,
+          sprintId: null,
+          columnId,
+          assigneeId,
+          planRank:
+            t.id === taskId ? rankAtEnd(await lastPlanRank(tx, target.id, null)) : undefined,
+          boardRank,
+        })
+        .where(eq(schema.task.id, t.id))
+        .returning();
+      if (t.id === taskId) moved = row;
+      activity.push({
+        taskId: t.id,
+        actorId: m.userId,
+        type: "project_moved",
+        data: {
+          fromProjectId: current.projectId,
+          fromKey: `${fromKey}-${t.number}`,
+          toKey: `${toKey}-${number}`,
+        },
+      });
+    }
+    // Les champs sont ceux du projet d'origine : leurs valeurs ne suivent pas.
+    await tx.delete(schema.taskFieldValue).where(
+      inArray(
+        schema.taskFieldValue.taskId,
+        [current, ...subtasks].map((t) => t.id),
+      ),
+    );
+    await recordActivity(tx, activity);
+    return toDto(moved as TaskRow, toKey);
   });
 }
 
@@ -383,10 +613,32 @@ function sectionTasks(tx: Tx, projectId: string, sprintId: string | null) {
     .where(
       and(
         eq(schema.task.projectId, projectId),
+        isNull(schema.task.parentId),
         sprintId === null ? isNull(schema.task.sprintId) : eq(schema.task.sprintId, sprintId),
       ),
     )
     .orderBy(sql`${schema.task.planRank} COLLATE "C" ASC`, asc(schema.task.id));
+}
+
+/** Met toutes les sous-tâches des parentes dans `sprintId` ; renvoie ces sous-tâches. */
+export async function carrySubtasks(
+  tx: Tx,
+  parentIds: string[],
+  sprintId: string | null,
+): Promise<TaskRow[]> {
+  const subtasks = await subtasksOf(tx, parentIds);
+  if (subtasks.length > 0) {
+    await tx
+      .update(schema.task)
+      .set({ sprintId })
+      .where(
+        inArray(
+          schema.task.id,
+          subtasks.map((t) => t.id),
+        ),
+      );
+  }
+  return subtasks;
 }
 
 export async function moveTaskPlan(
@@ -397,6 +649,7 @@ export async function moveTaskPlan(
 ): Promise<TaskDto> {
   return db.transaction(async (tx) => {
     const task = await lockedTask(tx, m, taskId);
+    if (task.parentId !== null) throw badRequest("A subtask moves with its parent");
     await assertOpenSprint(tx, task.projectId, input.sprintId);
     const section = await sectionTasks(tx, task.projectId, input.sprintId);
     const others = section.filter((t) => t.id !== taskId);
@@ -410,6 +663,22 @@ export async function moveTaskPlan(
       .set({ sprintId: input.sprintId, planRank: rank })
       .where(eq(schema.task.id, taskId))
       .returning();
+    if (task.sprintId !== input.sprintId) {
+      const subtasks = await carrySubtasks(tx, [taskId], input.sprintId);
+      const data = {
+        from: await sprintRef(tx, task.sprintId),
+        to: await sprintRef(tx, input.sprintId),
+      };
+      await recordActivity(
+        tx,
+        [taskId, ...subtasks.map((t) => t.id)].map((id) => ({
+          taskId: id,
+          actorId: m.userId,
+          type: "sprint_changed" as const,
+          data,
+        })),
+      );
+    }
     return toDto(row as TaskRow, key);
   });
 }
@@ -451,6 +720,19 @@ export async function moveTaskBoard(
       .set({ columnId: input.columnId, boardRank: rank })
       .where(eq(schema.task.id, taskId))
       .returning();
+    if (task.columnId !== input.columnId) {
+      await recordActivity(tx, [
+        {
+          taskId,
+          actorId: m.userId,
+          type: "status_changed",
+          data: {
+            from: await columnRef(tx, task.columnId),
+            to: await columnRef(tx, input.columnId),
+          },
+        },
+      ]);
+    }
     return toDto(row as TaskRow, key);
   });
 }
@@ -471,6 +753,7 @@ export async function bulkMoveTasksPlan(
       .from(schema.task)
       .where(and(eq(schema.task.projectId, projectId), inArray(schema.task.id, input.taskIds)));
     if (rows.length !== input.taskIds.length) throw badRequest("Unknown task in this project");
+    if (rows.some((t) => t.parentId !== null)) throw badRequest("A subtask moves with its parent");
     for (const t of rows) assertCan(m, "task.move", t.authorId);
     await assertNotInClosedSprint(
       tx,
@@ -481,6 +764,35 @@ export async function bulkMoveTasksPlan(
     const key = await projectKey(tx, projectId);
     let last = await lastPlanRank(tx, projectId, input.sprintId);
     const moved: TaskDto[] = [];
+    const toRef = await sprintRef(tx, input.sprintId);
+    const fromRefs = new Map<string | null, Ref | null>();
+    const activity: ActivityEntry[] = [];
+    const before = new Map(rows.map((t) => [t.id, t.sprintId]));
+    for (const id of input.taskIds) {
+      const from = before.get(id) as string | null;
+      if (from !== input.sprintId) {
+        if (!fromRefs.has(from)) fromRefs.set(from, await sprintRef(tx, from));
+        activity.push({
+          taskId: id,
+          actorId: m.userId,
+          type: "sprint_changed",
+          data: { from: fromRefs.get(from), to: toRef },
+        });
+      }
+    }
+    const subtasks = await carrySubtasks(tx, input.taskIds, input.sprintId);
+    for (const t of subtasks) {
+      const from = before.get(t.parentId as string) as string | null;
+      if (from !== input.sprintId) {
+        activity.push({
+          taskId: t.id,
+          actorId: m.userId,
+          type: "sprint_changed",
+          data: { from: fromRefs.get(from), to: toRef },
+        });
+      }
+    }
+    await recordActivity(tx, activity);
     for (const id of input.taskIds) {
       last = rankAtEnd(last);
       const [row] = await tx

@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { recordActivity } from "../activity/service";
 import { badRequest, notFound } from "../errors";
 import { rankAtEnd } from "../tasks/ranking";
 
@@ -40,7 +41,7 @@ async function appendTasks(
   fromColumnId: string,
   toColumnId: string,
   scope: "all" | "closedSprints",
-) {
+): Promise<string[]> {
   const [last] = await tx
     .select({ rank: schema.task.boardRank })
     .from(schema.task)
@@ -74,15 +75,29 @@ async function appendTasks(
       .set({ columnId: toColumnId, boardRank: rank })
       .where(eq(schema.task.id, t.id));
   }
+  return moved.map((t) => t.id);
+}
+
+function recordMoved(tx: Tx, taskIds: string[], from: Col, to: Col, actorId: string) {
+  return recordActivity(
+    tx,
+    taskIds.map((taskId) => ({
+      taskId,
+      actorId,
+      type: "status_changed" as const,
+      data: { from: { id: from.id, name: from.name }, to: { id: to.id, name: to.name } },
+    })),
+  );
 }
 
 /**
  * Une tâche terminée à la clôture le reste : quand sa colonne cesse d'être terminée, elle passe dans
  * la première autre colonne terminée (l'invariant des colonnes en garantit une).
  */
-async function keepClosedSprintTasksDone(tx: Tx, fromColumnId: string, columns: Col[]) {
-  const done = columns.find((c) => c.isDone && c.id !== fromColumnId) as Col;
-  await appendTasks(tx, fromColumnId, done.id, "closedSprints");
+async function keepClosedSprintTasksDone(tx: Tx, from: Col, columns: Col[], actorId: string) {
+  const done = columns.find((c) => c.isDone && c.id !== from.id) as Col;
+  const moved = await appendTasks(tx, from.id, done.id, "closedSprints");
+  await recordMoved(tx, moved, from, done, actorId);
 }
 
 async function renumber(tx: Tx, ordered: Col[]) {
@@ -119,6 +134,7 @@ export async function updateColumn(
   projectId: string,
   columnId: string,
   input: { name?: string; isDone?: boolean; position?: number },
+  actorId: string,
 ) {
   return db.transaction(async (tx) => {
     const cols = await lockedColumns(tx, projectId);
@@ -136,7 +152,8 @@ export async function updateColumn(
       .update(schema.column)
       .set({ name: updated.name, isDone: updated.isDone })
       .where(eq(schema.column.id, columnId));
-    if (target.isDone && !updated.isDone) await keepClosedSprintTasksDone(tx, columnId, next);
+    if (target.isDone && !updated.isDone)
+      await keepClosedSprintTasksDone(tx, target, next, actorId);
 
     if (input.position !== undefined) {
       const without = next.filter((c) => c.id !== columnId);
@@ -153,10 +170,12 @@ export async function deleteColumn(
   projectId: string,
   columnId: string,
   moveTo: string | undefined,
+  actorId: string,
 ) {
   await db.transaction(async (tx) => {
     const cols = await lockedColumns(tx, projectId);
-    if (!cols.some((c) => c.id === columnId)) throw notFound("Column not found");
+    const deleted = cols.find((c) => c.id === columnId);
+    if (!deleted) throw notFound("Column not found");
     const remaining = cols.filter((c) => c.id !== columnId);
     assertDoneInvariant(remaining);
 
@@ -170,9 +189,11 @@ export async function deleteColumn(
     }
     if (hasTask) {
       if (moveTo === undefined) throw badRequest("Column contains tasks: moveTo is required");
-      await keepClosedSprintTasksDone(tx, columnId, remaining);
+      await keepClosedSprintTasksDone(tx, deleted, remaining, actorId);
       // Les rangs sont propres à chaque colonne : les tâches déplacées passent après celles de la cible.
-      await appendTasks(tx, columnId, moveTo, "all");
+      const target = remaining.find((c) => c.id === moveTo) as Col;
+      const moved = await appendTasks(tx, columnId, moveTo, "all");
+      await recordMoved(tx, moved, deleted, target, actorId);
     }
     await tx.delete(schema.column).where(eq(schema.column.id, columnId));
     await renumber(tx, remaining);

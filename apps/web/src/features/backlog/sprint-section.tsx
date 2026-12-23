@@ -14,6 +14,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { projectedOrder } from "@/dnd/list-projection";
 import { daysOverdue, formatSprintRange } from "@/lib/format-date";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,7 @@ import { TaskRow } from "./task-row";
 /** A droppable, sortable list of tasks; shared by sprint and backlog sections. */
 export function TaskList({
   sectionId,
+  workspaceId,
   tasks,
   assigneeNames,
   canMoveTask,
@@ -31,8 +33,10 @@ export function TaskList({
   onOpen,
   empty,
   dashed,
+  projected,
 }: {
   sectionId: string | null;
+  workspaceId: string;
   tasks: BacklogTask[];
   assigneeNames: Map<string, string>;
   canMoveTask: (task: BacklogTask) => boolean;
@@ -42,10 +46,15 @@ export function TaskList({
   empty: string;
   /** Empty drop zone look (a sprint with no task at all). */
   dashed: boolean;
+  /** The drag left its list: rows are shown in the projected order, without sortable shifts. */
+  projected: boolean;
 }) {
   const { setNodeRef } = useDroppable({ id: sectionDropId(sectionId) });
   return (
-    <SortableContext items={tasks.map((task) => task.id)} strategy={verticalListSortingStrategy}>
+    <SortableContext
+      items={tasks.map((task) => task.id)}
+      strategy={projected ? projectedOrder : verticalListSortingStrategy}
+    >
       <ul ref={setNodeRef} className="min-h-8">
         {tasks.length === 0 && (
           <li
@@ -61,6 +70,7 @@ export function TaskList({
           <TaskRow
             key={task.id}
             task={task}
+            workspaceId={workspaceId}
             assigneeName={task.assigneeId ? assigneeNames.get(task.assigneeId) : undefined}
             canMove={canMoveTask(task)}
             selected={selectedIds.has(task.id)}
@@ -131,7 +141,9 @@ export function SectionFrame({
 
 export function SprintSection({
   sprint,
+  workspaceId,
   targeted,
+  projected,
   assigneeNames,
   canMoveTask,
   canStart,
@@ -152,7 +164,9 @@ export function SprintSection({
   onDelete,
 }: {
   sprint: BacklogSprint;
+  workspaceId: string;
   targeted?: boolean;
+  projected: boolean;
   assigneeNames: Map<string, string>;
   canMoveTask: (task: BacklogTask) => boolean;
   canStart: boolean;
@@ -282,6 +296,7 @@ export function SprintSection({
         <>
           <TaskList
             sectionId={sprint.id}
+            workspaceId={workspaceId}
             tasks={visibleTasks}
             assigneeNames={assigneeNames}
             canMoveTask={canMoveTask}
@@ -290,6 +305,7 @@ export function SprintSection({
             onOpen={onOpen}
             empty={total === 0 ? t("backlog.emptySprint") : t("backlog.noMatch")}
             dashed={total === 0}
+            projected={projected}
           />
           {footer}
         </>

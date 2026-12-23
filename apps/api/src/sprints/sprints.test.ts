@@ -1,9 +1,10 @@
 import { schema } from "@sp/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isTaskDone } from "../tasks/done";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
-import { isTaskDone, proposeDates } from "./service";
+import { proposeDates } from "./service";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 type Sprint = {

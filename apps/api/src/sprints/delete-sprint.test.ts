@@ -20,11 +20,12 @@ describe("deleteSprint", () => {
     const failing = stub(() => {
       throw new Error("db down");
     });
-    await expect(deleteSprint(failing, "s1")).rejects.toThrow("db down");
+    await expect(deleteSprint(failing, "s1", "u1")).rejects.toThrow("db down");
     await expect(
       deleteSprint(
         stub(() => []),
         "s1",
+        "u1",
       ),
     ).resolves.toBeUndefined();
   });

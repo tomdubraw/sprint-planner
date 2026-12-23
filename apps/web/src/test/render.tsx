@@ -21,5 +21,5 @@ export async function renderApp(path: string, lang: "fr-FR" | "en-US" = "en-US")
       </ThemeProvider>
     </I18nextProvider>,
   );
-  return { router, ...utils };
+  return { router, queryClient, ...utils };
 }
