@@ -160,7 +160,7 @@ export type ProjectRef = { id: string; workspaceId: string };
  * sinon `null` (→ 404). Aucun paramètre présent : erreur de programmation de la route.
  */
 async function resolveProject(db: Db, params: Record<string, string | undefined>) {
-  const { projectId, columnId, taskId, sprintId } = params;
+  const { projectId, columnId, taskId, sprintId, attachmentId } = params;
   const pick = { id: schema.project.id, workspaceId: schema.project.workspaceId };
   const lookups: Promise<ProjectRef[]>[] = [];
   if (projectId) {
@@ -193,8 +193,20 @@ async function resolveProject(db: Db, params: Record<string, string | undefined>
         .where(eq(schema.sprint.id, sprintId)),
     );
   }
+  if (attachmentId) {
+    lookups.push(
+      db
+        .select(pick)
+        .from(schema.attachment)
+        .innerJoin(schema.task, eq(schema.task.id, schema.attachment.taskId))
+        .innerJoin(schema.project, eq(schema.project.id, schema.task.projectId))
+        .where(eq(schema.attachment.id, attachmentId)),
+    );
+  }
   if (lookups.length === 0) {
-    throw new Error("requireProject: route has no projectId/columnId/taskId/sprintId param");
+    throw new Error(
+      "requireProject: route has no projectId/columnId/taskId/sprintId/attachmentId param",
+    );
   }
   const found = (await Promise.all(lookups)).map((rows) => rows[0]);
   const [first] = found;
@@ -203,8 +215,8 @@ async function resolveProject(db: Db, params: Record<string, string | undefined>
 }
 
 /**
- * preHandler : retrouve le projet depuis `params.projectId`, `columnId`, `taskId`
- * ou `sprintId`, puis charge `request.project` et `request.membership`.
+ * preHandler : retrouve le projet depuis `params.projectId`, `columnId`, `taskId`,
+ * `sprintId` ou `attachmentId`, puis charge `request.project` et `request.membership`.
  * Ressource absente, non-membre ou projet hors accès → 404 ; permission manquante → 403.
  * Les permissions à portée `own` sont tranchées par le service.
  */

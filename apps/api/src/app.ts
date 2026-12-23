@@ -1,3 +1,4 @@
+import multipart from "@fastify/multipart";
 import swagger from "@fastify/swagger";
 import type { Db } from "@sp/db";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -10,6 +11,8 @@ import {
 } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { activityRoutes } from "./activity/routes";
+import { attachmentRoutes } from "./attachments/routes";
+import { createStorage, type Storage } from "./attachments/storage";
 import { type Auth, createAuth } from "./auth/auth";
 import { authRoutes } from "./auth/routes";
 import { commentRoutes } from "./comments/routes";
@@ -47,14 +50,32 @@ function clientErrorCode(status: number): ErrorCode {
   }
 }
 
-export type AppDeps = { db: Db; config: Config; mailer: Mailer; logger?: boolean };
+export type AppDeps = {
+  db: Db;
+  config: Config;
+  mailer: Mailer;
+  storage?: Storage;
+  logger?: boolean;
+};
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: deps.logger ?? true });
+  const timeout = deps.config.REQUEST_TIMEOUT_MS;
+  const app = Fastify({
+    logger: deps.logger ?? true,
+    // Fastify désactive par défaut le délai de Node (0) : sans lui, un envoi interrompu sans
+    // fermer la connexion reste ouvert indéfiniment. Node ignore ce délai si `headersTimeout`
+    // le dépasse (60 s par défaut, fixé avant que Fastify ne pose `requestTimeout`) et ne
+    // vérifie les délais que toutes les 30 s : les deux suivent un délai plus court.
+    requestTimeout: timeout,
+    http: {
+      headersTimeout: Math.min(60_000, timeout),
+      connectionsCheckingInterval: Math.min(30_000, timeout),
+    },
+  });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
-  app.decorate("deps", deps);
+  app.decorate("deps", { ...deps, storage: deps.storage ?? createStorage(deps.config) });
   app.decorate("auth", createAuth(deps.db, deps.config));
 
   app.setErrorHandler((err, req, reply) => {
@@ -88,6 +109,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     transform: jsonSchemaTransform,
   });
 
+  await app.register(multipart, {
+    limits: { fileSize: deps.config.ATTACHMENT_MAX_BYTES, files: 1 },
+  });
+
   app.get("/api/openapi.json", { schema: { hide: true } }, async () => app.swagger());
 
   app
@@ -108,6 +133,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(relationRoutes);
   await app.register(fieldRoutes);
   await app.register(commentRoutes);
+  await app.register(attachmentRoutes);
   await app.register(sprintRoutes);
   await app.register(viewRoutes);
 
@@ -116,7 +142,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
 declare module "fastify" {
   interface FastifyInstance {
-    deps: AppDeps;
+    deps: AppDeps & { storage: Storage };
     auth: Auth;
   }
 }

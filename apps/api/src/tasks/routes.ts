@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { purgeStorageGarbage } from "../attachments/garbage";
 import { fieldValue } from "../fields/routes";
 import { requireProject } from "../http/access";
 import { relationDto } from "../relations/routes";
@@ -180,6 +181,7 @@ export async function taskRoutes(root: FastifyInstance) {
     { preHandler: requireProject(), schema: { params: taskParams } },
     async (request, reply) => {
       await deleteTask(app.deps.db, request.membership, request.params.taskId);
+      await purgeStorageGarbage(app.deps.db, app.deps.storage, request.log);
       return reply.status(204).send();
     },
   );

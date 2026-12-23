@@ -140,6 +140,11 @@ function sentence(c: Ctx, { type, data }: ActivityEntry): string {
       return isString(data.key)
         ? c.t(`activity.${type}`, { actor: c.actor, key: data.key })
         : generic();
+    case "attachment_added":
+    case "attachment_removed":
+      return isString(data.filename)
+        ? c.t(`activity.${type}`, { actor: c.actor, filename: data.filename })
+        : generic();
     case "labels_changed":
       return labelsChange(c, data) ?? generic();
     case "relation_added":

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -256,6 +256,62 @@ describe("task panel", () => {
     expect(bodies).toEqual([]);
     await userEvent.click(screen.getByLabelText(en.task.title));
     await waitFor(() => expect(bodies).toEqual([{ description: "Ship it" }]));
+  });
+
+  it("saves the description when an upload finishes into an editor without focus", async () => {
+    const bodies: unknown[] = [];
+    const stored: unknown[] = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    setup("admin", [
+      http.patch("/api/tasks/t1", async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json(base);
+      }),
+      http.get("/api/tasks/t1/attachments", () => HttpResponse.json(stored)),
+      http.post("/api/tasks/t1/attachments", async () => {
+        await gate;
+        const created = {
+          id: "abc123",
+          taskId: "t1",
+          source: "description",
+          uploaderId: "u1",
+          filename: "capture.png",
+          kind: "image",
+          mimeType: "image/png",
+          size: 10,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          canDelete: true,
+        };
+        stored.push(created);
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    ]);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const description = await screen.findByRole("textbox", { name: en.task.description });
+    // Uploads are offered once the grants have loaded.
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: en.richText.bold })).toBeTruthy(),
+    );
+    const file = new File(["x"], "capture.png", { type: "image/png" });
+    await userEvent.click(description);
+    fireEvent.paste(description, {
+      clipboardData: { files: [file], types: ["Files"], getData: () => "" },
+    });
+    // The user moves on before the upload ends: the editor has lost the focus.
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    expect(bodies).toEqual([]);
+    release();
+    await waitFor(() =>
+      expect(bodies).toEqual([{ description: "![capture.png](/api/attachments/abc123)" }]),
+    );
+    // Giving the focus and taking it back changes nothing more: the text was already saved.
+    await userEvent.click(description);
+    await userEvent.click(screen.getByLabelText(en.task.title));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(bodies).toHaveLength(1);
   });
 
   it("clears the description with null", async () => {

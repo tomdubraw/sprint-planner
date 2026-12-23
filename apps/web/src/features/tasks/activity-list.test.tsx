@@ -160,6 +160,32 @@ describe("activity list", () => {
     });
   });
 
+  const attachmentEntries = () => [
+    entry("attachment_added", { filename: "capture.png" }),
+    entry("attachment_removed", { filename: "capture.png" }),
+  ];
+
+  it("writes attachment entries in English", async () => {
+    setup(attachmentEntries());
+    expect(await lines()).toEqual([
+      expect.stringContaining("Olivia attached capture.png"),
+      expect.stringContaining("Olivia deleted the attachment capture.png"),
+    ]);
+  });
+
+  it("writes attachment entries in French", async () => {
+    setup(attachmentEntries());
+    expect(await lines("fr-FR")).toEqual([
+      expect.stringContaining("Olivia a joint capture.png"),
+      expect.stringContaining("Olivia a supprimé la pièce jointe capture.png"),
+    ]);
+  });
+
+  it("falls back to a generic line when an attachment entry has no filename", async () => {
+    setup([entry("attachment_added", {})]);
+    expect(await lines()).toEqual([expect.stringContaining("Olivia updated this task")]);
+  });
+
   it("names an unknown actor or assignee as a member", async () => {
     setup([
       entry("created", {}, "gone"),

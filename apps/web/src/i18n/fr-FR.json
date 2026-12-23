@@ -404,7 +404,27 @@
     "saveError": "Le commentaire n'a pas pu être enregistré.",
     "deleteError": "Le commentaire n'a pas pu être supprimé."
   },
+  "attachments": {
+    "title": "Pièces jointes ({{count}})",
+    "attach": "Joindre un fichier",
+    "uploading": "Envoi de {{name}}…",
+    "openOriginal": "Ouvrir l'original",
+    "deleted": "Fichier supprimé",
+    "source": { "description": "description", "comment": "commentaire" },
+    "size": { "b": "{{value}} o", "kb": "{{value}} Ko", "mb": "{{value}} Mo" },
+    "delete": "Supprimer {{name}}",
+    "deleteTitle": "Supprimer {{name}} ?",
+    "deleteDescription": "Le fichier est supprimé définitivement. Les textes qui le mentionnent afficheront « Fichier supprimé ».",
+    "deleteCancel": "Annuler",
+    "deleteConfirm": "Supprimer",
+    "deleteError": "Le fichier n'a pas pu être supprimé.",
+    "tooLarge": "Le fichier dépasse 25 Mo.",
+    "typeRefused": "Ce type de fichier n'est pas accepté.",
+    "uploadError": "L'envoi a échoué."
+  },
   "activity": {
+    "attachment_added": "{{actor}} a joint {{filename}}",
+    "attachment_removed": "{{actor}} a supprimé la pièce jointe {{filename}}",
     "someone": "un membre",
     "superAdmin": "un administrateur",
     "empty": "Aucun historique pour l'instant.",

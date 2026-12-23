@@ -1,12 +1,42 @@
 import { z } from "zod";
 
-const configSchema = z.object({
-  DATABASE_URL: z.string().min(1),
-  APP_URL: z.url(),
-  API_URL: z.url(),
-  SMTP_URL: z.string().min(1),
-  AUTH_SECRET: z.string().min(32),
-});
+const configSchema = z
+  .object({
+    DATABASE_URL: z.string().min(1),
+    APP_URL: z.url(),
+    API_URL: z.url(),
+    SMTP_URL: z.string().min(1),
+    AUTH_SECRET: z.string().min(32),
+    STORAGE_DRIVER: z.enum(["disk", "s3"]).default("disk"),
+    STORAGE_DIR: z.string().min(1).default("./data/attachments"),
+    ATTACHMENT_MAX_BYTES: z.coerce.number().int().positive().default(26214400),
+    // Durée maximale pour recevoir une requête entière : un envoi qui cesse d'émettre est coupé.
+    REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
+    S3_ENDPOINT: z.string().min(1).optional(),
+    S3_REGION: z.string().min(1).optional(),
+    S3_BUCKET: z.string().min(1).optional(),
+    S3_ACCESS_KEY_ID: z.string().min(1).optional(),
+    S3_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+    S3_FORCE_PATH_STYLE: z.stringbool().default(false),
+  })
+  .superRefine((env, ctx) => {
+    if (env.STORAGE_DRIVER !== "s3") return;
+    for (const key of [
+      "S3_ENDPOINT",
+      "S3_REGION",
+      "S3_BUCKET",
+      "S3_ACCESS_KEY_ID",
+      "S3_SECRET_ACCESS_KEY",
+    ] as const) {
+      if (!env[key]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [key],
+          message: `${key} is required when STORAGE_DRIVER=s3`,
+        });
+      }
+    }
+  });
 
 export type Config = z.infer<typeof configSchema>;
 

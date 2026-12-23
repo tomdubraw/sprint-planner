@@ -20,3 +20,12 @@
 - **Mesure `p3-after`** (2026-12-18, 09:04 → 09:32) : content 94,7 %, relations 97,6 %, fields 96,9 %, web (lignes survivantes) 82,9 %, lignes restantes des services du plan 1 82,2 % (les 8 restants équivalents).
 - Deux mutants comptés survivants par Stryker sont tués au rejeu à la main : `markdown.ts:103` (`trailingNode`) et `relations/service.ts:304` (test ajouté après la mesure : un lecteur reçoit 404 et non 403). Le premier relève de l'attribution de couverture par test de Stryker.
 - Aucun bug suspecté.
+
+## 2026-12-21 (plan 4, pièces jointes)
+
+- **Mesure `p4`** : web 09:52 → 10:12, 293/431 (68,0 %) ; API 10:12 → 10:23, 349/455 (76,7 %). Plus mauvais : le formatage des tailles (aucun seuil Ko/Mo testé), le filtrage collage/dépôt du plugin d'envoi, les erreurs d'écriture du service.
+- Tests écrits par quatre agents (deux à la fois, sans mesure), chaque mutant visé rejoué à la main. Nouveaux fichiers : `service-mutation.test.ts`, `serving.test.ts`, `attachments-mutations.test.tsx`, `markdown-attachments.test.tsx`, `use-format-size.test.tsx`.
+- **Remesure `p4-after`** (12:02 → 12:32) : web 87,4 %, API 93,6 %. Le lot web n'incluait pas le nouveau `attachments-mutations.test.tsx` : liste de tests corrigée, **remesure `p4-after2`** (12:32 → 12:47) : web 383/430 (89,1 %).
+- Deux kills annoncés par un agent ne tenaient pas au rejeu (`attachment-upload.ts:64` et `:132`) : le premier classé équivalent, le second tué par un cas ajouté.
+- Incident : plus de 100 conteneurs Postgres de test laissés par des rejeux tués ont fait échouer Testcontainers (« Health check not healthy ») ; un agent a supprimé ceux de plus de 20 minutes.
+- Deux bugs suspectés, consignés dans [to-decide.md](to-decide.md) : D1 (nom tronqué finissant par `.exe.`), D2 (corps multipart sans frontière de fin).

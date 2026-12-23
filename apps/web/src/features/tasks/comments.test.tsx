@@ -1,13 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it } from "vitest";
 import { activityQuery } from "../../api/queries/activity";
+import { capabilitiesQuery } from "../../api/queries/capabilities";
 import en from "../../i18n/en-US.json";
 import { capabilityHandlers } from "../../test/fixtures";
+import { multipartParts } from "../../test/multipart";
 import { renderWithProviders } from "../../test/render-with-providers";
 import { server } from "../../test/setup";
+import { AttachmentsProvider } from "../attachments/attachments-context";
 import { Comments } from "./comments";
 
 type Comment = {
@@ -102,9 +105,117 @@ function HistoryObserver() {
   return null;
 }
 
+/** Shown once the grants have loaded: before that no upload is offered. */
+function GrantsLoaded() {
+  const grants = useQuery(capabilitiesQuery("w1"));
+  return grants.isSuccess ? <p>ready</p> : null;
+}
+
+/** Serves the attachment list (empty) and stores each upload as `devis.pdf`, noting its `source`. */
+function serveUploads(sources: unknown[]) {
+  const stored: unknown[] = [];
+  server.use(
+    http.get("/api/tasks/t1/attachments", () => HttpResponse.json(stored)),
+    http.post("/api/tasks/t1/attachments", async ({ request }) => {
+      sources.push((await multipartParts(request)).find((p) => p.name === "source")?.value);
+      const created = {
+        id: "pdf1",
+        taskId: "t1",
+        source: "comment",
+        uploaderId: "u1",
+        filename: "devis.pdf",
+        kind: "pdf",
+        mimeType: "application/pdf",
+        size: 10,
+        createdAt: "2026-12-04T10:00:00.000Z",
+        canDelete: true,
+      };
+      stored.push(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+  );
+}
+
 const addBox = () => screen.findByRole("textbox", { name: en.comments.add });
 
 describe("comments", () => {
+  it("attaches a dropped file to the new comment, sent with the comment", async () => {
+    const calls = setup("editor", []);
+    const sources: unknown[] = [];
+    serveUploads(sources);
+    await renderWithProviders(
+      <AttachmentsProvider taskId="t1" workspaceId="w1" authorId="u2">
+        <Comments taskId="t1" workspaceId="w1" />
+        <GrantsLoaded />
+      </AttachmentsProvider>,
+    );
+    const box = await addBox();
+    const file = new File(["x"], "devis.pdf", { type: "application/pdf" });
+    // The grants load first: until then no upload is offered and a drop does nothing.
+    await screen.findByText("ready");
+    fireEvent.drop(box, { dataTransfer: { files: [file], types: ["Files"], getData: () => "" } });
+    await waitFor(() => expect(sources).toEqual(["comment"]));
+    const send = screen.getByRole("button", { name: en.comments.send });
+    await waitFor(() => expect(send).toBeEnabled());
+    await userEvent.click(send);
+    await waitFor(() =>
+      expect(calls.posts).toEqual([{ body: "[devis.pdf](/api/attachments/pdf1)" }]),
+    );
+  });
+
+  it("waits for a file still on its way before a comment can be sent", async () => {
+    const calls = setup("editor", []);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const stored: unknown[] = [];
+    server.use(
+      http.get("/api/tasks/t1/attachments", () => HttpResponse.json(stored)),
+      http.post("/api/tasks/t1/attachments", async () => {
+        await gate;
+        const created = {
+          id: "pdf1",
+          taskId: "t1",
+          source: "comment",
+          uploaderId: "u1",
+          filename: "devis.pdf",
+          kind: "pdf",
+          mimeType: "application/pdf",
+          size: 10,
+          createdAt: "2026-12-04T10:00:00.000Z",
+          canDelete: true,
+        };
+        stored.push(created);
+        return HttpResponse.json(created, { status: 201 });
+      }),
+    );
+    await renderWithProviders(
+      <AttachmentsProvider taskId="t1" workspaceId="w1" authorId="u2">
+        <Comments taskId="t1" workspaceId="w1" />
+        <GrantsLoaded />
+      </AttachmentsProvider>,
+    );
+    const box = await addBox();
+    await screen.findByText("ready");
+    await userEvent.type(box, "see the file");
+    const file = new File(["x"], "devis.pdf", { type: "application/pdf" });
+    fireEvent.drop(box, { dataTransfer: { files: [file], types: ["Files"], getData: () => "" } });
+    const send = screen.getByRole("button", { name: en.comments.send });
+    await waitFor(() => expect(send).toBeDisabled());
+    await userEvent.click(box);
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls.posts).toEqual([]);
+    release();
+    await waitFor(() => expect(send).toBeEnabled());
+    await userEvent.click(send);
+    await waitFor(() => expect(calls.posts).toHaveLength(1));
+    expect(calls.posts[0]).toEqual({
+      body: expect.stringContaining("[devis.pdf](/api/attachments/pdf1)"),
+    });
+  });
+
   it("posts a comment, then shows it with its author", async () => {
     const calls = setup("editor", []);
     await renderWithProviders(<Comments taskId="t1" workspaceId="w1" />);
@@ -173,6 +284,33 @@ describe("comments", () => {
     expect(screen.queryByRole("button", { name: en.comments.send })).toBeNull();
     expect(screen.queryByRole("button", { name: en.comments.edit })).toBeNull();
     expect(screen.queryByRole("button", { name: en.comments.delete })).toBeNull();
+  });
+
+  it("attaches a file dropped while editing a comment, saved with the comment", async () => {
+    const calls = setup("editor", [mine]);
+    const sources: unknown[] = [];
+    serveUploads(sources);
+    await renderWithProviders(
+      <AttachmentsProvider taskId="t1" workspaceId="w1" authorId="u2">
+        <Comments taskId="t1" workspaceId="w1" />
+        <GrantsLoaded />
+      </AttachmentsProvider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: en.comments.edit }));
+    const box = await screen.findByRole("textbox", { name: en.comments.editLabel });
+    await screen.findByText("ready");
+    const file = new File(["x"], "devis.pdf", { type: "application/pdf" });
+    fireEvent.drop(box, { dataTransfer: { files: [file], types: ["Files"], getData: () => "" } });
+    await waitFor(() => expect(sources).toEqual(["comment"]));
+    await waitFor(() =>
+      expect(box.querySelector("a[href='/api/attachments/pdf1']")).not.toBeNull(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: en.comments.save }));
+    await waitFor(() => expect(calls.patches).toHaveLength(1));
+    expect(calls.patches[0]).toMatchObject({
+      id: "c1",
+      body: expect.stringContaining("[devis.pdf](/api/attachments/pdf1)"),
+    });
   });
 
   it("edits a comment in place and shows it as edited", async () => {

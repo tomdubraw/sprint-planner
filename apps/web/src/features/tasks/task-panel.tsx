@@ -7,7 +7,15 @@ import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
 import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { type KeyboardEvent, type ReactNode, Suspense, useId, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ApiError, api, errorDetail } from "@/api/client";
@@ -41,6 +49,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
+import { AttachmentsProvider, AttachmentsSource } from "../attachments/attachments-context";
+import { AttachmentsSection } from "../attachments/attachments-section";
 import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
 import { FIELD_ATTR } from "./field-attr";
@@ -223,6 +233,7 @@ function Description({
   placeholder,
   onChange,
   onCommit,
+  onAttachmentInserted,
   onCancel,
 }: {
   value: string;
@@ -231,8 +242,11 @@ function Description({
   placeholder: string;
   onChange: (markdown: string) => void;
   onCommit: () => void;
+  /** A file just landed in the text while the editor had no focus: `markdown` is the text to save now. */
+  onAttachmentInserted: (markdown: string) => void;
   onCancel: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   const fallback = <Skeleton className="h-24 w-full" />;
   if (!editable)
     return (
@@ -247,6 +261,7 @@ function Description({
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: focusout bubbles from the editor and its toolbar
     <div
+      ref={box}
       {...{ [FIELD_ATTR]: "" }}
       // The description saves when focus leaves the whole editor (toolbar included).
       onBlur={(e) => {
@@ -254,17 +269,23 @@ function Description({
       }}
     >
       <Suspense fallback={fallback}>
-        <LazyRichTextEditor
-          value={value}
-          placeholder={placeholder}
-          ariaLabel={label}
-          onChange={onChange}
-          onSubmit={() => {
-            // Leaving the field saves it; a second save path would send the same PATCH twice.
-            if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-          }}
-          onCancel={onCancel}
-        />
+        <AttachmentsSource value="description">
+          <LazyRichTextEditor
+            value={value}
+            placeholder={placeholder}
+            ariaLabel={label}
+            onChange={onChange}
+            onAttachmentInserted={(markdown) => {
+              // With the focus inside, the blur that ends the edit saves the text, picture included.
+              if (!box.current?.contains(document.activeElement)) onAttachmentInserted(markdown);
+            }}
+            onSubmit={() => {
+              // Leaving the field saves it; a second save path would send the same PATCH twice.
+              if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+            }}
+            onCancel={onCancel}
+          />
+        </AttachmentsSource>
       </Suspense>
     </div>
   );
@@ -311,6 +332,16 @@ function TaskBody({
       client.invalidateQueries({ queryKey: activityQuery(task.id).queryKey }),
     ]);
   };
+  // What the server holds, or is about to: a save is skipped when the text is already that.
+  const savedDescription = useRef(task.description ?? "");
+  useEffect(() => {
+    savedDescription.current = task.description ?? "";
+  }, [task.description]);
+  function saveDescription(markdown: string) {
+    if (markdown === savedDescription.current) return;
+    savedDescription.current = markdown;
+    patch.mutate({ description: markdown === "" ? null : markdown });
+  }
   const patch = useMutation({
     mutationFn: async (body: TaskPatch) => {
       const { response } = await api.PATCH("/api/tasks/{taskId}", {
@@ -322,6 +353,8 @@ function TaskBody({
     onMutate: () => setError(null),
     onSuccess: refresh,
     onError: async (e, body) => {
+      // A failed save is tried again by the next blur.
+      if ("description" in body) savedDescription.current = task.description ?? "";
       setError(
         e instanceof ApiError && e.status === 400 && "assigneeId" in body
           ? t("task.assigneeError")
@@ -459,27 +492,31 @@ function TaskBody({
             onKeyDown={titleKey}
             onBlur={commitTitle}
           />
-          <Description
-            key={descEpoch}
-            label={t("task.description")}
-            placeholder={t("task.descriptionPlaceholder")}
-            value={task.description ?? ""}
-            editable={canUpdate}
-            onChange={setDescription}
-            onCancel={() => {
-              setDescription(task.description ?? "");
-              setDescEpoch((n) => n + 1);
-            }}
-            onCommit={() => {
-              if (description !== (task.description ?? ""))
-                patch.mutate({ description: description === "" ? null : description });
-            }}
-          />
-          {task.parent === null && (
-            <SubtasksBlock task={task} workspaceId={workspaceId} projectId={projectId} />
-          )}
-          <RelationsBlock task={task} workspaceId={workspaceId} projectId={projectId} />
-          <ActivityTabs taskId={task.id} workspaceId={workspaceId} />
+          <AttachmentsProvider taskId={task.id} workspaceId={workspaceId} authorId={task.authorId}>
+            <Description
+              key={descEpoch}
+              label={t("task.description")}
+              placeholder={t("task.descriptionPlaceholder")}
+              value={task.description ?? ""}
+              editable={canUpdate}
+              onChange={setDescription}
+              onCancel={() => {
+                setDescription(task.description ?? "");
+                setDescEpoch((n) => n + 1);
+              }}
+              onCommit={() => saveDescription(description)}
+              onAttachmentInserted={(markdown) => {
+                setDescription(markdown);
+                saveDescription(markdown);
+              }}
+            />
+            <AttachmentsSection taskId={task.id} workspaceId={workspaceId} />
+            {task.parent === null && (
+              <SubtasksBlock task={task} workspaceId={workspaceId} projectId={projectId} />
+            )}
+            <RelationsBlock task={task} workspaceId={workspaceId} projectId={projectId} />
+            <ActivityTabs taskId={task.id} workspaceId={workspaceId} />
+          </AttachmentsProvider>
         </div>
         <div className="flex shrink-0 flex-col gap-1 border-t p-4 md:w-64 md:border-t-0 md:border-l md:overflow-y-auto">
           <PropertySelect

@@ -12,12 +12,17 @@ import { StrikethroughIcon } from "@animateicons/react/lucide/strikethrough-icon
 import type { Editor } from "@tiptap/react";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import type { ReactNode } from "react";
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useAttachments } from "@/features/attachments/attachments-context";
+import { uploadErrorMessage } from "@/features/attachments/upload-error-message";
 import { cn } from "@/lib/utils";
+import { AttachmentUpload, type UploadTarget } from "./attachment-upload";
 import { richTextExtensions, safeHref } from "./markdown";
 import { RICH_TEXT_CLASSES } from "./rich-text";
+import { uploadsPending } from "./upload-placeholders";
 
 export type RichTextEditorProps = {
   /** Initial Markdown. The editor is uncontrolled: remount it (`key`) to load another value. */
@@ -25,6 +30,10 @@ export type RichTextEditorProps = {
   onChange?: (md: string) => void;
   onSubmit?: (md: string) => void;
   onCancel?: () => void;
+  /** A pasted or dropped file has just been inserted; `md` is the Markdown of the editor at that moment. */
+  onAttachmentInserted?: (md: string) => void;
+  /** Whether a pasted or dropped file is still on its way. While it is, Ctrl+Enter does not submit. */
+  onUploadingChange?: (uploading: boolean) => void;
   placeholder: string;
   autoFocus?: boolean;
   ariaLabel: string;
@@ -155,30 +164,59 @@ export function RichTextEditor({
   onChange,
   onSubmit,
   onCancel,
+  onAttachmentInserted,
+  onUploadingChange,
   placeholder,
   autoFocus,
   ariaLabel,
 }: RichTextEditorProps) {
   const { t } = useTranslation();
-  const extensions = useMemo(
-    () =>
-      richTextExtensions({
-        placeholder,
-        checkboxLabel: (text) => t("richText.checkboxLabel", { text }),
-      }),
-    [placeholder, t],
-  );
-  const callbacks = useRef({ onChange, onSubmit, onCancel });
-  callbacks.current = { onChange, onSubmit, onCancel };
+  const { upload, uploadSource } = useAttachments();
+  // Read when a file arrives: the editor is created once, the context may change after.
+  const uploadTarget = useRef<UploadTarget | undefined>(undefined);
+  uploadTarget.current =
+    upload && uploadSource
+      ? {
+          upload,
+          source: uploadSource,
+          placeholderText: (name) => t("attachments.uploading", { name }),
+          onError: (error, file) =>
+            toast.error(uploadErrorMessage(error, t), { description: file.name }),
+        }
+      : undefined;
+  const callbacks = useRef({
+    onChange,
+    onSubmit,
+    onCancel,
+    onAttachmentInserted,
+    onUploadingChange,
+  });
+  callbacks.current = { onChange, onSubmit, onCancel, onAttachmentInserted, onUploadingChange };
+  const editorRef = useRef<Editor | null>(null);
+  const uploading = useRef(false);
   const initial = useRef(value);
   // Markdown as the editor first normalises it: an edit that comes back to it is reported as the original value.
   const normalised = useRef<string | null>(null);
-  const editorRef = useRef<Editor | null>(null);
-  const report = (e: Editor) => {
+  const report = useCallback((e: Editor) => {
     const md = e.getMarkdown();
     return md === normalised.current ? initial.current : md;
-  };
-
+  }, []);
+  const extensions = useMemo(
+    () => [
+      ...richTextExtensions({
+        placeholder,
+        checkboxLabel: (text) => t("richText.checkboxLabel", { text }),
+      }),
+      AttachmentUpload.configure({
+        target: () => uploadTarget.current,
+        onInserted: () => {
+          const e = editorRef.current;
+          if (e) callbacks.current.onAttachmentInserted?.(report(e));
+        },
+      }),
+    ],
+    [placeholder, t, report],
+  );
   const editor = useEditor({
     extensions,
     content: value,
@@ -207,7 +245,8 @@ export function RichTextEditor({
         if (!current) return false;
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
           event.preventDefault();
-          callbacks.current.onSubmit?.(report(current));
+          // A file still on its way would be left out of what is submitted.
+          if (!uploadsPending(current.state)) callbacks.current.onSubmit?.(report(current));
           return true;
         }
         return false;
@@ -218,6 +257,12 @@ export function RichTextEditor({
       normalised.current = e.getMarkdown();
     },
     onUpdate: ({ editor: e }) => callbacks.current.onChange?.(report(e)),
+    onTransaction: ({ editor: e }) => {
+      const pending = uploadsPending(e.state);
+      if (pending === uploading.current) return;
+      uploading.current = pending;
+      callbacks.current.onUploadingChange?.(pending);
+    },
   });
 
   return (

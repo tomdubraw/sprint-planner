@@ -14,5 +14,26 @@ services:
     ports:
       - "1025:1025"
       - "8025:8025"
+  minio:
+    image: cgr.dev/chainguard/minio@sha256:d55f7d1f66811a6c43e045dcbda56809e1d7517af3e873db801970799a4a30b1
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports:
+      - "59000:9000"
+      - "59001:9001"
+    volumes:
+      - miniodata:/data
+  minio-init:
+    image: cgr.dev/chainguard/minio-client@sha256:42e12600bb3c827e81f6d65edd19d1f627f781963c614061b8b00d4453b02a86
+    depends_on:
+      - minio
+    environment:
+      MC_HOST_local: http://minioadmin:minioadmin@minio:9000
+    # One-shot: creates the dev bucket named in .env.example (idempotent).
+    command: ["mb", "--ignore-existing", "local/attachments"]
+    restart: on-failure
 volumes:
   pgdata:
+  miniodata:

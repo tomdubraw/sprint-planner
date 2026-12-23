@@ -16,7 +16,9 @@ export type ActivityType =
   | "relation_added"
   | "relation_removed"
   | "field_value_changed"
-  | "comment_added";
+  | "comment_added"
+  | "attachment_added"
+  | "attachment_removed";
 
 export type ActivityEntry = {
   taskId: string;

@@ -38,7 +38,18 @@ Scores mesurés avec les seuls tests de chaque section : borne basse. Les mutant
 - `relations/service.ts:304` est tué par un test ajouté après la mesure (rejoué à la main) : 205/209.
 - Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 3.
 
-Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte).
+### Plan 4 (pièces jointes)
+
+| Lot | Périmètre | Mutants | Détectés avant | Détectés après | Cible | Durée (après) |
+|---|---|---|---|---|---|---|
+| `api-attachments` | file-type, service, garbage, disk-storage, routes (fichiers entiers) | 455 | 349 (76,7 %) | 426 (93,6 %) | 90 % | 16 min |
+| `web-attachments` | requêtes et plugin d'envoi (fichiers entiers), lignes du plan 4 dans `markdown.ts`, formatage des tailles | 430 | 293 (68,0 %) | 383 (89,1 %) | 80 % | 15 min |
+
+- Le pilote S3 (`s3-storage.ts`) est hors du lot. Il est testé contre MinIO par les tests communs aux deux pilotes (`storage.test.ts`, `describe.each`) et par `s3-storage.test.ts`, mais il n'a pas été muté.
+- `attachment-upload.ts:132` est tué par un cas ajouté après la mesure (rejoué à la main) : 384/430.
+- Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 4.
+
+Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte ; D1 et D2 corrigés).
 
 ## Méthode
 

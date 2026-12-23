@@ -404,7 +404,27 @@
     "saveError": "The comment could not be saved.",
     "deleteError": "The comment could not be deleted."
   },
+  "attachments": {
+    "title": "Attachments ({{count}})",
+    "attach": "Attach a file",
+    "uploading": "Uploading {{name}}…",
+    "openOriginal": "Open the original",
+    "deleted": "File deleted",
+    "source": { "description": "description", "comment": "comment" },
+    "size": { "b": "{{value}} B", "kb": "{{value}} KB", "mb": "{{value}} MB" },
+    "delete": "Delete {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "The file is removed for good. Texts that mention it will show \"File deleted\".",
+    "deleteCancel": "Cancel",
+    "deleteConfirm": "Delete",
+    "deleteError": "The file could not be deleted.",
+    "tooLarge": "The file exceeds 25 MB.",
+    "typeRefused": "This file type is not accepted.",
+    "uploadError": "The upload failed."
+  },
   "activity": {
+    "attachment_added": "{{actor}} attached {{filename}}",
+    "attachment_removed": "{{actor}} deleted the attachment {{filename}}",
     "someone": "a member",
     "superAdmin": "an administrator",
     "empty": "No history yet.",

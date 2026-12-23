@@ -225,7 +225,7 @@ describe("access hooks: messages, super-admin and presets", () => {
       server: { deps: { db: ctx.db } },
     } as unknown as FastifyRequest;
     await expect(hook(request, {} as FastifyReply)).rejects.toThrow(
-      "requireProject: route has no projectId/columnId/taskId/sprintId param",
+      "requireProject: route has no projectId/columnId/taskId/sprintId/attachmentId param",
     );
     const res = await get(root, "/test-noparam");
     expect(res.statusCode).toBe(500);

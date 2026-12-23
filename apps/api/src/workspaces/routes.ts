@@ -2,6 +2,7 @@ import { can } from "@sp/permissions";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { purgeStorageGarbage } from "../attachments/garbage";
 import { forbidden } from "../errors";
 import { requireWorkspace } from "../http/access";
 import { requireSession } from "../http/auth-hooks";
@@ -121,6 +122,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     { preHandler: requireWorkspace("workspace.delete"), schema: { params: idParams } },
     async (request, reply) => {
       await deleteWorkspace(app.deps.db, request.params.workspaceId);
+      await purgeStorageGarbage(app.deps.db, app.deps.storage, request.log);
       return reply.status(204).send();
     },
   );

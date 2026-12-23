@@ -165,3 +165,40 @@ export const comment = pgTable(
   },
   (t) => [index("comment_task_created_idx").on(t.taskId, t.createdAt, t.seq)],
 );
+
+export const ATTACHMENT_SOURCES = ["description", "comment"] as const;
+export const ATTACHMENT_KINDS = ["image", "pdf", "file"] as const;
+
+/**
+ * Pièce jointe d'une tâche. Rattachée à la tâche, pas à un commentaire : un fichier collé dans un
+ * commentaire pas encore envoyé n'a pas de commentaire. `storage_key` est générée par l'API.
+ */
+export const attachment = pgTable(
+  "attachment",
+  {
+    id: text("id").primaryKey(),
+    taskId: text("task_id")
+      .notNull()
+      .references(() => task.id, { onDelete: "cascade" }),
+    source: text("source", { enum: ATTACHMENT_SOURCES }).notNull(),
+    uploaderId: text("uploader_id")
+      .notNull()
+      .references(() => user.id),
+    filename: text("filename").notNull(),
+    kind: text("kind", { enum: ATTACHMENT_KINDS }).notNull(),
+    mimeType: text("mime_type").notNull(),
+    size: bigint("size", { mode: "number" }).notNull(),
+    storageKey: text("storage_key").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("attachment_task_created_idx").on(t.taskId, t.createdAt)],
+);
+
+/**
+ * Clés de fichiers dont la ligne `attachment` a disparu (suppression directe ou cascade).
+ * Alimentée par le déclencheur `attachment_to_garbage` ; l'API retire le fichier puis la clé.
+ */
+export const storageGarbage = pgTable("storage_garbage", {
+  storageKey: text("storage_key").primaryKey(),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+});

@@ -1,0 +1,3 @@
+# Run from apps/api. Plan 4: new files, mutated whole, with the attachment tests (they also assert the activity lines).
+# routes.ts carries the serving headers (disposition, CSP, cache, ETag) and the body drain after a refusal.
+api-attachments | src/attachments/file-type.ts,src/attachments/service.ts,src/attachments/garbage.ts,src/attachments/disk-storage.ts,src/attachments/routes.ts | src/attachments/*.test.ts

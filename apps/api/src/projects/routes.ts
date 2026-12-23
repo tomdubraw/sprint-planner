@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { purgeStorageGarbage } from "../attachments/garbage";
 import { requireProject, requireWorkspace } from "../http/access";
 import { createColumn, deleteColumn, listColumns, updateColumn } from "./columns-service";
 import {
@@ -100,6 +101,7 @@ export async function projectRoutes(root: FastifyInstance) {
     { preHandler: requireProject("project.delete"), schema: { params: projectParams } },
     async (request, reply) => {
       await deleteProject(app.deps.db, request.project.id);
+      await purgeStorageGarbage(app.deps.db, app.deps.storage, request.log);
       return reply.status(204).send();
     },
   );

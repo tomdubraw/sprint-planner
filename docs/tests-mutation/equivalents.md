@@ -84,3 +84,37 @@ Mesure `p3-after` : survivants restants après les tests ajoutés. Rejoués à l
 | `apps/api/src/sprints/service.ts:336` | ConditionalExpression → `true` | `destRow` n'est renseigné que pour une destination « sprint » : `null` sinon dans les deux cas |
 | `apps/api/src/views/service.ts:49` | ConditionalExpression → `false` | `byId.get(null)` vaut `undefined` comme la branche d'origine |
 | `apps/api/src/projects/columns-service.ts:99` | StringLiteral `"closedSprints"` → `""` | `appendTasks` ne compare le périmètre qu'à `"all"` : `""` prend la même branche |
+
+## Plan 4 (pièces jointes), 2026-12-21
+
+Survivants des mesures `p4-after` (API) et `p4-after2` (web). « Rejoué » : mutation appliquée à la main, tests du domaine relancés, source restauré et vérifié par `cmp`.
+
+| Mutant | Mutation | Pourquoi il est équivalent |
+|---|---|---|
+| `apps/api/src/attachments/file-type.ts:5`–`:18` (×14) | BooleanLiteral `true` → `false` des extensions refusées | `Object.hasOwn` ne teste que la présence de la clé : la valeur n'est jamais lue |
+| `apps/api/src/attachments/file-type.ts:44` | StringLiteral `""` → `"Stryker was here!"` | Les deux chaînes sont des extensions acceptées |
+| `apps/api/src/attachments/file-type.ts:74` (×4) | Conditions `"."` / `".."` | Les points finals sont déjà retirés : `.` et `..` ne peuvent pas arriver. Code retiré avec la correction de D1 ([to-decide.md](to-decide.md)) |
+| `apps/api/src/attachments/routes.ts:80` (×2) | `consumes` | Absent du document OpenAPI rendu, sans effet à l'exécution |
+| `apps/api/src/attachments/routes.ts:89` | `!Array.isArray(field)`, `field.type === "field"` → `true` | Toutes les branches finissent sur le même 400 |
+| `apps/api/src/attachments/routes.ts:113` | `stream.destroy()` supprimé | Le flux détaché par `unpipe` n'est plus jamais lu |
+| `apps/api/src/attachments/routes.ts:124`, `:147` | `schema: {}` | Les paramètres de chemin `z.string()` passent toujours ; swagger les déduit de l'URL |
+| `apps/api/src/attachments/disk-storage.ts:41` (×2) | `"EISDIR"` | `open()` sur un dossier réussit sous macOS et Linux ; le contrôle `isFile()` qui suit couvre le cas |
+| `apps/api/src/attachments/service.ts:188` (×2) | `if (!row)` après `insert … returning()` | Un insert d'une ligne la renvoie toujours |
+| `apps/web/src/api/queries/attachments.ts:103`, `:105` | Dépendances `[uploadAsync]`, `[removeAsync]` → `[]` | `mutateAsync` a une référence stable (rejoué : survit) |
+| `apps/web/src/components/rich-text/attachment-upload.ts:48`, `:51`, `:52`, `:59`, `:60`, `:78`, `:80`, `:201` | `?.`, `if (false)` sur des valeurs toujours présentes | Le schéma a toujours `paragraph`, `attachmentImage` et le lien ; l'état du plugin existe toujours ; un `TypeError` est capté par le `catch` voisin avec le même résultat |
+| `apps/web/src/components/rich-text/attachment-upload.ts:64` | `if (view.isDestroyed)` → `if (false)` | Rejoué : survit. Cause probable, non démontrée : un éditeur détruit n'a plus de texte provisoire, donc rien n'est inséré |
+| `apps/web/src/components/rich-text/attachment-upload.ts:92` | `if (node)` → `true` | `tr.insert(at, null)` ne fait rien |
+| `apps/web/src/components/rich-text/attachment-upload.ts:109` | `nextId++` → `nextId--` | Les identifiants restent uniques |
+| `apps/web/src/components/rich-text/attachment-upload.ts:140` (×2) | `!data &&`, `|| false` | Un presse-papiers absent donne une liste de fichiers vide, qui rend `[]` dans toutes les branches |
+| `apps/web/src/components/rich-text/attachment-upload.ts:156` | Nom d'extension `""` | Aucun effet observable |
+| `apps/web/src/components/rich-text/attachment-upload.ts:192`, `:206` | `return true` → `return false` | `preventDefault` déjà appelé : ProseMirror ignore un évènement déjà traité |
+| `apps/web/src/components/rich-text/attachment-upload.ts:36`, `:37` | Attributs du texte provisoire | `:36` est tué au rejeu (le test vérifie `contentEditable`) : attribution de couverture par test de Stryker, comme `markdown.ts:103` au plan 3. `:37` : classe de style |
+| `apps/web/src/components/rich-text/markdown.ts:114`, `:115`, `:117`, `:135`, `:155`, `:157`, `:160`, `:163`, `:176`, `:207`, `:210` | `?? []`, `?? ""`, `?.`, `tokens.length === 1` → `true` | Valeurs jamais nulles : `this.parent`, `token.tokens`, `node.attrs`, `src`, `href` existent toujours ; marked n'émet pas de paragraphe sans jeton |
+| `apps/web/src/components/rich-text/markdown.ts:126` | `atom: false` | Un nœud sans contenu est une feuille, donc un atome dans tous les cas |
+| `apps/web/src/components/rich-text/markdown.ts:136` | Attribut `alt` | TipTap lit déjà `alt` sur l'élément par défaut |
+| `apps/web/src/components/rich-text/markdown.ts:151`, `:173` | `{ as: "span" }` supprimé | Les vues de nœud en ligne et de marque sont des `span` par défaut |
+| `apps/web/src/components/rich-text/markdown.ts:156` | `id === null` → `false` | Le tokenizer n'émet un jeton image que pour un chemin de pièce jointe : l'id n'est jamais nul |
+| `apps/web/src/components/rich-text/markdown.ts:223` | `trailingNode: false` → `true` | Même cas que `markdown.ts:103` au plan 3 : tué au rejeu dans le plan 3, attribution de couverture de Stryker |
+| `apps/web/src/components/rich-text/markdown.ts:236` | `[]` → `["Stryker was here"]` | Sans placeholder, TipTap ignore la chaîne |
+
+`attachment-upload.ts:132` (regex `SINGLE_IMAGE`, `\s*` → `\S*` après `<meta>`) survivait à `p4-after2` : tué ensuite par un cas ajouté (blanc entre `<meta>` et `<img>`), rejoué à la main.

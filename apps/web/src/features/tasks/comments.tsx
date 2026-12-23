@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { UserAvatar } from "@/components/user-avatar";
 import { formatExact } from "@/lib/relative-time";
 import { useIconHover } from "@/lib/use-icon-hover";
+import { AttachmentsSource } from "../attachments/attachments-context";
 import { useCan } from "../permissions/use-can";
 import { FIELD_ATTR } from "./field-attr";
 import { useMemberName } from "./use-member-name";
@@ -74,6 +75,8 @@ function AddComment({ create }: { create: Mutations["create"] }) {
   // Bumped to remount the (uncontrolled) editor empty after a comment is sent.
   const [epoch, setEpoch] = useState(0);
   const [error, setError] = useState(false);
+  // A file pasted or dropped in the box is still on its way: a comment sent now would leave it out.
+  const [uploading, setUploading] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   // The new, empty editor mounted after a send takes the focus.
   const [focusNew, setFocusNew] = useState(false);
@@ -93,7 +96,7 @@ function AddComment({ create }: { create: Mutations["create"] }) {
   }, [refocus, create.isPending]);
 
   function submit(markdown: string) {
-    if (markdown.trim() === "" || create.isPending) return;
+    if (markdown.trim() === "" || create.isPending || uploading) return;
     setError(false);
     create.mutate(markdown, {
       onSuccess: () => {
@@ -112,19 +115,22 @@ function AddComment({ create }: { create: Mutations["create"] }) {
       {/* Inert while sending: text typed now would be wiped when the box is emptied. */}
       <div inert={create.isPending}>
         <Suspense fallback={editorFallback}>
-          <LazyRichTextEditor
-            key={epoch}
-            value=""
-            placeholder={t("comments.addPlaceholder")}
-            ariaLabel={t("comments.add")}
-            autoFocus={focusNew}
-            onChange={setDraft}
-            onSubmit={submit}
-            // Like the other fields: the first Escape leaves the box, the next one closes the panel.
-            onCancel={() => {
-              if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-            }}
-          />
+          <AttachmentsSource value="comment">
+            <LazyRichTextEditor
+              key={epoch}
+              value=""
+              placeholder={t("comments.addPlaceholder")}
+              ariaLabel={t("comments.add")}
+              autoFocus={focusNew}
+              onChange={setDraft}
+              onUploadingChange={setUploading}
+              onSubmit={submit}
+              // Like the other fields: the first Escape leaves the box, the next one closes the panel.
+              onCancel={() => {
+                if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+              }}
+            />
+          </AttachmentsSource>
         </Suspense>
       </div>
       {error && <ErrorText>{t("comments.saveError")}</ErrorText>}
@@ -132,7 +138,7 @@ function AddComment({ create }: { create: Mutations["create"] }) {
         <Button
           type="button"
           size="sm"
-          disabled={draft.trim() === "" || create.isPending}
+          disabled={draft.trim() === "" || create.isPending || uploading}
           onClick={() => submit(draft)}
         >
           {t("comments.send")}
@@ -233,15 +239,17 @@ function CommentItem({
         {editing ? (
           <div className="mt-1 flex flex-col gap-2" {...{ [FIELD_ATTR]: "" }}>
             <Suspense fallback={editorFallback}>
-              <LazyRichTextEditor
-                value={comment.body}
-                placeholder={t("comments.addPlaceholder")}
-                ariaLabel={t("comments.editLabel")}
-                autoFocus
-                onChange={setDraft}
-                onSubmit={save}
-                onCancel={() => setEditing(false)}
-              />
+              <AttachmentsSource value="comment">
+                <LazyRichTextEditor
+                  value={comment.body}
+                  placeholder={t("comments.addPlaceholder")}
+                  ariaLabel={t("comments.editLabel")}
+                  autoFocus
+                  onChange={setDraft}
+                  onSubmit={save}
+                  onCancel={() => setEditing(false)}
+                />
+              </AttachmentsSource>
             </Suspense>
             {error && <ErrorText>{error}</ErrorText>}
             <div className="flex justify-end gap-2">
