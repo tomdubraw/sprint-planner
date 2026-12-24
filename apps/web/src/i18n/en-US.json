@@ -231,7 +231,7 @@
     "createDescription": "The key prefixes task numbers (e.g. APP-12). It is suggested from the name."
   },
   "project": {
-    "liveDown": "The live connection is down: this page may not show the latest changes. Reconnecting…",
+    "offline": "The server is not responding: this page may not show the latest changes. Retrying…",
     "tabs": {
       "backlog": "Backlog",
       "board": "Board",

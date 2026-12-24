@@ -231,7 +231,7 @@
     "createDescription": "La clé préfixe les numéros de tâche (ex. APP-12). Elle est proposée à partir du nom."
   },
   "project": {
-    "liveDown": "La connexion en direct est coupée : cette page n'affiche peut-être pas les derniers changements. Reconnexion en cours…",
+    "offline": "Le serveur ne répond pas : cette page n'affiche peut-être pas les derniers changements. Nouvel essai en cours…",
     "tabs": {
       "backlog": "Backlog",
       "board": "Tableau",

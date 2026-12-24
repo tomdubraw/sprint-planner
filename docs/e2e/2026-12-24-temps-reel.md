@@ -19,7 +19,8 @@ Les délais sont mesurés entre la réponse de l'écriture et l'affichage chez l
 | Signal pendant un glisser-déposer | Rien ne bouge pendant 1,5 s ; mise à jour 94 ms après le dépôt, carte bien déplacée | |
 | Deux projets reliés | « Bloquée » apparaît dans l'autre projet, et disparaît quand la tâche bloquante est terminée | |
 | API arrêtée puis relancée | Écran conservé ; 4,1 s après la relance, le changement fait pendant la panne est affiché, et les signaux reprennent | |
-| Avertissement de connexion perdue (en-US, clair, 1365 px) | Affiché 10,1 s après l'arrêt de l'API, retiré 1,6 s après sa relance ; page conservée | |
+| Tous les WebSockets refusés par un proxy local (en-US, clair, 1365 px) | Deux changements de l'autre affichés en 2,4 s et 10,6 s, sans avertissement | |
+| Puis API arrêtée et relancée | Avertissement affiché en 4,7 s, page conservée ; retiré 8,1 s après la relance | |
 | Projet renommé | Barre latérale de l'autre à jour en 431 ms | |
 | Accès au projet retiré, membre retiré | « Introuvable » en 177 ms ; tâches effacées en 50 ms | `tr-acces-retire-fr` |
 | Compte désactivé | Retour à la page de connexion en 101 ms | |

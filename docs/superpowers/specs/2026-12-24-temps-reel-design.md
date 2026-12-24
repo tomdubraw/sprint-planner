@@ -25,7 +25,7 @@ Deux personnes sur le même projet voient le même état sans recharger, et pers
 |---|---|---|
 | **Signal sans contenu, relecture par l'API** (retenue) | Aucun contrôle d'accès à réécrire : la relecture passe par les routes existantes. Aucun contenu ne peut fuir. | Une relecture par changement et par personne connectée au projet |
 | Données complètes dans l'événement | Pas de relecture | Chaque événement doit être filtré par destinataire (relations, projets masqués) ; deux chemins de données à garder identiques |
-| Interrogation périodique | Rien côté serveur | Délai, charge constante, pas de coupure immédiate |
+| Interrogation périodique (gardée en secours) | Rien côté serveur | Délai, charge constante, pas de coupure immédiate |
 
 ## Serveur
 
@@ -45,7 +45,8 @@ Deux personnes sur le même projet voient le même état sans recharger, et pers
 - Un signal invalide les requêtes affichées, au plus une fois toutes les 500 ms. Rien n'est relu pendant un glisser-déposer, pendant une écriture en cours, ni dans un onglet caché (une relecture prolonge la session) : la relecture attend la fin.
 - Connexion perdue : nouvel essai après 1 s, puis le double jusqu'à 30 s, avec une part aléatoire. Au retour, tout est relu. Codes `4401` et `4404` : pas de nouvel essai, relecture immédiate de la page et de la session, qui mène à l'écran existant.
 - Une relecture ratée ne remplace jamais un écran déjà affiché par une erreur.
-- Sans connexion depuis 10 s, un avertissement discret dit que la page n'est peut-être plus à jour ; il disparaît à la reconnexion. Sans temps réel, l'application marche comme avant.
+- Le WebSocket n'est pas indispensable : sans connexion depuis 10 s (proxy qui le bloque, coupure), la page est relue toutes les 15 s, avec les mêmes pauses qu'un signal, jusqu'à la reconnexion. Un retrait d'accès y est alors vu en 15 s au plus dans un onglet visible.
+- Un avertissement discret n'apparaît que si ces relectures échouent aussi (serveur injoignable, navigateur hors ligne).
 
 ## Description et titre
 
@@ -67,5 +68,5 @@ Deux personnes sur le même projet voient le même état sans recharger, et pers
 | 5 | Numéro de version obligatoire avec la description | Facultatif : un client pourrait écraser sans le savoir | Faible |
 | 6 | Encart avec deux actions, fusion à la main | Comparaison ligne à ligne | Moyen |
 | 7 | Texte en conflit gardé en mémoire | Gardé dans le navigateur | Faible |
-| 8 | Avertissement après 10 s sans connexion (décision de Thomas) | Aucun indicateur | Faible |
+| 8 | Sans WebSocket : relecture toutes les 15 s, avertissement seulement si le serveur ne répond pas (décision de Thomas) | Server-Sent Events ; avertissement dès la perte du WebSocket | Faible |
 | 9 | Session revérifiée toutes les 30 s : une déconnexion ou une réinitialisation de mot de passe peut mettre 30 s à couper le flux. Un retrait d'accès est immédiat. | Coupure immédiate partout | Faible |

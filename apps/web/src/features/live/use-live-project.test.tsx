@@ -1,5 +1,10 @@
 import { setImmediate as nextMacrotask } from "node:timers/promises";
-import { MutationObserver, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  MutationObserver,
+  QueryClient,
+  QueryClientProvider,
+  QueryObserver,
+} from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { type ReactNode, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -169,6 +174,7 @@ describe("useLiveProject", () => {
   it("holds the refresh during a drag, and the drop's write keeps holding it", async () => {
     const spy = vi.spyOn(client, "invalidateQueries");
     const view = mount(true);
+    act(() => FakeWebSocket.last.open());
     await signal({ type: "project" });
     await tick(5000);
     expect(spy).not.toHaveBeenCalled();
@@ -430,6 +436,76 @@ describe("useLiveProject", () => {
     act(() => FakeWebSocket.last.drop(1006));
     await tick(0);
     expect(invalidated()).toEqual(["board", "me"]);
+  });
+
+  /** Runs `ms` and returns how many times the whole page was refreshed meanwhile. */
+  async function refreshesDuring(ms: number) {
+    const spy = vi.spyOn(client, "invalidateQueries");
+    await tick(ms);
+    const count = spy.mock.calls.filter(([f]) => Object.keys(f ?? {}).length === 0).length;
+    spy.mockRestore();
+    return count;
+  }
+
+  it("without a connection, refreshes everything after 10 s then every 15 s, until it opens", async () => {
+    mount();
+    expect(await refreshesDuring(9_999)).toBe(0);
+    // The refresh itself is a timer set by the poll: 1 ms later.
+    expect(await refreshesDuring(2)).toBe(1);
+    expect(await refreshesDuring(14_998)).toBe(0);
+    expect(await refreshesDuring(2)).toBe(1);
+    expect(await refreshesDuring(30_000)).toBe(2);
+    act(() => FakeWebSocket.last.open());
+    expect(await refreshesDuring(60_000)).toBe(0);
+  });
+
+  it("without a connection, a hidden tab or a write holds the refreshes, then one catches up", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    mount();
+    expect(await refreshesDuring(60_000)).toBe(0);
+    visibility.mockReturnValue("visible");
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(await refreshesDuring(0)).toBe(1);
+    const finish = startWrite();
+    expect(await refreshesDuring(14_000)).toBe(0);
+    expect(await refreshesDuring(14_000)).toBe(0);
+    await finish();
+    expect(await refreshesDuring(0)).toBe(1);
+  });
+
+  it("without a connection, a read slower than the refresh interval still completes", async () => {
+    // Only a query that already holds data has its running read cancelled by a refresh.
+    client.setQueryData(["projects", "p1"], "cached");
+    let reads = 0;
+    const observer = new QueryObserver(client, {
+      queryKey: ["projects", "p1"],
+      staleTime: Number.POSITIVE_INFINITY,
+      queryFn: async () => {
+        const read = ++reads;
+        await new Promise((resolve) => setTimeout(resolve, 20_000));
+        return `read ${read}`;
+      },
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    mount();
+    // Attempts are refused too, as a proxy that blocks WebSockets does.
+    act(() => FakeWebSocket.last.drop(1006));
+    await tick(10_000);
+    const slow = reads;
+    for (let i = 0; i < 4; i++) {
+      await tick(5_000);
+      act(() => FakeWebSocket.last.drop(1006));
+    }
+    await tick(1_000);
+    expect(client.getQueryData(["projects", "p1"])).toBe(`read ${slow}`);
+    unsubscribe();
+  });
+
+  it("without a connection, nothing is refreshed after leaving the page", async () => {
+    const view = mount();
+    await tick(10_000);
+    view.unmount();
+    expect(await refreshesDuring(60_000)).toBe(0);
   });
 
   it("holds that refresh while the tab is hidden", async () => {

@@ -1,3 +1,4 @@
+import { onlineManager } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -152,7 +153,37 @@ describe("project layout", () => {
     expect(screen.getByRole("heading", { name: /App/ })).toBeInTheDocument();
   });
 
-  it("warns once the live connection has been down for 10 s, until it is back", async () => {
+  it("without a live connection, shows the others' changes and warns only while the API does not answer", async () => {
+    let name = "App";
+    let status = 200;
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json({ ...project, name }, { status })),
+    );
+    await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    act(() => FakeWebSocket.last.open());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      act(() => FakeWebSocket.last.drop(1006));
+      // No later attempt ever opens, as behind a proxy that blocks WebSockets.
+      name = "Renamed";
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(await screen.findByRole("heading", { name: /Renamed/ })).toBeInTheDocument();
+      expect(screen.queryByText(en.project.offline)).not.toBeInTheDocument();
+      status = 502;
+      act(() => vi.advanceTimersByTime(15_000));
+      expect(await screen.findByText(en.project.offline)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: /Renamed/ })).toBeInTheDocument();
+      status = 200;
+      act(() => vi.advanceTimersByTime(15_000));
+      await waitFor(() => expect(screen.queryByText(en.project.offline)).not.toBeInTheDocument());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("warns when the browser itself is offline, where reads wait instead of failing", async () => {
     server.use(
       ...capabilityHandlers("reader"),
       http.get("/api/projects/p1", () => HttpResponse.json(project)),
@@ -160,18 +191,32 @@ describe("project layout", () => {
     await renderApp("/p/p1/backlog");
     await screen.findByRole("heading", { name: /App/ });
     act(() => FakeWebSocket.last.open());
-    vi.useFakeTimers();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       act(() => FakeWebSocket.last.drop(1006));
-      act(() => vi.advanceTimersByTime(9_999));
-      expect(screen.queryByText(en.project.liveDown)).not.toBeInTheDocument();
-      act(() => vi.advanceTimersByTime(1));
-      expect(screen.getByText(en.project.liveDown)).toBeInTheDocument();
-      act(() => FakeWebSocket.last.open());
-      expect(screen.queryByText(en.project.liveDown)).not.toBeInTheDocument();
+      act(() => onlineManager.setOnline(false));
+      act(() => vi.advanceTimersByTime(10_000));
+      expect(await screen.findByText(en.project.offline)).toBeInTheDocument();
     } finally {
+      act(() => onlineManager.setOnline(true));
       vi.useRealTimers();
     }
+  });
+
+  it("does not warn for one failed read while the live connection is up", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    const { queryClient } = await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    act(() => FakeWebSocket.last.open());
+    server.use(http.get("/api/projects/p1", () => HttpResponse.json({}, { status: 500 })));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["projects", "p1"] }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["projects", "p1"])?.status).toBe("error"),
+    );
+    expect(screen.queryByText(en.project.offline)).not.toBeInTheDocument();
   });
 
   it("opens no live connection for a project that is not found", async () => {

@@ -8,6 +8,8 @@ import { type LiveMessage, openLive } from "./live-connection";
 const THROTTLE_MS = 500;
 /** After a revocation the connection reopens no sooner than this after the previous opening attempt. */
 const REOPEN_MS = 10_000;
+/** Without a connection (a proxy that blocks WebSockets), the page is read again this often. */
+const POLL_MS = 15_000;
 
 /** Drag owners that currently hold the refreshes back (a refetch would make the dragged card jump). */
 let pauses = 0;
@@ -50,7 +52,7 @@ function filtersFor(message: LiveMessage, projectId: string): InvalidateQueryFil
 /**
  * Keeps the project page's queries fresh from the API's live signals (one connection per page).
  * Pass `enabled: false` while the project is unknown or gone: nothing connects.
- * Returns true while the connection has been missing for too long: the page may be out of date.
+ * Without a connection the page is refreshed on a timer instead; returns true meanwhile.
  */
 export function useLiveProject(projectId: string, enabled = true) {
   const client = useQueryClient();
@@ -63,9 +65,12 @@ export function useLiveProject(projectId: string, enabled = true) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastFlush = Number.NEGATIVE_INFINITY;
     let checkSession = false;
+    let missing = false;
+    let pollDue = false;
     let revoked = false;
     let startedAt = 0;
     let reopenTimer: ReturnType<typeof setTimeout> | undefined;
+    let pollTimer: ReturnType<typeof setInterval> | undefined;
     let stop: (() => void) | undefined;
     // A refetch renews the login session: a forgotten hidden tab must be left to expire.
     const blocked = () =>
@@ -79,6 +84,9 @@ export function useLiveProject(projectId: string, enabled = true) {
       const filters = [...pending.values()];
       pending.clear();
       const refreshes = filters.map((filter) => client.invalidateQueries(filter));
+      // A read slower than the interval must finish: a poll never cancels it, unlike a signal of a change.
+      if (pollDue) refreshes.push(client.invalidateQueries({}, { cancelRefetch: false }));
+      pollDue = false;
       if (!checkSession) return;
       checkSession = false;
       // A refused handshake may mean the session is gone: the read of it tells.
@@ -96,11 +104,25 @@ export function useLiveProject(projectId: string, enabled = true) {
       timer ??= setTimeout(flush, Math.max(0, lastFlush + THROTTLE_MS - Date.now()));
     }
     function resume() {
-      if (pending.size > 0 && !blocked()) schedule();
+      if ((pending.size > 0 || pollDue) && !blocked()) schedule();
     }
     function add(...filters: InvalidateQueryFilters[]) {
       for (const filter of filters) pending.set(JSON.stringify(filter), filter);
       schedule();
+    }
+
+    function poll() {
+      checkSession = true;
+      pollDue = true;
+      schedule();
+    }
+    function onDown(value: boolean) {
+      missing = value;
+      setDown(value);
+      clearInterval(pollTimer);
+      if (!missing) return;
+      poll();
+      pollTimer = setInterval(poll, POLL_MS);
     }
 
     resumeListeners.add(resume);
@@ -113,6 +135,8 @@ export function useLiveProject(projectId: string, enabled = true) {
         // An empty filter matches every query.
         onReconnect: () => add({}),
         onRefused: () => {
+          // The polls already read the session and the project.
+          if (missing) return;
           checkSession = true;
           add({ queryKey: ["projects", projectId] }, { queryKey: ["me"] });
         },
@@ -122,7 +146,7 @@ export function useLiveProject(projectId: string, enabled = true) {
           void client.invalidateQueries({ queryKey: ["workspaces"] });
           if (code === 4401) endSession();
         },
-        onDown: setDown,
+        onDown,
       });
     }
     // Once the project can be read again (signed in elsewhere, access restored), listen again.
@@ -138,7 +162,7 @@ export function useLiveProject(projectId: string, enabled = true) {
     start();
     return () => {
       stop?.();
-      setDown(false);
+      onDown(false);
       unwatch();
       clearTimeout(reopenTimer);
       unsubscribe();

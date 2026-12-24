@@ -124,6 +124,8 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
     projectId,
     !project.isPending && !(project.error instanceof ApiError && project.error.status === 404),
   );
+  // Without the live connection the page polls: only a read that fails, or waits for the network, is a problem.
+  const offline = liveDown && (project.isRefetchError || project.fetchStatus === "paused");
 
   // A project that is gone is gone even if its data is still cached.
   if (project.error instanceof ApiError && project.error.status === 404)
@@ -151,9 +153,9 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
         <div ref={setSlot} className="flex flex-wrap items-center gap-3 max-md:w-full" />
       </div>
       <div aria-live="polite">
-        {liveDown && (
+        {offline && (
           <p className="mx-6 mt-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-            {t("project.liveDown")}
+            {t("project.offline")}
           </p>
         )}
       </div>
