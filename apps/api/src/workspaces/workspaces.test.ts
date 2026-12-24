@@ -94,7 +94,9 @@ describe("workspaces, members and ownership", () => {
     const a = await setup();
     const b = await setup();
     const mine = await call(a.cookies.editor, "GET", "/api/workspaces");
-    expect(mine.json()).toEqual([{ id: a.id, name: expect.any(String), roleKey: "editor" }]);
+    expect(mine.json()).toEqual([
+      { id: a.id, name: expect.any(String), roleKey: "editor", roleName: "Éditeur" },
+    ]);
     const all = await call(root, "GET", "/api/workspaces");
     const ids = (all.json() as { id: string }[]).map((w) => w.id);
     expect(ids).toEqual(expect.arrayContaining([a.id, b.id]));

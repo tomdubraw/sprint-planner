@@ -8,15 +8,19 @@ import {
   redirect,
 } from "@tanstack/react-router";
 import { ApiError } from "./api/client";
+import { AdminPage } from "./features/admin/admin-page";
 import { AcceptInvitationPage } from "./features/auth/accept-invitation-page";
+import { ForgotPasswordPage } from "./features/auth/forgot-password-page";
 import { LoginPage } from "./features/auth/login-page";
 import { meQuery } from "./features/auth/me";
+import { ResetPasswordPage } from "./features/auth/reset-password-page";
 import { BacklogPage } from "./features/backlog/backlog-page";
 import { BoardPage } from "./features/board/board-page";
 import { LabelsPage } from "./features/labels/labels-page";
 import { MembersPage } from "./features/members/members-page";
 import { ProjectLayout } from "./features/projects/project-layout";
 import { ProjectSettingsPage } from "./features/settings/project-settings-page";
+import { WorkspaceSettingsPage } from "./features/settings/workspace-settings-page";
 import { AppShell } from "./features/shell/app-shell";
 import { LAST_WORKSPACE_KEY } from "./features/shell/use-current-workspace";
 import { workspacesQuery } from "./features/workspaces/queries";
@@ -26,10 +30,36 @@ import { WorkspacePage } from "./features/workspaces/workspace-page";
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {
   const rootRoute = createRootRoute({ component: Outlet });
 
+  const flag = (name: string) => (search: Record<string, unknown>) =>
+    search[name] === true ? { [name]: true as const } : {};
+
   const loginRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/login",
-    component: LoginPage,
+    validateSearch: flag("reset") as (s: Record<string, unknown>) => { reset?: true },
+    component: function LoginRoute() {
+      return <LoginPage reset={loginRoute.useSearch().reset === true} />;
+    },
+  });
+
+  const forgotPasswordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/forgot-password",
+    validateSearch: (search: Record<string, unknown>): { email?: string } =>
+      typeof search.email === "string" && search.email !== "" ? { email: search.email } : {},
+    component: function ForgotPasswordRoute() {
+      return <ForgotPasswordPage email={forgotPasswordRoute.useSearch().email} />;
+    },
+  });
+
+  // Public, and usable while signed in: it sits outside the auth guard.
+  const resetPasswordRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reset-password/$token",
+    component: function ResetPasswordRoute() {
+      const { token } = resetPasswordRoute.useParams();
+      return <ResetPasswordPage key={token} token={token} />;
+    },
   });
 
   const invitationRoute = createRoute({
@@ -62,9 +92,6 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     },
   });
 
-  const flag = (name: string) => (search: Record<string, unknown>) =>
-    search[name] === true ? { [name]: true as const } : {};
-
   // `/` goes to the last visited workspace if it is still accessible, else to the only one;
   // otherwise it shows the list.
   const indexRoute = createRoute({
@@ -86,6 +113,17 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     path: "/workspaces",
     validateSearch: flag("create") as (s: Record<string, unknown>) => { create?: true },
     component: WorkspaceListPage,
+  });
+
+  // The console is for super-admins; anyone else goes home before any /api/admin call is made.
+  const adminRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/admin",
+    beforeLoad: async () => {
+      const me = await queryClient.ensureQueryData(meQuery);
+      if (!me.isSuperAdmin) throw redirect({ to: "/" });
+    },
+    component: AdminPage,
   });
 
   const workspaceRoute = createRoute({
@@ -114,6 +152,15 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     component: function LabelsRoute() {
       const { workspaceId } = labelsRoute.useParams();
       return <LabelsPage workspaceId={workspaceId} />;
+    },
+  });
+
+  const workspaceSettingsRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/w/$workspaceId/settings",
+    component: function WorkspaceSettingsRoute() {
+      const { workspaceId } = workspaceSettingsRoute.useParams();
+      return <WorkspaceSettingsPage workspaceId={workspaceId} />;
     },
   });
 
@@ -166,13 +213,17 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
 
   const routeTree = rootRoute.addChildren([
     loginRoute,
+    forgotPasswordRoute,
+    resetPasswordRoute,
     invitationRoute,
     authedRoute.addChildren([
       indexRoute,
       workspacesRoute,
+      adminRoute,
       workspaceRoute,
       membersRoute,
       labelsRoute,
+      workspaceSettingsRoute,
       projectRoute.addChildren([projectIndexRoute, backlogRoute, boardRoute, settingsRoute]),
     ]),
   ]);

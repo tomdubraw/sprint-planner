@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { once } from "node:events";
 import pg from "pg";
 import { inject } from "vitest";
 import { createDb, type Db } from "../client";
@@ -26,12 +27,17 @@ export async function getTestDb(): Promise<TestDb> {
   u.pathname = `/${name}`;
   const url = u.toString();
   const db = createDb(url);
+  let open = 0;
+  db.$client.on("connect", () => open++);
+  db.$client.on("remove", () => open--);
 
   return {
     db,
     url,
     async close() {
       await db.$client.end();
+      // `end()` rend la main avant la fermeture réelle des connexions, que le DROP forcé couperait.
+      while (open > 0) await once(db.$client, "remove");
       const a = new pg.Client({ connectionString: adminUrl });
       await a.connect();
       try {

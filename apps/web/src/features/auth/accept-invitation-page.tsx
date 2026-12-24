@@ -14,7 +14,7 @@ import { SignInForm } from "./sign-in-form";
 const MIN_PASSWORD = 8;
 
 export function AcceptInvitationPage({ token }: { token: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const invitation = useQuery({
@@ -39,16 +39,18 @@ export function AcceptInvitationPage({ token }: { token: string }) {
     if (status === 410) return t("invitation.expired");
     if (status === 404) return t("invitation.notFound");
     if (status === 403) return t("invitation.wrongAccount");
+    if (status === 409) return t("invitation.alreadyMember");
     return t("common.error");
   }
 
   async function accept(body: { name?: string; password?: string }) {
+    const locale = i18n.language === "fr-FR" ? "fr-FR" : "en-US";
     setPending(true);
     setError(null);
     try {
       const { response } = await api.POST("/api/invitations/{token}/accept", {
         params: { path: { token } },
-        body,
+        body: { ...body, locale },
       });
       if (!response.ok) {
         setError(errorKey(response.status));

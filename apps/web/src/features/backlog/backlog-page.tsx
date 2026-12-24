@@ -362,7 +362,11 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     <div className="flex flex-col gap-4">
       <ProjectHeaderActions>
         <TaskFilters
-          members={(members.data ?? []).map((member) => ({ id: member.userId, name: member.name }))}
+          members={(members.data ?? []).map((member) => ({
+            id: member.userId,
+            name: member.name,
+            disabled: member.disabled,
+          }))}
           value={filter}
           onChange={setFilter}
         />

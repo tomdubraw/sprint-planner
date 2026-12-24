@@ -37,6 +37,8 @@ function Crumbs() {
         </Link>
       ),
     });
+  } else if (pathname === "/admin") {
+    trail.push({ key: "admin", label: t("shell.administration") });
   } else if (!workspaceId) {
     trail.push({ key: "root", label: t("workspaces.title") });
   }
@@ -52,6 +54,8 @@ function Crumbs() {
     });
   } else if (workspaceId && pathname.endsWith("/members")) {
     trail.push({ key: "members", label: t("shell.members") });
+  } else if (workspaceId && pathname.endsWith("/settings") && pathname.startsWith("/w/")) {
+    trail.push({ key: "settings", label: t("shell.settings") });
   }
 
   return (

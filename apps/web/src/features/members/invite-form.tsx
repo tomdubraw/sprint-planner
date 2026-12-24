@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type RefObject, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -13,9 +13,10 @@ import {
 import { Label } from "@/components/ui/label";
 import { ApiError, api } from "../../api/client";
 import { invitationsQuery } from "../../api/queries/members";
+import { isStaleDataError, rolesQuery } from "../../api/queries/roles";
 import { ErrorText, Field } from "../../components/field";
 import { AccessPicker, type AccessValue } from "./access-picker";
-import { ASSIGNABLE_ROLES, RoleSelect } from "./role-select";
+import { defaultInviteRole, RoleSelect } from "./role-select";
 
 export function InviteDialog({
   workspaceId,
@@ -40,7 +41,10 @@ export function InviteDialog({
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [email, setEmail] = useState("");
-  const [roleKey, setRoleKey] = useState<string>(ASSIGNABLE_ROLES[2]);
+  const roles = useQuery(rolesQuery(workspaceId));
+  const [chosenRole, setRoleKey] = useState("");
+  // Until the person picks one: Reader, or the first role the caller may assign.
+  const roleKey = chosenRole || defaultInviteRole(roles.data ?? []);
   const [chosen, setChosen] = useState<AccessValue>("all");
   // A limited actor never invites to "all projects": it starts from an empty selection.
   const access: AccessValue = limited && chosen === "all" ? [] : chosen;
@@ -58,6 +62,12 @@ export function InviteDialog({
       setChosen("all");
       onOpenChange(false);
       await queryClient.invalidateQueries({ queryKey: invitationsQuery(workspaceId).queryKey });
+    },
+    // The chosen role may be gone or no longer assignable: reload the list so a retry can differ.
+    onError: async (error) => {
+      if (isStaleDataError(error)) {
+        await queryClient.invalidateQueries({ queryKey: rolesQuery(workspaceId).queryKey });
+      }
     },
   });
 
@@ -94,10 +104,12 @@ export function InviteDialog({
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={roleId}>{t("members.invite.role")}</Label>
             <RoleSelect
+              workspaceId={workspaceId}
               id={roleId}
               label={t("members.invite.role")}
               value={roleKey}
               onChange={setRoleKey}
+              listCurrent={false}
               className="w-full"
             />
           </div>
@@ -112,7 +124,7 @@ export function InviteDialog({
             <Button type="button" variant="outline" onClick={() => close(false)}>
               {t("members.cancel")}
             </Button>
-            <Button type="submit" disabled={invite.isPending}>
+            <Button type="submit" disabled={invite.isPending || roleKey === ""}>
               {t("members.invite.submit")}
             </Button>
           </DialogFooter>

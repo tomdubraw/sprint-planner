@@ -1,4 +1,4 @@
-import { can, type Permission } from "@sp/permissions";
+import { can, type Grants, type Permission } from "@sp/permissions";
 import { useQuery } from "@tanstack/react-query";
 import { capabilitiesQuery } from "../../api/queries/capabilities";
 import { meQuery } from "../auth/me";
@@ -17,4 +17,10 @@ export function useCan(workspaceId: string) {
   const actorId = me.data?.id;
   return (permission: Permission, target?: { authorId: string }): boolean =>
     can(grants, permission, target && actorId ? { actorId, authorId: target.authorId } : undefined);
+}
+
+/** The caller's grants in this workspace; empty until loaded. */
+export function useGrants(workspaceId: string): Grants {
+  const capabilities = useQuery(capabilitiesQuery(workspaceId));
+  return (capabilities.data?.grants ?? {}) as Grants;
 }

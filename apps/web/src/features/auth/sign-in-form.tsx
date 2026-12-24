@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorText, Field, SubmitButton } from "../../components/field";
@@ -5,9 +6,12 @@ import { signIn } from "./auth-client";
 
 export function SignInForm({
   email: fixedEmail,
+  forgotPasswordLink = false,
   onSignedIn,
 }: {
   email?: string;
+  /** Shown on the login page only: the invitation page must not be left behind. */
+  forgotPasswordLink?: boolean;
   onSignedIn: () => Promise<void>;
 }) {
   const { t } = useTranslation();
@@ -21,8 +25,9 @@ export function SignInForm({
     setPending(true);
     setError(null);
     try {
-      if (await signIn(email, password)) await onSignedIn();
-      else setError(t("auth.login.invalid"));
+      const result = await signIn(email, password);
+      if (result === "ok") await onSignedIn();
+      else setError(t(result === "disabled" ? "auth.login.disabled" : "auth.login.invalid"));
     } catch {
       setError(t("common.error"));
     } finally {
@@ -47,6 +52,15 @@ export function SignInForm({
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      {forgotPasswordLink && (
+        <Link
+          to="/forgot-password"
+          search={email.trim() === "" ? {} : { email: email.trim() }}
+          className="self-start text-sm text-muted-foreground underline-offset-4 hover:underline"
+        >
+          {t("auth.login.forgot")}
+        </Link>
+      )}
       {error && <ErrorText>{error}</ErrorText>}
       <SubmitButton disabled={pending} className="w-full">
         {t("auth.login.submit")}

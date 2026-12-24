@@ -121,5 +121,25 @@ describe("assignment needs a membership", () => {
       });
       expect(create.statusCode).toBe(400);
     });
+
+    it("refuses a member whose account is disabled, on creation and on update, with its message", async () => {
+      const s = await setup();
+      const m = await s.member("editor");
+      await ctx.db
+        .update(schema.user)
+        .set({ disabledAt: new Date() })
+        .where(eq(schema.user.id, m.user.id));
+      const task = await s.mkTask(s.web.id, "t");
+      const expected = [400, "Assignee account is disabled"];
+      const patched = await call(s.cookie, "PATCH", `/api/tasks/${task.id}`, {
+        assigneeId: m.user.id,
+      });
+      expect([patched.statusCode, patched.json().error.message]).toEqual(expected);
+      const created = await call(s.cookie, "POST", `/api/projects/${s.web.id}/tasks`, {
+        title: "x",
+        assigneeId: m.user.id,
+      });
+      expect([created.statusCode, created.json().error.message]).toEqual(expected);
+    });
   });
 });

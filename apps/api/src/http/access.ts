@@ -1,5 +1,12 @@
 import { type Db, schema } from "@sp/db";
-import { BUILT_IN_ROLES, can, type Grants, type Permission, validateGrants } from "@sp/permissions";
+import {
+  BUILT_IN_ROLES,
+  can,
+  covers,
+  type Grants,
+  type Permission,
+  validateGrants,
+} from "@sp/permissions";
 import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { badRequest, forbidden, notFound } from "../errors";
@@ -108,6 +115,15 @@ export function assertCan(m: Membership, permission: Permission, authorId?: stri
     authorId === undefined ? undefined : { actorId: m.userId, authorId },
   );
   if (!ok) throw forbidden("Missing permission");
+}
+
+export function coversGrants(actor: Membership, target: unknown): boolean {
+  return covers(actor.grants, validateGrants(target));
+}
+
+/** Plafond : un acteur n'accorde, ne modifie ni ne retire que des droits qu'il détient lui-même. */
+export function assertCoversGrants(actor: Membership, target: unknown) {
+  if (!coversGrants(actor, target)) throw forbidden("Missing permission");
 }
 
 export function canSeeProject(m: Membership, projectId: string): boolean {

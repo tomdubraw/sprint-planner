@@ -7,7 +7,7 @@ import { AppError, gone } from "../errors";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
 import { loadMembership, requireProject, requireWorkspace } from "./access";
-import { toHeaders } from "./auth-hooks";
+import { type SessionUser, toHeaders } from "./auth-hooks";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 
@@ -15,7 +15,7 @@ describe("access hooks: messages, super-admin and presets", () => {
   let ctx: Ctx;
   let root: string;
   let n = 0;
-  let presetUser: { id: string; email: string; name: string; image: null; isSuperAdmin: boolean };
+  let presetUser: SessionUser;
 
   beforeAll(async () => {
     ctx = await createTestContext();
@@ -239,6 +239,7 @@ describe("access hooks: messages, super-admin and presets", () => {
       name: "o",
       image: null,
       isSuperAdmin: false,
+      locale: null,
     };
     const ws = await get(undefined, `/test-preset-ws/${s.ws}`);
     expect(ws.statusCode).toBe(200);

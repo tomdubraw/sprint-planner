@@ -2,7 +2,8 @@ import { LanguagesIcon } from "@animateicons/react/lucide/languages-icon";
 import { LogOutIcon } from "@animateicons/react/lucide/log-out-icon";
 import { SunMoonIcon } from "@animateicons/react/lucide/sun-moon-icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ShieldIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,10 +18,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
-import { LANGUAGES, type Language, setLanguage } from "../../i18n";
+import { LANGUAGES, type Language } from "../../i18n";
 import { THEMES, type Theme, useTheme } from "../../theme/theme-provider";
 import { signOut } from "../auth/auth-client";
 import { meQuery } from "../auth/me";
+import { useChooseLanguage } from "../auth/use-profile-language";
 
 function IconMenuTrigger({ label, Icon }: { label: string; Icon: typeof SunMoonIcon }) {
   const { ref, triggerProps } = useIconHover();
@@ -60,13 +62,14 @@ export function ThemeMenu() {
 
 export function LanguageMenu() {
   const { t, i18n } = useTranslation();
+  const choose = useChooseLanguage();
   return (
     <DropdownMenu>
       <IconMenuTrigger label={t("header.language")} Icon={LanguagesIcon} />
       <DropdownMenuContent align="end">
         <DropdownMenuRadioGroup
           value={i18n.language}
-          onValueChange={(v) => void setLanguage(v as Language)}
+          onValueChange={(v) => void choose(v as Language)}
         >
           {LANGUAGES.map((lng) => (
             <DropdownMenuRadioItem key={lng} value={lng}>
@@ -112,6 +115,14 @@ export function UserMenu() {
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {me.data?.isSuperAdmin && (
+          <DropdownMenuItem asChild>
+            <Link to="/admin">
+              <ShieldIcon size={16} />
+              {t("shell.administration")}
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => void handleSignOut()} {...triggerProps}>
           <LogOutIcon ref={ref} size={16} />
           {t("header.signOut")}

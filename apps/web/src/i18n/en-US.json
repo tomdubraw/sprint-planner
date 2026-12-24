@@ -11,7 +11,8 @@
   },
   "header": {
     "language": "Language",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "languageNotSaved": "Language changed here, but not saved to your profile."
   },
   "languages": {
     "fr-FR": "Français",
@@ -21,7 +22,142 @@
     "owner": "Owner",
     "admin": "Admin",
     "editor": "Editor",
-    "reader": "Reader"
+    "reader": "Reader",
+    "builtIn": "Built-in",
+    "memberCount_one": "{{count}} member",
+    "memberCount_other": "{{count}} members",
+    "pendingCount_one": "{{count}} pending invitation",
+    "pendingCount_other": "{{count}} pending invitations",
+    "title": "Roles",
+    "description": "A role is a set of rights. Everyone who has it gets the same rights in this workspace.",
+    "new": "New role",
+    "empty": "No role.",
+    "edit": "Edit the role {{name}}",
+    "view": "View the role {{name}}",
+    "delete": "Delete the role {{name}}",
+    "readOnly": "You can see this role but not change it.",
+    "form": {
+      "createTitle": "New role",
+      "editTitle": "Role {{name}}",
+      "viewTitle": "Role {{name}} (read only)",
+      "description": "Choose what people with this role can do.",
+      "name": "Role name",
+      "startFrom": "Start from",
+      "alwaysSee": "Everyone in the workspace sees the content of the projects they can access, whatever their role.",
+      "notHeld": "You don't have this right",
+      "affected_one": "Saving changes the rights of {{count}} member.",
+      "affected_other": "Saving changes the rights of {{count}} members.",
+      "affectedInvitations_one": "Saving changes the rights of {{count}} pending invitation.",
+      "affectedInvitations_other": "Saving changes the rights of {{count}} pending invitations.",
+      "affectedBoth": "Saving changes the rights of {{members}} and {{invitations}}.",
+      "create": "Create the role",
+      "save": "Save the role",
+      "cancel": "Cancel",
+      "nameTaken": "This name is already used",
+      "saved": "Role saved",
+      "created": "Role created"
+    },
+    "scope": {
+      "none": "No",
+      "own": "Their own",
+      "all": "All"
+    },
+    "scopeComment": {
+      "none": "No",
+      "own": "Their own",
+      "all": "All"
+    },
+    "groups": {
+      "workspace": "Workspace",
+      "member": "Members",
+      "project": "Projects",
+      "sprint": "Sprints",
+      "task": "Tasks",
+      "comment": "Comments",
+      "label": "Labels"
+    },
+    "permissions": {
+      "workspace": { "update": "Rename the workspace" },
+      "role": { "manage": "Manage roles and their rights" },
+      "member": {
+        "invite": "Invite people",
+        "update": "Change the role and project access of members",
+        "remove": "Remove members"
+      },
+      "project": {
+        "create": "Create projects",
+        "update": "Edit and archive projects",
+        "delete": "Delete projects"
+      },
+      "sprint": {
+        "manage": "Create and edit sprints",
+        "start": "Start sprints",
+        "close": "Close sprints",
+        "delete": "Delete sprints"
+      },
+      "task": {
+        "create_backlog": "Create tasks in the backlog",
+        "create_sprint": "Create tasks directly in a sprint",
+        "update": "Edit tasks",
+        "move": "Move tasks between columns and sprints",
+        "assign": "Assign tasks to people",
+        "delete": "Delete tasks"
+      },
+      "comment": {
+        "create": "Write comments",
+        "update": "Edit comments",
+        "delete": "Delete comments"
+      },
+      "label": {
+        "create": "Create labels",
+        "update": "Edit labels",
+        "delete": "Delete labels"
+      }
+    },
+    "permissionHelp": {
+      "member": { "update": "Also lets them see the e-mail address of every member." },
+      "project": { "delete": "Deleting a project also deletes all its tasks." },
+      "task": { "update": "Also lets them attach files to tasks." }
+    },
+    "deleteDialog": {
+      "title": "Delete the role {{name}}?",
+      "unused": "Nobody has this role. It will be deleted.",
+      "used": "This role is still in use: {{members}} and {{invitations}}. Choose the role they get instead.",
+      "replacement": "Replacement role",
+      "choose": "Choose a role",
+      "nowUsed": "This role has just been given to people: choose a replacement role.",
+      "confirm": "Delete the role",
+      "cancel": "Cancel"
+    }
+  },
+  "workspaceSettings": {
+    "title": "Workspace settings",
+    "general": {
+      "title": "General",
+      "name": "Workspace name",
+      "save": "Rename",
+      "saved": "Workspace renamed",
+      "transfer": {
+        "title": "Transfer ownership",
+        "description": "Give the workspace to another member. The current owner becomes an administrator.",
+        "member": "New owner",
+        "choose": "Choose a member",
+        "none": "No other member can become the owner.",
+        "button": "Transfer ownership",
+        "confirmTitle": "Transfer ownership to {{name}}?",
+        "confirmDescription": "{{name}} becomes the owner of the workspace and the current owner becomes an administrator.",
+        "confirm": "Transfer",
+        "cancel": "Cancel",
+        "done": "Ownership transferred"
+      },
+      "delete": {
+        "title": "Delete the workspace",
+        "description": "This deletes the workspace with its projects, tasks and members. It cannot be undone.",
+        "confirmLabel": "Type {{name}} to confirm",
+        "button": "Delete the workspace",
+        "done": "Workspace deleted"
+      }
+    }
   },
   "auth": {
     "login": {
@@ -30,7 +166,29 @@
       "password": "Password",
       "submit": "Sign in",
       "invalid": "Incorrect email or password.",
-      "subtitle": "Sign in to your Sprint Planner account"
+      "subtitle": "Sign in to your Sprint Planner account",
+      "forgot": "Forgot your password?",
+      "disabled": "This account is disabled."
+    },
+    "forgot": {
+      "title": "Forgot your password",
+      "subtitle": "Get a link to choose a new password",
+      "submit": "Send the link",
+      "sent": "If an account exists for this address, a link has just been sent.",
+      "invalidEmail": "Enter a valid e-mail address.",
+      "back": "Back to sign in"
+    },
+    "reset": {
+      "title": "New password",
+      "subtitle": "Choose your account password",
+      "password": "New password (8 characters minimum)",
+      "confirm": "Confirm the password",
+      "submit": "Save the password",
+      "mismatch": "The two passwords do not match.",
+      "tooLong": "This password is too long.",
+      "done": "Password changed. Sign in with the new one.",
+      "invalidToken": "This link is invalid or has expired.",
+      "askAgain": "Request a new link"
     }
   },
   "invitation": {
@@ -44,6 +202,7 @@
     "expired": "This invitation has expired.",
     "notFound": "This invitation could not be found.",
     "wrongAccount": "This invitation is meant for another account. Sign out, then sign in with the right account.",
+    "alreadyMember": "You are already a member of this workspace.",
     "subtitle": "Create your account or sign in to accept"
   },
   "workspaces": {
@@ -52,6 +211,7 @@
     "createTitle": "Create a workspace",
     "name": "Workspace name",
     "ownerEmail": "Owner email",
+    "ownerDisabled": "This owner's account is disabled. Enter another email.",
     "create": "Create",
     "new": "New workspace",
     "created": "Workspace created",
@@ -322,10 +482,12 @@
     "newProject": "New project",
     "members": "Members",
     "invite": "Invite",
+    "settings": "Settings",
     "toggleSidebar": "Toggle the sidebar",
     "userMenu": "Account menu",
     "nav": "Main navigation",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "administration": "Administration"
   },
   "filters": {
     "search": "Filter tasks",
@@ -542,5 +704,78 @@
     "cancel": "Cancel",
     "save": "Save",
     "more": "Also: {{names}}"
+  },
+  "account": {
+    "disabled": "Disabled"
+  },
+  "admin": {
+    "title": "Administration",
+    "tabsLabel": "Administration sections",
+    "workspacesTab": "Workspaces",
+    "usersTab": "Users",
+    "workspaces": {
+      "search": "Search workspaces",
+      "name": "Workspace",
+      "owner": "Owner",
+      "members": "Members",
+      "projects": "Projects",
+      "createdAt": "Created",
+      "pendingOwner": "Pending invitation",
+      "noOwner": "No owner",
+      "ownerDisabled": "Owner account disabled",
+      "transfer": "Transfer ownership",
+      "settings": "Settings of {{name}}",
+      "empty": "No workspace matches."
+    },
+    "users": {
+      "search": "Search by name or e-mail",
+      "name": "Name",
+      "email": "E-mail",
+      "superAdmin": "Super-admin",
+      "status": "Status",
+      "active": "Active",
+      "disabled": "Disabled",
+      "workspaces": "Workspaces",
+      "createdAt": "Created",
+      "actions": "Actions",
+      "actionsFor": "Actions for {{name}}",
+      "empty": "No user matches.",
+      "none": "None",
+      "yes": "Yes",
+      "no": "No",
+      "disable": "Disable",
+      "enable": "Enable",
+      "sendReset": "Send a reset link",
+      "makeSuperAdmin": "Make super-admin",
+      "removeSuperAdmin": "Remove super-admin",
+      "confirm": {
+        "disableTitle": "Disable {{name}}?",
+        "disableMessage": "The account is signed out everywhere and can no longer sign in. Its tasks stay assigned to it. Enabling it again restores everything.",
+        "disableOwned": "This account owns these workspaces. Transfer their ownership from each workspace's settings:",
+        "disableConfirm": "Disable the account",
+        "enableTitle": "Enable {{name}}?",
+        "enableMessage": "The account can sign in again.",
+        "enableConfirm": "Enable the account",
+        "resetTitle": "Send a reset link to {{name}}?",
+        "resetMessage": "A mail with a link valid for one hour goes to {{email}}. You will not see the link.",
+        "resetConfirm": "Send the link",
+        "promoteTitle": "Make {{name}} super-admin?",
+        "promoteMessage": "This account will manage every workspace and every account of the instance.",
+        "promoteConfirm": "Make super-admin",
+        "demoteTitle": "Remove super-admin from {{name}}?",
+        "demoteMessage": "This account will no longer have access to the administration, nor to the workspaces it is not a member of.",
+        "demoteConfirm": "Remove super-admin",
+        "cancel": "Cancel"
+      },
+      "toast": {
+        "disabled": "Account disabled",
+        "enabled": "Account enabled",
+        "resetSent": "Reset link sent",
+        "promoted": "Super-admin added",
+        "demoted": "Super-admin removed"
+      },
+      "mailFailed": "The mail could not be sent. Check the mail server, then try again.",
+      "changedMeanwhile": "This account changed in the meantime. The list has been reloaded."
+    }
   }
 }

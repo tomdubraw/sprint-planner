@@ -49,7 +49,14 @@ export async function workspaceRoutes(root: FastifyInstance) {
       preHandler: requireSession,
       schema: {
         response: {
-          200: z.array(z.object({ id: z.string(), name: z.string(), roleKey: z.string() })),
+          200: z.array(
+            z.object({
+              id: z.string(),
+              name: z.string(),
+              roleKey: z.string(),
+              roleName: z.string(),
+            }),
+          ),
         },
       },
     },
@@ -69,8 +76,12 @@ export async function workspaceRoutes(root: FastifyInstance) {
               name: z.string(),
               image: z.string().nullable(),
               roleKey: z.string(),
+              roleName: z.string(),
               projectAccess,
               hasHiddenProjects: z.boolean(),
+              disabled: z.boolean(),
+              /** L'appelant détient tous les droits de ce rôle : sinon, modifier ou retirer est refusé. */
+              roleCovered: z.boolean(),
               email: z.string().optional(),
             }),
           ),
@@ -133,7 +144,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     async (request, reply) => {
       await removeMember(
         app.deps.db,
-        request.membership,
+        request.user.id,
         request.params.workspaceId,
         request.params.userId,
       );
@@ -150,7 +161,12 @@ export async function workspaceRoutes(root: FastifyInstance) {
     async (request, reply) => {
       if (request.membership.roleKey !== "owner" && !request.user.isSuperAdmin)
         throw forbidden("Owner only");
-      await transferOwnership(app.deps.db, request.params.workspaceId, request.body.userId);
+      await transferOwnership(
+        app.deps.db,
+        request.user.id,
+        request.params.workspaceId,
+        request.body.userId,
+      );
       return reply.status(204).send();
     },
   );
@@ -167,7 +183,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     async (request, reply) => {
       await updateMember(
         app.deps.db,
-        request.membership,
+        request.user.id,
         request.params.workspaceId,
         request.params.userId,
         request.body,

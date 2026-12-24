@@ -35,4 +35,27 @@ describe("list view", () => {
     await userEvent.click(screen.getByRole("button", { name: en.list.priority }));
     expect(keys()).toEqual(["APP-3", "APP-1", "APP-2"]);
   });
+
+  it("marks a disabled assignee and leaves the others alone", () => {
+    render(
+      <ListView
+        tasks={[
+          { ...row("a", "APP-1", "low"), assigneeId: "u1" },
+          { ...row("b", "APP-2", "low"), assigneeId: "u2" },
+        ]}
+        columns={[{ id: "c1", name: "To do" }]}
+        assigneeNames={
+          new Map([
+            ["u1", "Gaby"],
+            ["u2", "Marie"],
+          ])
+        }
+        disabledAssignees={new Set(["u1"])}
+        onOpen={() => {}}
+      />,
+    );
+    const [first, second] = screen.getAllByRole("row").slice(1);
+    expect(first).toHaveTextContent(`Gaby (${en.account.disabled})`);
+    expect(second).not.toHaveTextContent(en.account.disabled);
+  });
 });

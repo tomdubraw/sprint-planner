@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -24,7 +25,9 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { ApiError, api } from "../../api/client";
 import { membersQuery } from "../../api/queries/members";
+import { isStaleDataError, rolesQuery } from "../../api/queries/roles";
 import { meQuery } from "../auth/me";
+import { roleLabel } from "../roles/role-name";
 import { accessSummary, canManageAccess, type Scope } from "./access";
 import { AccessPicker, type AccessValue } from "./access-picker";
 import { RoleSelect } from "./role-select";
@@ -33,8 +36,12 @@ export type Member = {
   userId: string;
   name: string;
   roleKey: string;
+  roleName?: string;
+  disabled?: boolean;
   projectAccess: "all" | { projectIds: string[] };
   hasHiddenProjects: boolean;
+  /** The viewer holds every right of this member's role; the API refuses any change otherwise. */
+  roleCovered: boolean;
   email?: string;
 };
 
@@ -98,7 +105,15 @@ export function MemberRow({
       toast.success(t(body.roleKey ? "members.toast.roleChanged" : "members.toast.accessChanged"));
       await refresh();
     },
-    onError: failure,
+    onError: async (error) => {
+      failure(error);
+      if (isStaleDataError(error)) {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: rolesQuery(workspaceId).queryKey }),
+          refresh(),
+        ]);
+      }
+    },
   });
   const remove = useMutation({
     mutationFn: async () => {
@@ -119,7 +134,7 @@ export function MemberRow({
     all: member.projectAccess === "all",
     hasHiddenProjects: member.hasHiddenProjects,
   });
-  const editable = !isOwner && !isSelf && manageable;
+  const editable = !isOwner && !isSelf && manageable && member.roleCovered;
   const summary = accessSummary(
     t,
     projects,
@@ -133,18 +148,21 @@ export function MemberRow({
         <div className="flex items-center gap-2 font-medium">
           <UserAvatar name={member.name} />
           {member.name}
+          {member.disabled && <Badge variant="secondary">{t("account.disabled")}</Badge>}
         </div>
       </TableCell>
       {showEmail && <TableCell className="text-muted-foreground">{member.email}</TableCell>}
       <TableCell>
         {editable && canUpdate ? (
           <RoleSelect
+            workspaceId={workspaceId}
+            name={member.roleName}
             label={t("members.role")}
             value={member.roleKey}
             onChange={(roleKey) => patch.mutate({ roleKey })}
           />
         ) : (
-          t(`roles.${member.roleKey}`, { defaultValue: member.roleKey })
+          roleLabel(t, member.roleKey, member.roleName)
         )}
       </TableCell>
       <TableCell className="whitespace-normal text-muted-foreground">{summary}</TableCell>

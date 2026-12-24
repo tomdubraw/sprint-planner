@@ -1,45 +1,75 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AppDeps } from "../app";
 import type { Auth } from "../auth/auth";
 import { createCredentialUser, MIN_PASSWORD_LENGTH } from "../auth/auth";
 import { badRequest, conflict, forbidden, gone, notFound } from "../errors";
 import {
+  assertCoversGrants,
   assertTargetWithinActorScope,
   assertWithinActorScope,
   canSeeProject,
   type Membership,
 } from "../http/access";
-import { toHeaders } from "../http/auth-hooks";
+import { getActiveSession } from "../http/auth-hooks";
 import type { Mailer } from "../mailer";
+import { asLocale, DEFAULT_LOCALE, invitationMail, type Locale } from "../mails";
+import type { Tx } from "../tasks/done";
+import { lockWorkspace, lockWorkspaceAs } from "../workspaces/lock";
 
 export const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Une réservation plus ancienne (processus interrompu) ne bloque plus l'invitation. */
+export const CLAIM_TTL_MS = 5 * 60 * 1000;
+
+const claimFree = (now: Date) =>
+  or(
+    isNull(schema.invitation.claimedAt),
+    lt(schema.invitation.claimedAt, new Date(now.getTime() - CLAIM_TTL_MS)),
+  );
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
 
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
 
+/** Langue du destinataire s'il a un compte et une langue, sinon celle de l'invitant, sinon le français. */
+async function invitationLocale(
+  db: Pick<Db, "select">,
+  email: string,
+  inviterId: string,
+): Promise<Locale> {
+  const [[recipient], [inviter]] = await Promise.all([
+    db
+      .select({ locale: schema.user.locale })
+      .from(schema.user)
+      .where(eq(schema.user.email, email.toLowerCase())),
+    db
+      .select({ locale: schema.user.locale })
+      .from(schema.user)
+      .where(eq(schema.user.id, inviterId)),
+  ]);
+  return asLocale(recipient?.locale) ?? asLocale(inviter?.locale) ?? DEFAULT_LOCALE;
+}
+
 async function sendInvitationMail(
-  deps: { config: AppDeps["config"]; mailer: Mailer },
-  input: { to: string; workspaceName: string; token: string },
+  deps: { db: Db; config: AppDeps["config"]; mailer: Mailer },
+  input: { to: string; workspaceName: string; token: string; invitedBy: string },
 ) {
   const link = `${deps.config.APP_URL}/invitations/${input.token}`;
+  const locale = await invitationLocale(deps.db, input.to, input.invitedBy);
   await deps.mailer.send({
     to: input.to,
-    subject: `Invitation à rejoindre ${input.workspaceName}`,
-    text: `Vous êtes invité(e) à rejoindre l'espace « ${input.workspaceName} ».\n\nAccepter l'invitation : ${link}\n\nCe lien est valable 7 jours.`,
-    html: `<p>Vous êtes invité(e) à rejoindre l'espace « ${escapeHtml(input.workspaceName)} ».</p><p><a href="${link}">Accepter l'invitation</a></p><p>Ce lien est valable 7 jours.</p>`,
+    ...invitationMail(locale, { workspaceName: input.workspaceName, link }),
   });
 }
 
-function escapeHtml(s: string) {
-  return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
-
-async function projectIdsInWorkspace(db: Db, workspaceId: string, projectIds: string[]) {
+async function projectIdsInWorkspace(
+  db: Pick<Db, "select">,
+  workspaceId: string,
+  projectIds: string[],
+) {
   const unique = [...new Set(projectIds)];
   if (unique.length === 0) return unique;
   const rows = await db
@@ -50,7 +80,7 @@ async function projectIdsInWorkspace(db: Db, workspaceId: string, projectIds: st
   return unique;
 }
 
-export async function findRole(db: Db, workspaceId: string, roleKey: string) {
+export async function findRole(db: Pick<Db, "select">, workspaceId: string, roleKey: string) {
   const [role] = await db
     .select()
     .from(schema.role)
@@ -66,8 +96,8 @@ export async function createInvitation(
     roleKey: string;
     projectIds: string[] | null;
     invitedBy: string;
-    /** Membre qui invite : borne les projets accordés à son propre périmètre. */
-    actor?: Membership;
+    /** Membre qui invite : borne rôle et projets accordés à ses propres droits et périmètre. */
+    actorId?: string;
     /** Seule la création d'espace peut inviter un propriétaire. */
     allowOwner?: boolean;
   },
@@ -77,41 +107,59 @@ export async function createInvitation(
   if (input.roleKey === "owner" && !input.allowOwner) {
     throw badRequest("The owner role cannot be granted by invitation");
   }
-  const role = await findRole(db, input.workspaceId, input.roleKey);
-  if (!role) throw badRequest("Unknown role");
-  if (input.actor) assertWithinActorScope(input.actor, input.projectIds);
-  const projectIds = input.projectIds
-    ? await projectIdsInWorkspace(db, input.workspaceId, input.projectIds)
-    : null;
 
-  const [existing] = await db
-    .select({ id: schema.workspaceMember.id })
-    .from(schema.workspaceMember)
-    .innerJoin(schema.user, eq(schema.user.id, schema.workspaceMember.userId))
-    .where(
-      and(eq(schema.workspaceMember.workspaceId, input.workspaceId), eq(schema.user.email, email)),
-    );
-  if (existing) throw conflict("Already a member");
+  const { id, token, workspaceName } = await db.transaction(async (tx) => {
+    const actor = input.actorId
+      ? await lockWorkspaceAs(tx, input.actorId, input.workspaceId, "member.invite")
+      : undefined;
+    const role = await findRole(tx, input.workspaceId, input.roleKey);
+    if (!role) throw badRequest("Unknown role");
+    if (actor) {
+      assertCoversGrants(actor, role.grants);
+      assertWithinActorScope(actor, input.projectIds);
+    }
+    const projectIds = input.projectIds
+      ? await projectIdsInWorkspace(tx, input.workspaceId, input.projectIds)
+      : null;
 
-  const [ws] = await db
-    .select({ name: schema.workspace.name })
-    .from(schema.workspace)
-    .where(eq(schema.workspace.id, input.workspaceId));
-  if (!ws) throw notFound("Workspace not found");
+    const [existing] = await tx
+      .select({ id: schema.workspaceMember.id })
+      .from(schema.workspaceMember)
+      .innerJoin(schema.user, eq(schema.user.id, schema.workspaceMember.userId))
+      .where(
+        and(
+          eq(schema.workspaceMember.workspaceId, input.workspaceId),
+          eq(schema.user.email, email),
+        ),
+      );
+    if (existing) throw conflict("Already a member");
 
-  const token = newToken();
-  const id = createId();
-  await db.insert(schema.invitation).values({
-    id,
-    workspaceId: input.workspaceId,
-    email,
-    roleId: role.id,
-    projectIds,
-    tokenHash: hashToken(token),
-    invitedBy: input.invitedBy,
-    expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+    const [ws] = await tx
+      .select({ name: schema.workspace.name })
+      .from(schema.workspace)
+      .where(eq(schema.workspace.id, input.workspaceId));
+    if (!ws) throw notFound("Workspace not found");
+
+    const token = newToken();
+    const id = createId();
+    await tx.insert(schema.invitation).values({
+      id,
+      workspaceId: input.workspaceId,
+      email,
+      roleId: role.id,
+      projectIds,
+      tokenHash: hashToken(token),
+      invitedBy: input.invitedBy,
+      expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+    });
+    return { id, token, workspaceName: ws.name };
   });
-  await sendInvitationMail(deps, { to: email, workspaceName: ws.name, token });
+  await sendInvitationMail(deps, {
+    to: email,
+    workspaceName,
+    token,
+    invitedBy: input.invitedBy,
+  });
   return { id };
 }
 
@@ -122,6 +170,7 @@ export async function listPendingInvitations(db: Db, viewer: Membership) {
       id: schema.invitation.id,
       email: schema.invitation.email,
       roleKey: schema.role.key,
+      roleName: schema.role.name,
       projectIds: schema.invitation.projectIds,
       expiresAt: schema.invitation.expiresAt,
     })
@@ -145,37 +194,70 @@ export async function listPendingInvitations(db: Db, viewer: Membership) {
   });
 }
 
-async function loadScopedInvitation(db: Db, workspaceId: string, id: string) {
-  const [inv] = await db
-    .select()
+/** Invitation en attente, rôle compris, lue sous le verrou ; le plafond et le périmètre de l'acteur s'y appliquent. */
+async function loadManageableInvitation(
+  tx: Tx,
+  actor: Membership,
+  workspaceId: string,
+  id: string,
+) {
+  const [inv] = await tx
+    .select({
+      id: schema.invitation.id,
+      email: schema.invitation.email,
+      invitedBy: schema.invitation.invitedBy,
+      projectIds: schema.invitation.projectIds,
+      acceptedAt: schema.invitation.acceptedAt,
+      revokedAt: schema.invitation.revokedAt,
+      roleGrants: schema.role.grants,
+    })
     .from(schema.invitation)
+    .innerJoin(schema.role, eq(schema.role.id, schema.invitation.roleId))
     .where(and(eq(schema.invitation.id, id), eq(schema.invitation.workspaceId, workspaceId)));
   if (!inv) throw notFound("Invitation not found");
   if (inv.acceptedAt || inv.revokedAt) throw gone("Invitation is no longer pending");
+  assertCoversGrants(actor, inv.roleGrants);
+  assertTargetWithinActorScope(actor, inv.projectIds);
   return inv;
 }
 
-export async function revokeInvitation(db: Db, actor: Membership, workspaceId: string, id: string) {
-  const inv = await loadScopedInvitation(db, workspaceId, id);
-  assertTargetWithinActorScope(actor, inv.projectIds);
-  await db
-    .update(schema.invitation)
-    .set({ revokedAt: new Date() })
-    .where(eq(schema.invitation.id, inv.id));
+export async function revokeInvitation(db: Db, actorId: string, workspaceId: string, id: string) {
+  await db.transaction(async (tx) => {
+    const actor = await lockWorkspaceAs(tx, actorId, workspaceId, "member.invite");
+    const inv = await loadManageableInvitation(tx, actor, workspaceId, id);
+    await tx
+      .update(schema.invitation)
+      .set({ revokedAt: new Date() })
+      .where(eq(schema.invitation.id, inv.id));
+  });
 }
 
-export async function resendInvitation(deps: Deps, workspaceId: string, id: string) {
-  const inv = await loadScopedInvitation(deps.db, workspaceId, id);
+export async function resendInvitation(
+  deps: Deps,
+  actorId: string,
+  workspaceId: string,
+  id: string,
+) {
   const token = newToken();
-  await deps.db
-    .update(schema.invitation)
-    .set({ tokenHash: hashToken(token), expiresAt: new Date(Date.now() + INVITATION_TTL_MS) })
-    .where(eq(schema.invitation.id, inv.id));
-  const [ws] = await deps.db
-    .select({ name: schema.workspace.name })
-    .from(schema.workspace)
-    .where(eq(schema.workspace.id, workspaceId));
-  await sendInvitationMail(deps, { to: inv.email, workspaceName: ws?.name ?? "", token });
+  const { email, workspaceName, invitedBy } = await deps.db.transaction(async (tx) => {
+    const actor = await lockWorkspaceAs(tx, actorId, workspaceId, "member.invite");
+    const inv = await loadManageableInvitation(tx, actor, workspaceId, id);
+    // Un nouveau lien relance aussi une réservation restée en suspens.
+    await tx
+      .update(schema.invitation)
+      .set({
+        tokenHash: hashToken(token),
+        expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+        claimedAt: null,
+      })
+      .where(eq(schema.invitation.id, inv.id));
+    const [ws] = await tx
+      .select({ name: schema.workspace.name })
+      .from(schema.workspace)
+      .where(eq(schema.workspace.id, workspaceId));
+    return { email: inv.email, workspaceName: ws?.name ?? "", invitedBy: inv.invitedBy };
+  });
+  await sendInvitationMail(deps, { to: email, workspaceName, token, invitedBy });
 }
 
 /** Invitation encore valable pour ce token, sinon 404 (inconnu) ou 410 (consommée/révoquée/expirée). */
@@ -209,7 +291,7 @@ async function userByEmail(db: Db, email: string) {
 
 export type AcceptInput = {
   token: string;
-  body: { name?: string; password?: string } | null | undefined;
+  body: { name?: string; password?: string; locale?: Locale } | null | undefined;
   request: import("fastify").FastifyRequest;
 };
 
@@ -226,6 +308,67 @@ function newAccountInput(body: AcceptInput["body"]) {
   return { name, password };
 }
 
+async function joinWorkspace(tx: Tx, invitationId: string, userId: string) {
+  const [ref] = await tx
+    .select({ workspaceId: schema.invitation.workspaceId })
+    .from(schema.invitation)
+    .where(eq(schema.invitation.id, invitationId));
+  if (!ref || !(await lockWorkspace(tx, ref.workspaceId))) {
+    throw gone("Invitation is no longer valid");
+  }
+  const [inv] = await tx
+    .select()
+    .from(schema.invitation)
+    .where(
+      and(
+        eq(schema.invitation.id, invitationId),
+        isNull(schema.invitation.acceptedAt),
+        isNull(schema.invitation.revokedAt),
+      ),
+    );
+  if (!inv) throw gone("Invitation is no longer valid");
+
+  const [already] = await tx
+    .select({ id: schema.workspaceMember.id })
+    .from(schema.workspaceMember)
+    .where(
+      and(
+        eq(schema.workspaceMember.workspaceId, inv.workspaceId),
+        eq(schema.workspaceMember.userId, userId),
+      ),
+    );
+  if (already) throw conflict("Already a member");
+  const memberId = createId();
+  await tx.insert(schema.workspaceMember).values({
+    id: memberId,
+    workspaceId: inv.workspaceId,
+    userId,
+    roleId: inv.roleId,
+    projectAccess: inv.projectIds ? "selected" : "all",
+  });
+  if (inv.projectIds?.length) {
+    // Les projets supprimés depuis l'invitation n'ont plus de clé étrangère à honorer.
+    const existing = await tx
+      .select({ id: schema.project.id })
+      .from(schema.project)
+      .where(
+        and(
+          eq(schema.project.workspaceId, inv.workspaceId),
+          inArray(schema.project.id, inv.projectIds),
+        ),
+      );
+    if (existing.length > 0) {
+      await tx
+        .insert(schema.workspaceMemberProject)
+        .values(existing.map((p) => ({ memberId, projectId: p.id })));
+    }
+  }
+  await tx
+    .update(schema.invitation)
+    .set({ acceptedAt: sql`now()` })
+    .where(eq(schema.invitation.id, inv.id));
+}
+
 export async function acceptInvitation(
   deps: Deps & { auth: Auth },
   input: AcceptInput,
@@ -240,6 +383,7 @@ export async function acceptInvitation(
     .where(
       and(
         eq(schema.invitation.tokenHash, tokenHash),
+        claimFree(new Date()),
         isNull(schema.invitation.acceptedAt),
         isNull(schema.invitation.revokedAt),
         gt(schema.invitation.expiresAt, sql`now()`),
@@ -247,13 +391,15 @@ export async function acceptInvitation(
     );
   if (pending && !(await userByEmail(db, pending.email))) newAccountInput(input.body);
 
+  const claimedAt = new Date();
   // 1. Réservation atomique : une seule requête obtient la ligne.
   const [inv] = await db
     .update(schema.invitation)
-    .set({ acceptedAt: sql`now()` })
+    .set({ claimedAt })
     .where(
       and(
         eq(schema.invitation.tokenHash, tokenHash),
+        claimFree(claimedAt),
         isNull(schema.invitation.acceptedAt),
         isNull(schema.invitation.revokedAt),
         gt(schema.invitation.expiresAt, sql`now()`),
@@ -276,7 +422,7 @@ export async function acceptInvitation(
     const account = await userByEmail(db, inv.email);
     if (account) {
       // 2. Compte existant : la session doit appartenir à cet e-mail.
-      const session = await auth.api.getSession({ headers: toHeaders(input.request) });
+      const session = await getActiveSession(auth, input.request);
       if (!session || session.user.email.toLowerCase() !== inv.email.toLowerCase()) {
         throw forbidden("Sign in with the invited email to accept this invitation");
       }
@@ -284,7 +430,12 @@ export async function acceptInvitation(
     } else {
       // 3. Pas de compte : création, puis ouverture de session.
       const { name, password } = newAccountInput(input.body);
-      const created = await createCredentialUser(auth, { email: inv.email, name, password });
+      const created = await createCredentialUser(auth, {
+        email: inv.email,
+        name,
+        password,
+        locale: input.body?.locale,
+      });
       userId = created.id;
       createdUserId = created.id;
       const { headers } = await auth.api.signInEmail({
@@ -294,52 +445,26 @@ export async function acceptInvitation(
       setCookie = headers.getSetCookie();
     }
 
-    // 4. Membre avec le rôle et l'accès de l'invitation.
-    await db.transaction(async (tx) => {
-      const [already] = await tx
-        .select({ id: schema.workspaceMember.id })
-        .from(schema.workspaceMember)
-        .where(
-          and(
-            eq(schema.workspaceMember.workspaceId, inv.workspaceId),
-            eq(schema.workspaceMember.userId, userId),
-          ),
-        );
-      if (already) throw conflict("Already a member");
-      const memberId = createId();
-      await tx.insert(schema.workspaceMember).values({
-        id: memberId,
-        workspaceId: inv.workspaceId,
-        userId,
-        roleId: inv.roleId,
-        projectAccess: inv.projectIds ? "selected" : "all",
-      });
-      if (inv.projectIds?.length) {
-        // Les projets supprimés depuis l'invitation n'ont plus de clé étrangère à honorer.
-        const existing = await tx
-          .select({ id: schema.project.id })
-          .from(schema.project)
-          .where(
-            and(
-              eq(schema.project.workspaceId, inv.workspaceId),
-              inArray(schema.project.id, inv.projectIds),
-            ),
-          );
-        if (existing.length > 0) {
-          await tx
-            .insert(schema.workspaceMemberProject)
-            .values(existing.map((p) => ({ memberId, projectId: p.id })));
-        }
-      }
-    });
+    // 4. Sous le verrou d'espace : l'invitation est relue (rôle, projets, annulation), puis
+    // l'appartenance et `accepted_at` sont posés ensemble.
+    await db.transaction((tx) => joinWorkspace(tx, inv.id, userId));
     return { setCookie };
   } catch (err) {
-    // 5. Aucun compte orphelin, et le lien reste utilisable.
-    if (createdUserId) await db.delete(schema.user).where(eq(schema.user.id, createdUserId));
-    await db
-      .update(schema.invitation)
-      .set({ acceptedAt: null })
-      .where(eq(schema.invitation.id, inv.id));
+    // 5. Aucun compte orphelin, et le lien reste utilisable : on ne libère que notre réservation.
+    try {
+      if (createdUserId) await db.delete(schema.user).where(eq(schema.user.id, createdUserId));
+    } finally {
+      await db
+        .update(schema.invitation)
+        .set({ claimedAt: null })
+        .where(
+          and(
+            eq(schema.invitation.id, inv.id),
+            eq(schema.invitation.claimedAt, claimedAt),
+            isNull(schema.invitation.acceptedAt),
+          ),
+        );
+    }
     throw err;
   }
 }

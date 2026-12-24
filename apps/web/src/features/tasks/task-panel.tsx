@@ -51,6 +51,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { AttachmentsProvider, AttachmentsSource } from "../attachments/attachments-context";
 import { AttachmentsSection } from "../attachments/attachments-section";
+import { memberLabel } from "../members/member-label";
 import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
 import { FIELD_ATTR } from "./field-attr";
@@ -407,9 +408,10 @@ function TaskBody({
   const eligible = (members.data ?? []).filter(
     (m) =>
       m.userId === task.assigneeId ||
-      m.roleKey === "owner" ||
-      m.projectAccess === "all" ||
-      m.projectAccess.projectIds.includes(projectId),
+      (!m.disabled &&
+        (m.roleKey === "owner" ||
+          m.projectAccess === "all" ||
+          m.projectAccess.projectIds.includes(projectId))),
   );
   const dateChange = (field: "startDate" | "dueDate") => (value: string | null) =>
     patch.mutate({ [field]: value });
@@ -454,7 +456,7 @@ function TaskBody({
     },
     ...eligible.map((member) => ({
       value: member.userId,
-      label: member.name,
+      label: memberLabel(t, member.name, member.disabled),
       icon: <UserAvatar name={member.name} className="size-4 text-[8px]" />,
     })),
   ];

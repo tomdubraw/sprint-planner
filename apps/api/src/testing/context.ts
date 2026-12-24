@@ -2,10 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getTestDb } from "@sp/db/testing";
-import { buildApp } from "../app";
+import { type AppDeps, buildApp } from "../app";
 import type { Storage } from "../attachments/storage";
 import type { Config } from "../config";
-import { MemoryMailer } from "../mailer";
+import { type Mailer, MemoryMailer } from "../mailer";
 
 export function testConfig(databaseUrl: string, storageDir = "./data/attachments"): Config {
   return {
@@ -22,8 +22,16 @@ export function testConfig(databaseUrl: string, storageDir = "./data/attachments
   };
 }
 
+export type TestContext = Awaited<ReturnType<typeof createTestContext>>;
+
 export async function createTestContext(
-  opts: { storage?: Storage; config?: Partial<Omit<Config, "STORAGE_DIR">> } = {},
+  opts: {
+    storage?: Storage;
+    config?: Partial<Omit<Config, "STORAGE_DIR">>;
+    /** Remplace le courrier en mémoire (échec, silence) ; `ctx.mailer` reste celui du test. */
+    mailer?: Mailer;
+    logger?: AppDeps["logger"];
+  } = {},
 ) {
   const testDb = await getTestDb();
   const mailer = new MemoryMailer();
@@ -33,9 +41,9 @@ export async function createTestContext(
     app = await buildApp({
       db: testDb.db,
       config: { ...testConfig(testDb.url, storageDir), ...opts.config },
-      mailer,
+      mailer: opts.mailer ?? mailer,
       storage: opts.storage,
-      logger: false,
+      logger: opts.logger ?? false,
     });
   } catch (error) {
     await rm(storageDir, { recursive: true, force: true });

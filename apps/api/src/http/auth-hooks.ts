@@ -1,5 +1,7 @@
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { AppError } from "../errors";
+import type { Auth } from "../auth/auth";
+import { AppError, forbidden } from "../errors";
+import { asLocale, type Locale } from "../mails";
 
 export interface SessionUser {
   id: string;
@@ -7,6 +9,7 @@ export interface SessionUser {
   name: string;
   image: string | null;
   isSuperAdmin: boolean;
+  locale: Locale | null;
 }
 
 export function toHeaders(request: FastifyRequest): Headers {
@@ -18,8 +21,19 @@ export function toHeaders(request: FastifyRequest): Headers {
   return headers;
 }
 
+/**
+ * Session de la requête, ou `null` : sans session valide, ou pour un compte désactivé (une
+ * session peut naître pendant la désactivation et survivre à la suppression des sessions).
+ * Seul point de lecture de la session pour l'API.
+ */
+export async function getActiveSession(auth: Auth, request: FastifyRequest) {
+  const session = await auth.api.getSession({ headers: toHeaders(request) });
+  if (!session || session.user.disabledAt) return null;
+  return session;
+}
+
 export async function requireSession(request: FastifyRequest, _reply: FastifyReply) {
-  const session = await request.server.auth.api.getSession({ headers: toHeaders(request) });
+  const session = await getActiveSession(request.server.auth, request);
   if (!session) throw new AppError("UNAUTHENTICATED", 401, "Authentication required");
   const u = session.user;
   request.user = {
@@ -28,7 +42,14 @@ export async function requireSession(request: FastifyRequest, _reply: FastifyRep
     name: u.name,
     image: u.image ?? null,
     isSuperAdmin: u.isSuperAdmin === true,
+    locale: asLocale(u.locale),
   };
+}
+
+/** preHandler : session ouverte et compte super-admin, sinon 401 / 403. */
+export async function requireSuperAdmin(request: FastifyRequest, reply: FastifyReply) {
+  await requireSession(request, reply);
+  if (!request.user.isSuperAdmin) throw forbidden("Super-admin only");
 }
 
 declare module "fastify" {

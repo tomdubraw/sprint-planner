@@ -118,3 +118,32 @@ Survivants des mesures `p4-after` (API) et `p4-after2` (web). « Rejoué » : mu
 | `apps/web/src/components/rich-text/markdown.ts:236` | `[]` → `["Stryker was here"]` | Sans placeholder, TipTap ignore la chaîne |
 
 `attachment-upload.ts:132` (regex `SINGLE_IMAGE`, `\s*` → `\S*` après `<meta>`) survivait à `p4-after2` : tué ensuite par un cas ajouté (blanc entre `<meta>` et `<img>`), rejoué à la main.
+
+## Plan 5 (rôles et administration), 2026-12-24
+
+Survivants des mesures `after`.
+
+| Mutant | Mutation | Pourquoi il est équivalent |
+|---|---|---|
+| `apps/api/src/invitations/service.ts:126`, `:332`, `apps/api/src/workspaces/lock.ts:15`, `apps/api/src/workspaces/service.ts:344` | `select({})` | Drizzle sélectionne toutes les colonnes ; seule l'existence ou l'`id` est lu |
+| `apps/api/src/invitations/service.ts:53`, `:141` (×2), `:258` (×2) | `inviter?.`, `!ws`, `ws?.name ?? ""` | Lignes garanties par clé étrangère |
+| `apps/api/src/invitations/service.ts:316` | Corps du `if` → `{}` | Le verrou est quand même demandé ; l'invitation, supprimée avec l'espace, est relue juste après et donne le même 410 |
+| `apps/api/src/invitations/service.ts:437` | `input.body?.` → `input.body.` | `newAccountInput` lève déjà l'erreur si le corps est absent |
+| `apps/api/src/invitations/service.ts:455` | `createdUserId` → `true` | Une suppression sur un identifiant nul ne touche rien |
+| `apps/api/src/workspaces/lock.ts:19` (×2) | `rows.length > 0` toujours vrai | La lecture suivante (adhésion ou invitation) ne trouve rien et donne la même erreur |
+| `apps/api/src/workspaces/service.ts:224` (×2), `:354` (×2) | Raccourci pour un acteur `"all"` | `assertTargetWithinActorScope` et `canSeeProject` acceptent déjà un acteur non limité |
+| `apps/api/src/workspaces/service.ts:260`, `:268`, `:271` (×3), `:299` (×2) | `?.`, gardes « rôle ou membre absent » | Compte, rôles intégrés et membre relus sous le verrou : toujours présents |
+| `apps/api/src/workspaces/service.ts:342` (×2) | `projectIds.length > 0` → `true` | `inArray` vide rendu `false` par Drizzle |
+| `apps/api/src/roles/service.ts:33` | `"owner"` → `""` | `indexOf` rend -1 : le propriétaire reste premier |
+| `apps/api/src/roles/service.ts:85` (×2), `:135`, `apps/api/src/tasks/service.ts:121`, `apps/api/src/auth/auth.ts:17` | `?.` → `.` | Agrégat ou compte toujours présent |
+| `apps/api/src/roles/service.ts:177` (×2), `:219` (×2), `:266` (×2), `apps/api/src/admin/service.ts:185` (×2) | Gardes après `returning()` ou relecture | La ligne est toujours rendue sous le verrou ; aucun chemin ne supprime un compte |
+| `apps/api/src/roles/service.ts:216` | `name !== undefined` → `true` | `.set()` ignore les valeurs `undefined` |
+| `apps/api/src/roles/routes.ts:31` (×2), `:40`, `:64`, `:81`, `apps/api/src/admin/routes.ts:36` (×2), `:42` (×2), `:50`, `:69` | Schémas de réponse ou de paramètres → `{}` | Les services rendent exactement les champs du DTO ; seul le document OpenAPI change |
+| `apps/api/src/admin/service.ts:112` | `userId === undefined` → `true` | Lit toutes les adhésions, n'utilise que celles du compte demandé : performance seulement |
+| `apps/api/src/auth/password-reset.ts:33` | Message de l'erreur → `""` | Seul `err.name` est journalisé |
+| `apps/api/src/auth/auth.ts:47` (×3), `:48` (×2) | `type`, `required`, `defaultValue` | Ces réglages ne servent qu'aux entrées du client, bloquées par `input: false` (muté : trois tests échouent) ; `createCredentialUser` fixe toujours `isSuperAdmin` |
+| `apps/web/src/api/queries/admin.ts:10`, `:19`, `apps/web/src/api/queries/roles.ts:16` | Dernier segment d'une clé de requête → `""` | La clé reste distincte et sous le même préfixe |
+| `apps/web/src/features/auth/auth-client.ts:14` | `typeof body.code === "string"` → `true` | Le code n'est comparé qu'à des chaînes avec `===` |
+| `apps/web/src/features/auth/use-profile-language.ts:21` | `[me]` → `[]` | Le routeur charge `me` avant de monter l'écran (rejoué : survit) |
+| `apps/web/src/features/auth/use-profile-language.ts:32`, `:38` | `++` → `--`, message de l'erreur | Le compteur reste unique ; l'erreur est captée sans lire son texte |
+| `apps/web/src/features/settings/use-settings-access.ts:15` (×2) | `workspaceId !== ""` | Sans espace, la requête est désactivée et reste `isPending` |

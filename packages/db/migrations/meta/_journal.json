@@ -78,6 +78,34 @@
       "when": 1797770788327,
       "tag": "0010_attachment_storage_garbage",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798054188434,
+      "tag": "0011_abnormal_starhawk",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798054712320,
+      "tag": "0012_sturdy_baron_strucker",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798055482240,
+      "tag": "0013_wide_zaladane",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798056125038,
+      "tag": "0014_fancy_thena",
+      "breakpoints": true
     }
   ]
 }

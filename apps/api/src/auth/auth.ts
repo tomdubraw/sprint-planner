@@ -1,20 +1,76 @@
 import { runWithTransaction } from "@better-auth/core/context";
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { eq } from "drizzle-orm";
 import type { Config } from "../config";
+import type { Locale } from "../mails";
+import { RESET_TOKEN_TTL_SECONDS } from "./password-reset";
 
 export function createAuth(db: Db, config: Config) {
+  async function assertNotDisabled(userId: string) {
+    const [u] = await db
+      .select({ disabledAt: schema.user.disabledAt })
+      .from(schema.user)
+      .where(eq(schema.user.id, userId));
+    if (u?.disabledAt) {
+      throw APIError.from("FORBIDDEN", { code: "ACCOUNT_DISABLED", message: "Account disabled" });
+    }
+  }
+
   return betterAuth({
     baseURL: config.API_URL,
     secret: config.AUTH_SECRET,
     trustedOrigins: [config.APP_URL],
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
-    emailAndPassword: { enabled: true, disableSignUp: true },
+    // `sendResetPassword` est volontairement absent : la demande publique passe par la route
+    // `/api/auth/request-password-reset` de l'API (voir `password-reset.ts`), et l'endpoint de
+    // better-auth, qui accepte une redirection choisie par l'appelant, reste désactivé.
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: RESET_TOKEN_TTL_SECONDS,
+      // Un seul lien à la fois : une réinitialisation réussie invalide les autres, quelle que
+      // soit leur origine. Aucun autre usage de `verification` ne stocke un identifiant
+      // d'utilisateur dans `value` (ni plugin, ni suppression de compte par jeton, ni
+      // vérification d'e-mail, qui est signée) : seuls des jetons de réinitialisation sont visés.
+      onPasswordReset: async ({ user }) => {
+        await db.delete(schema.verification).where(eq(schema.verification.value, user.id));
+      },
+    },
+    // Les jetons à usage unique ne sont jamais lisibles en base.
+    verification: { storeIdentifier: "hashed" },
     user: {
       additionalFields: {
         isSuperAdmin: { type: "boolean", required: false, defaultValue: false, input: false },
+        disabledAt: { type: "date", required: false, input: false },
+        locale: { type: "string", required: false, input: false },
+        passwordResetSentAt: { type: "date", required: false, input: false },
+      },
+    },
+    databaseHooks: {
+      session: {
+        create: {
+          // Atteint seulement avec un bon mot de passe : un mauvais est refusé avant la session.
+          // L'erreur levée ici remonte telle quelle au client (statut 403 et `code`).
+          before: async (session) => {
+            await assertNotDisabled(session.userId);
+          },
+          // Une désactivation concurrente verrouille la ligne `user` (`for update`), ce qui fait
+          // attendre l'insertion de la session (clé étrangère) : une fois celle-ci écrite, le
+          // compte est relu et la session supprimée si elle est née pendant la désactivation.
+          // Le client reçoit le 403 et aucun cookie.
+          after: async (session) => {
+            try {
+              await assertNotDisabled(session.userId);
+            } catch (err) {
+              await db.delete(schema.session).where(eq(schema.session.id, session.id));
+              throw err;
+            }
+          },
+        },
       },
     },
     advanced: { database: { generateId: () => createId() } },
@@ -30,6 +86,7 @@ export interface NewCredentialUser {
   name: string;
   password: string;
   isSuperAdmin?: boolean;
+  locale?: Locale;
 }
 
 /**
@@ -50,6 +107,7 @@ export async function createCredentialUser(auth: Auth, input: NewCredentialUser)
         name: input.name,
         emailVerified: true,
         isSuperAdmin: input.isSuperAdmin ?? false,
+        locale: input.locale ?? null,
       },
       { method: "admin" },
     );

@@ -10,6 +10,8 @@ const app = await buildApp({
   config,
   mailer: new SmtpMailer(config.SMTP_URL),
 });
-await app.listen({ port: Number(process.env.PORT ?? 3000), host: "0.0.0.0" });
+// Le port d'API_URL, sauf PORT explicite : un seul réglage suffit pour changer de port (le proxy du web le lit aussi).
+const port = Number(process.env.PORT ?? (new URL(config.API_URL).port || 3000));
+await app.listen({ port, host: "0.0.0.0" });
 // Fichiers laissés par une suppression dont la purge n'a pas abouti (arrêt, stockage indisponible).
 await purgeStorageGarbage(app.deps.db, app.deps.storage, app.log);

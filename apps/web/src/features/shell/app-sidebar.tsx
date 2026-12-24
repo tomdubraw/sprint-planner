@@ -1,5 +1,6 @@
 import { PlusIcon } from "@animateicons/react/lucide/plus-icon";
 import { SearchIcon } from "@animateicons/react/lucide/search-icon";
+import { SettingsIcon } from "@animateicons/react/lucide/settings-icon";
 import { TagIcon } from "@animateicons/react/lucide/tag-icon";
 import { UserPlusIcon } from "@animateicons/react/lucide/user-plus-icon";
 import { UsersIcon } from "@animateicons/react/lucide/users-icon";
@@ -12,6 +13,7 @@ import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
 import { useCommandPalette } from "../command/use-command-palette";
 import { useCan } from "../permissions/use-can";
+import { useSettingsAccess } from "../settings/use-settings-access";
 import { activeItemClass, itemClass, SectionLabel, SidebarLink } from "./sidebar-item";
 import { LanguageMenu, ThemeMenu, UserMenu } from "./user-menu";
 import { WorkspaceSwitcher } from "./workspace-switcher";
@@ -111,8 +113,12 @@ export function AppSidebar({
 }) {
   const { t } = useTranslation();
   const can = useCan(workspaceId ?? "");
+  const settings = useSettingsAccess(workspaceId ?? "");
   const onMembers = useLocation({ select: (l) => l.pathname.endsWith("/members") });
   const onLabels = useLocation({ select: (l) => l.pathname.endsWith("/labels") });
+  const onSettings = useLocation({
+    select: (l) => l.pathname.endsWith("/settings") && l.pathname.startsWith("/w/"),
+  });
 
   return (
     <aside className="flex h-full w-60 shrink-0 flex-col gap-2 border-r border-sidebar-border bg-sidebar p-2 text-sidebar-foreground">
@@ -143,6 +149,17 @@ export function AppSidebar({
             >
               {t("labels.title")}
             </SidebarLink>
+            {settings.any && (
+              <SidebarLink
+                to="/w/$workspaceId/settings"
+                params={{ workspaceId }}
+                icon={SettingsIcon}
+                active={onSettings}
+                onNavigate={onNavigate}
+              >
+                {t("shell.settings")}
+              </SidebarLink>
+            )}
           </>
         )}
       </nav>

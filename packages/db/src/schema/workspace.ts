@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { boolean, jsonb, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
 import { user } from "./auth";
 import { project } from "./project";
 
@@ -24,7 +33,10 @@ export const role = pgTable(
       .default(sql`'{}'::jsonb`),
     builtIn: boolean("built_in").notNull().default(false),
   },
-  (t) => [unique("role_workspace_key_unique").on(t.workspaceId, t.key)],
+  (t) => [
+    unique("role_workspace_key_unique").on(t.workspaceId, t.key),
+    uniqueIndex("role_workspace_name_unique").on(t.workspaceId, sql`lower(${t.name})`),
+  ],
 );
 
 export const workspaceMember = pgTable(
@@ -76,6 +88,8 @@ export const invitation = pgTable("invitation", {
     .notNull()
     .references(() => user.id),
   expiresAt: timestamp("expires_at").notNull(),
+  /** Réservée par une acceptation en cours ; `accepted_at` n'est posé qu'avec l'appartenance. */
+  claimedAt: timestamp("claimed_at"),
   acceptedAt: timestamp("accepted_at"),
   revokedAt: timestamp("revoked_at"),
 });

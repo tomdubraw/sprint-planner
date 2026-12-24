@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { schema } from "@sp/db";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
+import { holdTx, waitsForLock } from "../testing/tx-hold";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 
@@ -90,7 +91,9 @@ describe("invitations", () => {
     expect(cookie).toBeTruthy();
 
     const list = await call(await signInWith(email, "chosen-password"), "GET", "/api/workspaces");
-    expect(list.json()).toEqual([{ id: res.json().id, name: "Fresh", roleKey: "owner" }]);
+    expect(list.json()).toEqual([
+      { id: res.json().id, name: "Fresh", roleKey: "owner", roleName: "Propriétaire" },
+    ]);
     const [u] = await usersWith(email);
     expect(u?.emailVerified).toBe(true);
     expect(u?.name).toBe("New Owner");
@@ -255,7 +258,9 @@ describe("invitations", () => {
     const mine = await signIn(ctx.app, "client@exemple.fr");
     expect((await accept(token, undefined, mine)).statusCode).toBe(200);
     const list = await call(mine, "GET", "/api/workspaces");
-    expect(list.json()).toEqual([{ id: s.id, name: expect.any(String), roleKey: "editor" }]);
+    expect(list.json()).toEqual([
+      { id: s.id, name: expect.any(String), roleKey: "editor", roleName: "Éditeur" },
+    ]);
     expect(client.id).toBeTruthy();
   });
 
@@ -334,5 +339,138 @@ describe("invitations", () => {
       `/api/workspaces/${b.id}/invitations/${inv.id}/resend`,
     );
     expect(re.statusCode).toBe(404);
+  });
+
+  describe("reservation and membership are one outcome", () => {
+    const lockOf = (wsId: string) => (tx: Parameters<Parameters<typeof holdTx>[1]>[0]) =>
+      tx.execute(sql`select id from workspace where id = ${wsId} for no key update`);
+    const row = async (id: string) =>
+      (await ctx.db.select().from(schema.invitation).where(eq(schema.invitation.id, id)))[0];
+    const members = async (wsId: string, email: string) =>
+      ctx.db
+        .select({ id: schema.workspaceMember.id })
+        .from(schema.workspaceMember)
+        .innerJoin(schema.user, eq(schema.user.id, schema.workspaceMember.userId))
+        .where(and(eq(schema.workspaceMember.workspaceId, wsId), eq(schema.user.email, email)));
+
+    it("sets accepted_at only together with the membership", async () => {
+      const s = await setup();
+      const inv = await invite(s.cookies.admin, s.id, "claim@example.com");
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const pending = accept(inv.token, { name: "C", password: "password-123" });
+      await waitsForLock(ctx.db, pending);
+      const mid = await row(inv.id);
+      expect(mid?.claimedAt).not.toBeNull();
+      expect(mid?.acceptedAt).toBeNull();
+      expect(await members(s.id, "claim@example.com")).toHaveLength(0);
+      await hold.finish();
+      expect((await pending).statusCode).toBe(200);
+      expect((await row(inv.id))?.acceptedAt).not.toBeNull();
+      expect(await members(s.id, "claim@example.com")).toHaveLength(1);
+    });
+
+    it("answers 410 and leaves no orphan account when the invitation is cancelled mid-acceptance", async () => {
+      const s = await setup();
+      const inv = await invite(s.cookies.admin, s.id, "cancel@example.com");
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const pending = accept(inv.token, { name: "C", password: "password-123" });
+      await waitsForLock(ctx.db, pending);
+      await hold.finish((tx) =>
+        tx
+          .update(schema.invitation)
+          .set({ revokedAt: new Date() })
+          .where(eq(schema.invitation.id, inv.id)),
+      );
+      const res = await pending;
+      expect(res.statusCode).toBe(410);
+      expect(res.json().error).toEqual({ code: "GONE", message: "Invitation is no longer valid" });
+      expect(await usersWith("cancel@example.com")).toHaveLength(0);
+      expect(await members(s.id, "cancel@example.com")).toHaveLength(0);
+    });
+
+    it("keeps the link usable after a failure following the reservation", async () => {
+      const s = await setup();
+      await createUser(ctx, { email: "known@example.com" });
+      const inv = await invite(s.cookies.admin, s.id, "known@example.com");
+      expect((await accept(inv.token)).statusCode).toBe(403);
+      const after = await row(inv.id);
+      expect([after?.claimedAt, after?.acceptedAt]).toEqual([null, null]);
+      const mine = await signIn(ctx.app, "known@example.com");
+      expect((await accept(inv.token, undefined, mine)).statusCode).toBe(200);
+    });
+
+    it("treats a reservation older than 5 minutes as free, a recent one as taken", async () => {
+      const s = await setup();
+      const stale = await invite(s.cookies.admin, s.id, "stale@example.com");
+      const recent = await invite(s.cookies.admin, s.id, "recent@example.com");
+      const setClaim = (id: string, ageMs: number) =>
+        ctx.db
+          .update(schema.invitation)
+          .set({ claimedAt: new Date(Date.now() - ageMs) })
+          .where(eq(schema.invitation.id, id));
+      await setClaim(stale.id, 6 * 60 * 1000);
+      await setClaim(recent.id, 60 * 1000);
+      expect((await accept(stale.token, { name: "S", password: "password-123" })).statusCode).toBe(
+        200,
+      );
+      expect((await accept(recent.token, { name: "R", password: "password-123" })).statusCode).toBe(
+        410,
+      );
+      expect(await members(s.id, "stale@example.com")).toHaveLength(1);
+    });
+
+    it("never releases a claim taken by another request after a late failure", async () => {
+      const s = await setup();
+      const inv = await invite(s.cookies.admin, s.id, "late@example.com");
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const first = accept(inv.token, { name: "L", password: "password-123" });
+      await waitsForLock(ctx.db, first);
+      const other = new Date(Date.now() + 1000);
+      await hold.finish(async (tx) => {
+        // Le premier échoue (déjà membre) pendant qu'une autre requête détient la réservation.
+        const [u] = await tx
+          .select()
+          .from(schema.user)
+          .where(eq(schema.user.email, "late@example.com"));
+        await tx.insert(schema.workspaceMember).values({
+          id: createId(),
+          workspaceId: s.id,
+          userId: u?.id as string,
+          roleId: (
+            await tx
+              .select()
+              .from(schema.role)
+              .where(and(eq(schema.role.workspaceId, s.id), eq(schema.role.key, "reader")))
+          )[0]?.id as string,
+        });
+        await tx
+          .update(schema.invitation)
+          .set({ claimedAt: other })
+          .where(eq(schema.invitation.id, inv.id));
+      });
+      expect((await first).statusCode).toBe(409);
+      expect((await row(inv.id))?.claimedAt?.getTime()).toBe(other.getTime());
+    });
+
+    it("lets a resend release a reservation", async () => {
+      const s = await setup();
+      const inv = await invite(s.cookies.admin, s.id, "stuck@example.com");
+      await ctx.db
+        .update(schema.invitation)
+        .set({ claimedAt: new Date() })
+        .where(eq(schema.invitation.id, inv.id));
+      expect((await accept(inv.token, { name: "S", password: "password-123" })).statusCode).toBe(
+        410,
+      );
+      const re = await call(
+        s.cookies.admin,
+        "POST",
+        `/api/workspaces/${s.id}/invitations/${inv.id}/resend`,
+      );
+      expect(re.statusCode).toBe(204);
+      expect((await row(inv.id))?.claimedAt).toBeNull();
+      const fresh = tokenFromMail("stuck@example.com");
+      expect((await accept(fresh, { name: "S", password: "password-123" })).statusCode).toBe(200);
+    });
   });
 });

@@ -1,7 +1,10 @@
+import { schema } from "@sp/db";
+import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireSession, toHeaders } from "../http/auth-hooks";
+import { LOCALES } from "../mails";
 
 export async function authRoutes(app: FastifyInstance) {
   app.route({
@@ -29,22 +32,53 @@ export async function authRoutes(app: FastifyInstance) {
     },
   });
 
-  app.withTypeProvider<ZodTypeProvider>().get(
+  // Page « mot de passe oublié » : même réponse pour tout compte, rendue avant le moindre accès à
+  // la base ou au courrier (voir `password-reset.ts`). Déclarée avant le joker de better-auth,
+  // dont l'endpoint équivalent (désactivé) accepterait une redirection choisie par l'appelant.
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .post(
+      "/api/auth/request-password-reset",
+      { schema: { hide: true, body: z.object({ email: z.email() }) } },
+      async (request) => {
+        app.passwordReset.request(request.body.email);
+        return {
+          status: true,
+          message: "If this email exists in our system, check your email for the reset link",
+        };
+      },
+    );
+
+  const meSchema = z.object({
+    id: z.string(),
+    email: z.string(),
+    name: z.string(),
+    image: z.string().nullable(),
+    isSuperAdmin: z.boolean(),
+    locale: z.enum(LOCALES).nullable(),
+  });
+
+  app
+    .withTypeProvider<ZodTypeProvider>()
+    .get(
+      "/api/me",
+      { preHandler: requireSession, schema: { response: { 200: meSchema } } },
+      async (request) => request.user,
+    );
+
+  app.withTypeProvider<ZodTypeProvider>().patch(
     "/api/me",
     {
       preHandler: requireSession,
-      schema: {
-        response: {
-          200: z.object({
-            id: z.string(),
-            email: z.string(),
-            name: z.string(),
-            image: z.string().nullable(),
-            isSuperAdmin: z.boolean(),
-          }),
-        },
-      },
+      schema: { body: z.object({ locale: z.enum(LOCALES) }), response: { 200: meSchema } },
     },
-    async (request) => request.user,
+    async (request) => {
+      const { locale } = request.body;
+      await app.deps.db
+        .update(schema.user)
+        .set({ locale })
+        .where(eq(schema.user.id, request.user.id));
+      return { ...request.user, locale };
+    },
   );
 }

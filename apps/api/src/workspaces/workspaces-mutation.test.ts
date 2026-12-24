@@ -1,9 +1,10 @@
 import { createId } from "@paralleldrive/cuid2";
 import { schema } from "@sp/db";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
+import { holdTx, waitsForLock } from "../testing/tx-hold";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 
@@ -284,5 +285,114 @@ describe("workspaces: members, ownership and messages", () => {
     expect(await assignee(kept)).toBe(s.users.reader.id);
     expect(await assignee(dropped)).toBeNull();
     expect(await assignee(witness)).toBe(s.users.other.id);
+  });
+
+  it("refuses to create a workspace for a disabled owner account", async () => {
+    const s = await setup();
+    await ctx.db
+      .update(schema.user)
+      .set({ disabledAt: new Date() })
+      .where(eq(schema.user.id, s.users.other.id));
+    const res = await call(root, "POST", "/api/workspaces", {
+      name: "Never",
+      ownerEmail: `wother${n}@example.com`,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(errorOf(res)).toStrictEqual({
+      code: "VALIDATION",
+      message: "The owner account is disabled",
+    });
+  });
+
+  it("refuses to transfer ownership to a disabled account", async () => {
+    const s = await setup();
+    await ctx.db
+      .update(schema.user)
+      .set({ disabledAt: new Date() })
+      .where(eq(schema.user.id, s.users.admin.id));
+    const res = await call(s.cookies.owner, "POST", `/api/workspaces/${s.id}/transfer-ownership`, {
+      userId: s.users.admin.id,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(errorOf(res)).toStrictEqual({ code: "VALIDATION", message: "The account is disabled" });
+    const roleOf = async (userId: string) =>
+      (
+        await ctx.db
+          .select({ key: schema.role.key })
+          .from(schema.workspaceMember)
+          .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
+          .where(eq(schema.workspaceMember.userId, userId))
+      )[0]?.key;
+    expect(await roleOf(s.users.owner.id)).toBe("owner");
+    expect(await roleOf(s.users.admin.id)).toBe("admin");
+  });
+
+  describe("races under the workspace lock", () => {
+    type HeldTx = Parameters<Parameters<typeof holdTx>[1]>[0];
+    const lockOf = (wsId: string) => (tx: HeldTx) =>
+      tx.execute(sql`select id from workspace where id = ${wsId} for no key update`);
+    const setRole = (wsId: string, userId: string, key: string) => async (tx: HeldTx) => {
+      const [role] = await tx
+        .select()
+        .from(schema.role)
+        .where(and(eq(schema.role.workspaceId, wsId), eq(schema.role.key, key)));
+      await tx
+        .update(schema.workspaceMember)
+        .set({ roleId: role?.id as string })
+        .where(eq(schema.workspaceMember.userId, userId));
+    };
+
+    it("refuses a removal whose actor lost member.remove while it waited", async () => {
+      const s = await setup();
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const pending = call(
+        s.cookies.admin,
+        "DELETE",
+        `/api/workspaces/${s.id}/members/${s.users.reader.id}`,
+      );
+      await waitsForLock(ctx.db, pending);
+      await hold.finish(setRole(s.id, s.users.admin.id, "reader"));
+      const res = await pending;
+      expect(res.statusCode).toBe(403);
+      expect(errorOf(res)).toStrictEqual({ code: "FORBIDDEN", message: "Missing permission" });
+      expect((await memberRow(s.id, s.users.reader.id))?.id).toBeDefined();
+    });
+
+    it("refuses a member update whose actor lost member.update while it waited", async () => {
+      const s = await setup();
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const pending = call(
+        s.cookies.admin,
+        "PATCH",
+        `/api/workspaces/${s.id}/members/${s.users.reader.id}`,
+        { projectAccess: { projectIds: [s.p2] } },
+      );
+      await waitsForLock(ctx.db, pending);
+      await hold.finish(setRole(s.id, s.users.admin.id, "reader"));
+      const res = await pending;
+      expect(res.statusCode).toBe(403);
+      expect(errorOf(res)).toStrictEqual({ code: "FORBIDDEN", message: "Missing permission" });
+      const m = await memberRow(s.id, s.users.reader.id);
+      expect(await linksOf(m?.id as string)).toStrictEqual([s.p1]);
+    });
+
+    it("refuses a transfer whose actor stopped being the owner while it waited", async () => {
+      const s = await setup();
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const pending = call(s.cookies.owner, "POST", `/api/workspaces/${s.id}/transfer-ownership`, {
+        userId: s.users.reader.id,
+      });
+      await waitsForLock(ctx.db, pending);
+      await hold.finish(setRole(s.id, s.users.owner.id, "admin"));
+      const res = await pending;
+      expect(res.statusCode).toBe(403);
+      expect(errorOf(res)).toStrictEqual({ code: "FORBIDDEN", message: "Owner only" });
+      const [reader] = await ctx.db
+        .select({ key: schema.role.key })
+        .from(schema.workspaceMember)
+        .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
+        .where(eq(schema.workspaceMember.userId, s.users.reader.id));
+      expect(reader?.key).toBe("reader");
+    });
   });
 });

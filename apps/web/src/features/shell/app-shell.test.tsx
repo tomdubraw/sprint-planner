@@ -32,6 +32,15 @@ async function sidebar() {
 }
 
 describe("app shell sidebar", () => {
+  it("names a custom role in the workspace switcher", async () => {
+    setup([{ ...acme, roleKey: "qa", roleName: "QA" } as typeof acme]);
+    await renderApp("/w/w1");
+    await userEvent.click(
+      await screen.findByRole("button", { name: new RegExp(`${en.shell.workspace}.*Acme`) }),
+    );
+    expect(await screen.findByRole("menuitem", { name: /Acme/ })).toHaveTextContent("QA");
+  });
+
   it("lists the projects of the current workspace", async () => {
     setup();
     await renderApp("/w/w1");

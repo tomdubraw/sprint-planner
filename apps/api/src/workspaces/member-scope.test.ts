@@ -147,7 +147,7 @@ describe("member management scope and ownership transfer", () => {
       });
       expect([hidden.statusCode, hidden.json().error.message]).toEqual([400, "Unknown project"]);
       expect(await s.accessRows(target.user.id)).toEqual([s.web.id]);
-      // Un changement de rôle seul reste permis.
+      // Un changement de rôle est permis sur un membre entièrement dans le périmètre.
       const role = await call(admin.cookie, "PATCH", url, { roleKey: "editor" });
       expect(role.statusCode).toBe(204);
     });
@@ -187,7 +187,29 @@ describe("member management scope and ownership transfer", () => {
         .from(schema.workspaceMember)
         .where(eq(schema.workspaceMember.userId, target.user.id));
       expect(row?.access).toBe("all");
-      expect((await call(admin.cookie, "PATCH", url, { roleKey: "editor" })).statusCode).toBe(204);
+    });
+
+    it("refuses a limited actor a role change that reaches projects outside its scope", async () => {
+      const s = await setup();
+      const admin = await s.member("admin", [s.web.id]);
+      const everywhere = await s.member("reader");
+      const wide = await s.member("reader", [s.web.id, s.int.id]);
+      for (const target of [everywhere, wide]) {
+        const url = `/api/workspaces/${s.ws}/members/${target.user.id}`;
+        for (const body of [
+          { roleKey: "admin" },
+          { roleKey: "admin", projectAccess: { projectIds: [s.web.id] } },
+        ]) {
+          const res = await call(admin.cookie, "PATCH", url, body);
+          expect([res.statusCode, res.json().error.message]).toEqual([403, "Missing permission"]);
+        }
+        const [row] = await ctx.db
+          .select({ roleKey: schema.role.key })
+          .from(schema.workspaceMember)
+          .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
+          .where(eq(schema.workspaceMember.userId, target.user.id));
+        expect(row?.roleKey).toBe("reader");
+      }
     });
 
     it("an unrestricted actor and the super-admin are unaffected", async () => {
@@ -255,12 +277,10 @@ describe("member management scope and ownership transfer", () => {
       const all = await invite("inv-all@example.com", null);
       const mixed = await invite("inv-mixed@example.com", [s.web.id, s.int.id]);
       const inScope = await invite("inv-in@example.com", [s.web.id]);
-      const resend = await call(
-        admin.cookie,
-        "POST",
-        `/api/workspaces/${s.ws}/invitations/${all}/resend`,
-      );
-      expect(resend.statusCode).toBe(204);
+      const resend = (id: string) =>
+        call(admin.cookie, "POST", `/api/workspaces/${s.ws}/invitations/${id}/resend`);
+      expect((await resend(all)).statusCode).toBe(403);
+      expect((await resend(inScope)).statusCode).toBe(204);
       for (const id of [all, mixed]) {
         const res = await revoke(id);
         expect([res.statusCode, res.json().error.message]).toEqual([403, "Missing permission"]);

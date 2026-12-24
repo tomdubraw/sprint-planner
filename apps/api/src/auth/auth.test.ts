@@ -130,4 +130,30 @@ describe("invite-only authentication", () => {
     await createUser(ctx, { email: "atomic@example.com" });
     expect(await usersWith("atomic@example.com")).toHaveLength(1);
   });
+
+  it.each([
+    ["isSuperAdmin", true],
+    ["disabledAt", "2020-01-01T00:00:00.000Z"],
+    ["locale", "en-US"],
+    ["passwordResetSentAt", "2020-01-01T00:00:00.000Z"],
+  ])("update-user cannot set %s on oneself", async (field, value) => {
+    const email = `self-${field}@example.com`;
+    const user = await createUser(ctx, { email, name: "Before" });
+    const cookie = await signIn(ctx.app, email);
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: "/api/auth/update-user",
+      headers: { cookie },
+      payload: { name: "After", [field]: value },
+    });
+    const [row] = await ctx.db.select().from(schema.user).where(eq(schema.user.id, user.id));
+    // L'attribut `input: false` rend l'écriture impossible, qu'elle soit refusée ou ignorée.
+    expect(row).toMatchObject({
+      isSuperAdmin: false,
+      disabledAt: null,
+      locale: null,
+      passwordResetSentAt: null,
+    });
+    expect(res.statusCode).toBeLessThan(500);
+  });
 });

@@ -28,12 +28,15 @@ export function ListView({
   tasks,
   columns,
   assigneeNames,
+  disabledAssignees,
   onOpen,
   filtered,
 }: {
   tasks: ListTask[];
   columns: { id: string; name: string }[];
   assigneeNames: Map<string, string>;
+  /** Assignees whose account is disabled: their name stays, with the mention. */
+  disabledAssignees?: Set<string>;
   onOpen: (taskId: string) => void;
   /** Tasks exist but the filters hide them all. */
   filtered?: boolean;
@@ -130,6 +133,12 @@ export function ListView({
                 <span className="flex items-center gap-2">
                   <UserAvatar name={assignee(task) || (task.assigneeId ? "?" : null)} />
                   {assignee(task)}
+                  {task.assigneeId && disabledAssignees?.has(task.assigneeId) && (
+                    <>
+                      {" "}
+                      <span className="text-muted-foreground">({t("account.disabled")})</span>
+                    </>
+                  )}
                 </span>
               </TableCell>
             </TableRow>

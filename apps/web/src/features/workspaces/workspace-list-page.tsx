@@ -4,7 +4,8 @@ import { Building2, Plus } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ApiError, api } from "@/api/client";
+import { ApiError, api, errorDetail } from "@/api/client";
+import { adminWorkspacesQuery } from "@/api/queries/admin";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorText, Field, SubmitButton } from "@/components/field";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { meQuery } from "../auth/me";
+import { roleLabel } from "../roles/role-name";
 import { useSearchFlag } from "../shell/use-search-flag";
 import { workspacesQuery } from "./queries";
 
@@ -28,12 +30,15 @@ function CreateWorkspaceForm({ onDone }: { onDone: () => void }) {
   const [ownerEmail, setOwnerEmail] = useState("");
   const create = useMutation({
     mutationFn: async () => {
-      const { response } = await api.POST("/api/workspaces", { body: { name, ownerEmail } });
-      if (!response.ok) throw new ApiError(response.status);
+      const { response, error } = await api.POST("/api/workspaces", { body: { name, ownerEmail } });
+      if (!response.ok) throw new ApiError(response.status, errorDetail(error));
     },
     onSuccess: async () => {
       toast.success(t("workspaces.created"));
-      await queryClient.invalidateQueries({ queryKey: workspacesQuery.queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: workspacesQuery.queryKey }),
+        queryClient.invalidateQueries({ queryKey: adminWorkspacesQuery.queryKey }),
+      ]);
       onDone();
     },
   });
@@ -58,9 +63,36 @@ function CreateWorkspaceForm({ onDone }: { onDone: () => void }) {
         value={ownerEmail}
         onChange={(e) => setOwnerEmail(e.target.value)}
       />
-      {create.isError && <ErrorText>{t("common.error")}</ErrorText>}
+      {create.isError && (
+        <ErrorText>
+          {create.error instanceof ApiError && create.error.detail?.includes("disabled")
+            ? t("workspaces.ownerDisabled")
+            : t("common.error")}
+        </ErrorText>
+      )}
       <SubmitButton disabled={create.isPending}>{t("workspaces.create")}</SubmitButton>
     </form>
+  );
+}
+
+export function CreateWorkspaceDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t("workspaces.createTitle")}</DialogTitle>
+          <DialogDescription>{t("workspaces.createDescription")}</DialogDescription>
+        </DialogHeader>
+        <CreateWorkspaceForm onDone={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -113,24 +145,14 @@ export function WorkspaceListPage() {
               <span className="flex min-w-0 flex-col items-start gap-1">
                 <span className="max-w-full truncate font-medium">{workspace.name}</span>
                 <Badge variant="secondary">
-                  {t(`roles.${workspace.roleKey}`, { defaultValue: workspace.roleKey })}
+                  {roleLabel(t, workspace.roleKey, workspace.roleName)}
                 </Badge>
               </span>
             </Link>
           </li>
         ))}
       </ul>
-      {isSuperAdmin && (
-        <Dialog open={creating} onOpenChange={setCreating}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t("workspaces.createTitle")}</DialogTitle>
-              <DialogDescription>{t("workspaces.createDescription")}</DialogDescription>
-            </DialogHeader>
-            <CreateWorkspaceForm onDone={() => setCreating(false)} />
-          </DialogContent>
-        </Dialog>
-      )}
+      {isSuperAdmin && <CreateWorkspaceDialog open={creating} onOpenChange={setCreating} />}
     </main>
   );
 }

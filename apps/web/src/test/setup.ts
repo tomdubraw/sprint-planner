@@ -4,6 +4,7 @@ import { HttpResponse, http } from "msw";
 import { setupServer } from "msw/node";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll } from "vitest";
+import { builtInRoleFixtures } from "./fixtures";
 
 window.scrollTo = () => {};
 
@@ -48,6 +49,8 @@ configure({ asyncUtilTimeout: 3000 });
 export const server = setupServer(
   http.get("/api/workspaces", () => HttpResponse.json([])),
   http.get("/api/workspaces/:workspaceId/projects", () => HttpResponse.json([])),
+  // The role pickers of the members screens read the roles the caller may assign.
+  http.get("/api/workspaces/:workspaceId/roles", () => HttpResponse.json(builtInRoleFixtures())),
   // Task cards and the task panel read the workspace labels.
   http.get("/api/workspaces/:workspaceId/labels", () => HttpResponse.json([])),
   // The task panel and the cards that show field values read the project's custom fields.

@@ -67,4 +67,19 @@ describe("login page", () => {
     expect(await screen.findByText("E-mail ou mot de passe incorrect.")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/login");
   });
+
+  it("tells a disabled account apart from wrong credentials", async () => {
+    server.use(
+      http.post("/api/auth/sign-in/email", () =>
+        HttpResponse.json({ code: "ACCOUNT_DISABLED", message: "x" }, { status: 403 }),
+      ),
+    );
+    const { router } = await renderApp("/login");
+    await userEvent.type(await screen.findByLabelText(en.auth.login.email), "a@b.c");
+    await userEvent.type(screen.getByLabelText(en.auth.login.password), "secret-password");
+    await userEvent.click(screen.getByRole("button", { name: en.auth.login.submit }));
+    expect(await screen.findByText(en.auth.login.disabled)).toBeInTheDocument();
+    expect(screen.queryByText(en.auth.login.invalid)).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
 });

@@ -1,8 +1,11 @@
+import { getTestDb } from "@sp/db/testing";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { buildApp } from "./app";
 import { notFound } from "./errors";
-import { createTestContext } from "./testing/context";
+import { MemoryMailer } from "./mailer";
+import { createTestContext, testConfig } from "./testing/context";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 
@@ -74,5 +77,24 @@ describe("app skeleton", () => {
     const res = await app.inject({ method: "GET", url: "/api/openapi.json" });
     expect(res.statusCode).toBe(200);
     expect(res.json().openapi).toMatch(/^3\./);
+  });
+
+  it.each([
+    [undefined, "info"],
+    [true, "info"],
+  ])("logger %s gives level %s", async (logger, level) => {
+    const testDb = await getTestDb();
+    const built = await buildApp({
+      db: testDb.db,
+      config: testConfig(testDb.url),
+      mailer: new MemoryMailer(),
+      logger,
+    });
+    try {
+      expect(built.log.level).toBe(level);
+    } finally {
+      await built.close();
+      await testDb.close();
+    }
   });
 });

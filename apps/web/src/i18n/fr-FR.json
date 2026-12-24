@@ -11,7 +11,8 @@
   },
   "header": {
     "language": "Langue",
-    "signOut": "Se déconnecter"
+    "signOut": "Se déconnecter",
+    "languageNotSaved": "Langue modifiée ici, mais non enregistrée dans votre profil."
   },
   "languages": {
     "fr-FR": "Français",
@@ -21,7 +22,142 @@
     "owner": "Propriétaire",
     "admin": "Administrateur",
     "editor": "Éditeur",
-    "reader": "Lecteur"
+    "reader": "Lecteur",
+    "builtIn": "Intégré",
+    "memberCount_one": "{{count}} membre",
+    "memberCount_other": "{{count}} membres",
+    "pendingCount_one": "{{count}} invitation en attente",
+    "pendingCount_other": "{{count}} invitations en attente",
+    "title": "Rôles",
+    "description": "Un rôle est un ensemble de droits. Toutes les personnes qui l'ont reçoivent les mêmes droits dans cet espace.",
+    "new": "Nouveau rôle",
+    "empty": "Aucun rôle.",
+    "edit": "Modifier le rôle {{name}}",
+    "view": "Voir le rôle {{name}}",
+    "delete": "Supprimer le rôle {{name}}",
+    "readOnly": "Vous pouvez voir ce rôle mais pas le modifier.",
+    "form": {
+      "createTitle": "Nouveau rôle",
+      "editTitle": "Rôle {{name}}",
+      "viewTitle": "Rôle {{name}} (lecture seule)",
+      "description": "Choisissez ce que les personnes ayant ce rôle peuvent faire.",
+      "name": "Nom du rôle",
+      "startFrom": "Partir de",
+      "alwaysSee": "Chaque membre de l'espace voit le contenu des projets auxquels il a accès, quel que soit son rôle.",
+      "notHeld": "Vous n'avez pas ce droit",
+      "affected_one": "L'enregistrement change les droits de {{count}} membre.",
+      "affected_other": "L'enregistrement change les droits de {{count}} membres.",
+      "affectedInvitations_one": "L'enregistrement change les droits de {{count}} invitation en attente.",
+      "affectedInvitations_other": "L'enregistrement change les droits de {{count}} invitations en attente.",
+      "affectedBoth": "L'enregistrement change les droits de {{members}} et de {{invitations}}.",
+      "create": "Créer le rôle",
+      "save": "Enregistrer le rôle",
+      "cancel": "Annuler",
+      "nameTaken": "Ce nom est déjà utilisé",
+      "saved": "Rôle enregistré",
+      "created": "Rôle créé"
+    },
+    "scope": {
+      "none": "Non",
+      "own": "Les siennes",
+      "all": "Toutes"
+    },
+    "scopeComment": {
+      "none": "Non",
+      "own": "Les siens",
+      "all": "Tous"
+    },
+    "groups": {
+      "workspace": "Espace",
+      "member": "Membres",
+      "project": "Projets",
+      "sprint": "Sprints",
+      "task": "Tâches",
+      "comment": "Commentaires",
+      "label": "Labels"
+    },
+    "permissions": {
+      "workspace": { "update": "Renommer l'espace" },
+      "role": { "manage": "Gérer les rôles et leurs droits" },
+      "member": {
+        "invite": "Inviter des personnes",
+        "update": "Changer le rôle et l'accès aux projets des membres",
+        "remove": "Retirer des membres"
+      },
+      "project": {
+        "create": "Créer des projets",
+        "update": "Modifier et archiver les projets",
+        "delete": "Supprimer des projets"
+      },
+      "sprint": {
+        "manage": "Créer et modifier les sprints",
+        "start": "Démarrer les sprints",
+        "close": "Clore les sprints",
+        "delete": "Supprimer les sprints"
+      },
+      "task": {
+        "create_backlog": "Créer des tâches dans le backlog",
+        "create_sprint": "Créer des tâches directement dans un sprint",
+        "update": "Modifier les tâches",
+        "move": "Déplacer les tâches entre colonnes et sprints",
+        "assign": "Assigner les tâches à des personnes",
+        "delete": "Supprimer les tâches"
+      },
+      "comment": {
+        "create": "Écrire des commentaires",
+        "update": "Modifier les commentaires",
+        "delete": "Supprimer les commentaires"
+      },
+      "label": {
+        "create": "Créer des labels",
+        "update": "Modifier les labels",
+        "delete": "Supprimer les labels"
+      }
+    },
+    "permissionHelp": {
+      "member": { "update": "Donne aussi accès à l'adresse e-mail de chaque membre." },
+      "project": { "delete": "Supprimer un projet supprime aussi toutes ses tâches." },
+      "task": { "update": "Permet aussi de joindre des fichiers aux tâches." }
+    },
+    "deleteDialog": {
+      "title": "Supprimer le rôle {{name}} ?",
+      "unused": "Personne n'a ce rôle. Il sera supprimé.",
+      "used": "Ce rôle est encore utilisé : {{members}} et {{invitations}}. Choisissez le rôle qu'ils recevront à la place.",
+      "replacement": "Rôle de remplacement",
+      "choose": "Choisir un rôle",
+      "nowUsed": "Ce rôle vient d'être attribué à des personnes : choisissez un rôle de remplacement.",
+      "confirm": "Supprimer le rôle",
+      "cancel": "Annuler"
+    }
+  },
+  "workspaceSettings": {
+    "title": "Réglages de l'espace",
+    "general": {
+      "title": "Général",
+      "name": "Nom de l'espace",
+      "save": "Renommer",
+      "saved": "Espace renommé",
+      "transfer": {
+        "title": "Transférer la propriété",
+        "description": "Donnez l'espace à un autre membre. Le propriétaire actuel devient administrateur.",
+        "member": "Nouveau propriétaire",
+        "choose": "Choisir un membre",
+        "none": "Aucun autre membre ne peut devenir propriétaire.",
+        "button": "Transférer la propriété",
+        "confirmTitle": "Transférer la propriété à {{name}} ?",
+        "confirmDescription": "{{name}} devient propriétaire de l'espace et le propriétaire actuel devient administrateur.",
+        "confirm": "Transférer",
+        "cancel": "Annuler",
+        "done": "Propriété transférée"
+      },
+      "delete": {
+        "title": "Supprimer l'espace",
+        "description": "Cela supprime l'espace avec ses projets, ses tâches et ses membres. C'est irréversible.",
+        "confirmLabel": "Saisissez {{name}} pour confirmer",
+        "button": "Supprimer l'espace",
+        "done": "Espace supprimé"
+      }
+    }
   },
   "auth": {
     "login": {
@@ -30,7 +166,29 @@
       "password": "Mot de passe",
       "submit": "Se connecter",
       "invalid": "E-mail ou mot de passe incorrect.",
-      "subtitle": "Connectez-vous à votre compte Sprint Planner"
+      "subtitle": "Connectez-vous à votre compte Sprint Planner",
+      "forgot": "Mot de passe oublié ?",
+      "disabled": "Ce compte est désactivé."
+    },
+    "forgot": {
+      "title": "Mot de passe oublié",
+      "subtitle": "Recevez un lien pour choisir un nouveau mot de passe",
+      "submit": "Envoyer le lien",
+      "sent": "Si un compte existe pour cette adresse, un lien vient d'être envoyé.",
+      "invalidEmail": "Saisissez une adresse e-mail valide.",
+      "back": "Retour à la connexion"
+    },
+    "reset": {
+      "title": "Nouveau mot de passe",
+      "subtitle": "Choisissez le mot de passe de votre compte",
+      "password": "Nouveau mot de passe (8 caractères minimum)",
+      "confirm": "Confirmer le mot de passe",
+      "submit": "Enregistrer le mot de passe",
+      "mismatch": "Les deux mots de passe ne sont pas identiques.",
+      "tooLong": "Ce mot de passe est trop long.",
+      "done": "Mot de passe modifié. Connectez-vous avec le nouveau.",
+      "invalidToken": "Ce lien est invalide ou a expiré.",
+      "askAgain": "Demander un nouveau lien"
     }
   },
   "invitation": {
@@ -44,6 +202,7 @@
     "expired": "Cette invitation a expiré.",
     "notFound": "Cette invitation est introuvable.",
     "wrongAccount": "Cette invitation est destinée à un autre compte. Déconnectez-vous puis reconnectez-vous avec le bon compte.",
+    "alreadyMember": "Vous êtes déjà membre de cet espace.",
     "subtitle": "Créez votre compte ou connectez-vous pour accepter"
   },
   "workspaces": {
@@ -52,6 +211,7 @@
     "createTitle": "Créer un espace",
     "name": "Nom de l'espace",
     "ownerEmail": "E-mail du propriétaire",
+    "ownerDisabled": "Le compte de ce propriétaire est désactivé. Saisissez une autre adresse e-mail.",
     "create": "Créer",
     "new": "Nouvel espace",
     "created": "Espace créé",
@@ -322,10 +482,12 @@
     "newProject": "Nouveau projet",
     "members": "Membres",
     "invite": "Inviter",
+    "settings": "Réglages",
     "toggleSidebar": "Afficher ou masquer la barre latérale",
     "userMenu": "Menu du compte",
     "nav": "Navigation principale",
-    "notifications": "Notifications"
+    "notifications": "Notifications",
+    "administration": "Administration"
   },
   "filters": {
     "search": "Filtrer les tâches",
@@ -542,5 +704,78 @@
     "cancel": "Annuler",
     "save": "Enregistrer",
     "more": "Aussi : {{names}}"
+  },
+  "account": {
+    "disabled": "Désactivé"
+  },
+  "admin": {
+    "title": "Administration",
+    "tabsLabel": "Sections de l'administration",
+    "workspacesTab": "Espaces",
+    "usersTab": "Utilisateurs",
+    "workspaces": {
+      "search": "Rechercher un espace",
+      "name": "Espace",
+      "owner": "Propriétaire",
+      "members": "Membres",
+      "projects": "Projets",
+      "createdAt": "Création",
+      "pendingOwner": "Invitation en attente",
+      "noOwner": "Aucun propriétaire",
+      "ownerDisabled": "Compte du propriétaire désactivé",
+      "transfer": "Transférer la propriété",
+      "settings": "Réglages de {{name}}",
+      "empty": "Aucun espace ne correspond."
+    },
+    "users": {
+      "search": "Rechercher par nom ou e-mail",
+      "name": "Nom",
+      "email": "E-mail",
+      "superAdmin": "Super-admin",
+      "status": "État",
+      "active": "Actif",
+      "disabled": "Désactivé",
+      "workspaces": "Espaces",
+      "createdAt": "Création",
+      "actions": "Actions",
+      "actionsFor": "Actions pour {{name}}",
+      "empty": "Aucun utilisateur ne correspond.",
+      "none": "Aucun",
+      "yes": "Oui",
+      "no": "Non",
+      "disable": "Désactiver",
+      "enable": "Réactiver",
+      "sendReset": "Envoyer un lien de réinitialisation",
+      "makeSuperAdmin": "Nommer super-admin",
+      "removeSuperAdmin": "Retirer le rôle de super-admin",
+      "confirm": {
+        "disableTitle": "Désactiver {{name}} ?",
+        "disableMessage": "Le compte est déconnecté partout et ne peut plus se connecter. Ses tâches lui restent assignées. Le réactiver remet tout en l'état.",
+        "disableOwned": "Ce compte est propriétaire de ces espaces. Transférez-en la propriété depuis les réglages de chaque espace :",
+        "disableConfirm": "Désactiver le compte",
+        "enableTitle": "Réactiver {{name}} ?",
+        "enableMessage": "Le compte pourra de nouveau se connecter.",
+        "enableConfirm": "Réactiver le compte",
+        "resetTitle": "Envoyer un lien de réinitialisation à {{name}} ?",
+        "resetMessage": "Un e-mail avec un lien valable une heure part vers {{email}}. Vous ne verrez pas le lien.",
+        "resetConfirm": "Envoyer le lien",
+        "promoteTitle": "Nommer {{name}} super-admin ?",
+        "promoteMessage": "Ce compte gérera tous les espaces et tous les comptes de l'instance.",
+        "promoteConfirm": "Nommer super-admin",
+        "demoteTitle": "Retirer le rôle de super-admin à {{name}} ?",
+        "demoteMessage": "Ce compte n'aura plus accès à l'administration, ni aux espaces dont il n'est pas membre.",
+        "demoteConfirm": "Retirer le rôle",
+        "cancel": "Annuler"
+      },
+      "toast": {
+        "disabled": "Compte désactivé",
+        "enabled": "Compte réactivé",
+        "resetSent": "Lien de réinitialisation envoyé",
+        "promoted": "Super-admin nommé",
+        "demoted": "Rôle de super-admin retiré"
+      },
+      "mailFailed": "L'e-mail n'a pas pu être envoyé. Vérifiez le serveur de messagerie, puis réessayez.",
+      "changedMeanwhile": "Ce compte a changé entre-temps. La liste a été rechargée."
+    }
   }
 }

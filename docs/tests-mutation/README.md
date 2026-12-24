@@ -49,6 +49,20 @@ Scores mesurés avec les seuls tests de chaque section : borne basse. Les mutant
 - `attachment-upload.ts:132` est tué par un cas ajouté après la mesure (rejoué à la main) : 384/430.
 - Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 4.
 
+### Plan 5 (rôles et administration)
+
+| Lot | Périmètre | Mutants | Détectés avant | Détectés après | Cible | Durée (avant / après) |
+|---|---|---|---|---|---|---|
+| `permissions-p5` | `covers.ts` (fichier entier) | 26 | 26 (100,0 %) | 26 (100,0 %) | 90 % | < 1 min |
+| `api-roles` | rôles et verrou d'espace (fichiers entiers), lignes modifiées des espaces, invitations, tâches, accès | 577 | 495 sur 596 (83,1 %) | 533 (92,4 %) | 90 % | 40 / 20 min |
+| `api-admin` | console, réinitialisation, e-mails (fichiers entiers), lignes modifiées de l'authentification et de `app.ts` | 358 | 312 (87,2 %) | 342 (95,5 %) | 90 % | 34 / 11 min |
+| `web-p5` | logique hors composants : requêtes, client d'authentification, langue du profil, accès aux réglages | 214 | 146 (68,2 %) | 205 (95,8 %) | 80 % | 26 / 13 min |
+
+- « Après » se déduit : seules les lignes (API) ou les fichiers (web) qui avaient des survivants ont été remesurés ; le reste était déjà détecté et aucun test n'a été retiré.
+- `api-roles` perd 19 mutants : la vérification préalable du nom d'un rôle a été supprimée, l'index unique donnait déjà la même réponse 409.
+- Les composants React (`.tsx`) ne sont pas mutés, comme aux plans précédents.
+- Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 5.
+
 Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte ; D1 et D2 corrigés).
 
 ## Méthode
@@ -69,4 +83,4 @@ Stryker mute les sources **en place** pendant une mesure. Ne jamais lancer `run-
 
 ## Reprise
 
-Plans 1 et 3 terminés côté mutation. Pour une branche suivante : lots limités aux lignes modifiées (point 6 de la méthode), nouveau tag.
+Plans 1, 3, 4 et 5 terminés côté mutation. Pour une branche suivante : lots limités aux lignes modifiées (point 6 de la méthode), nouveau tag.

@@ -1,7 +1,7 @@
 import multipart from "@fastify/multipart";
 import swagger from "@fastify/swagger";
 import type { Db } from "@sp/db";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import {
   hasZodFastifySchemaValidationErrors,
   jsonSchemaTransform,
@@ -11,9 +11,11 @@ import {
 } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { activityRoutes } from "./activity/routes";
+import { adminRoutes } from "./admin/routes";
 import { attachmentRoutes } from "./attachments/routes";
 import { createStorage, type Storage } from "./attachments/storage";
 import { type Auth, createAuth } from "./auth/auth";
+import { createPasswordResets, type PasswordResets } from "./auth/password-reset";
 import { authRoutes } from "./auth/routes";
 import { commentRoutes } from "./comments/routes";
 import type { Config } from "./config";
@@ -24,6 +26,7 @@ import { labelRoutes } from "./labels/routes";
 import type { Mailer } from "./mailer";
 import { projectRoutes } from "./projects/routes";
 import { relationRoutes } from "./relations/routes";
+import { roleRoutes } from "./roles/routes";
 import { sprintRoutes } from "./sprints/routes";
 import { taskRoutes } from "./tasks/routes";
 import { viewRoutes } from "./views/routes";
@@ -55,13 +58,15 @@ export type AppDeps = {
   config: Config;
   mailer: Mailer;
   storage?: Storage;
-  logger?: boolean;
+  logger?: boolean | FastifyBaseLogger;
 };
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const timeout = deps.config.REQUEST_TIMEOUT_MS;
   const app = Fastify({
-    logger: deps.logger ?? true,
+    ...(typeof deps.logger === "object"
+      ? { loggerInstance: deps.logger }
+      : { logger: deps.logger ?? true }),
     // Fastify désactive par défaut le délai de Node (0) : sans lui, un envoi interrompu sans
     // fermer la connexion reste ouvert indéfiniment. Node ignore ce délai si `headersTimeout`
     // le dépasse (60 s par défaut, fixé avant que Fastify ne pose `requestTimeout`) et ne
@@ -72,11 +77,33 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       connectionsCheckingInterval: Math.min(30_000, timeout),
     },
   });
+  // Sans écouteur, une connexion coupée par PostgreSQL (redémarrage) arrêterait le processus.
+  // Celui du client couvre aussi une connexion prise par une transaction ; le pool réémet la même
+  // erreur pour une connexion inactive. Ni l'un ni l'autre ne journalise l'erreur entière : `pg` y
+  // attache le client et ses paramètres de connexion.
+  const pool = deps.db.$client;
+  pool.on("connect", (client) => {
+    client.on("error", (err: Error & { code?: string }) =>
+      app.log.error({ code: err.code, cause: err.message }, "Database connection lost"),
+    );
+  });
+  pool.on("error", () => {});
+
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 
   app.decorate("deps", { ...deps, storage: deps.storage ?? createStorage(deps.config) });
   app.decorate("auth", createAuth(deps.db, deps.config));
+  app.decorate(
+    "passwordReset",
+    createPasswordResets({
+      db: deps.db,
+      auth: app.auth,
+      config: deps.config,
+      mailer: deps.mailer,
+      log: app.log,
+    }),
+  );
 
   app.setErrorHandler((err, req, reply) => {
     if (err instanceof AppError) {
@@ -126,6 +153,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(authRoutes);
   await app.register(workspaceRoutes);
   await app.register(invitationRoutes);
+  await app.register(roleRoutes);
+  await app.register(adminRoutes);
   await app.register(projectRoutes);
   await app.register(taskRoutes);
   await app.register(activityRoutes);
@@ -144,5 +173,6 @@ declare module "fastify" {
   interface FastifyInstance {
     deps: AppDeps & { storage: Storage };
     auth: Auth;
+    passwordReset: PasswordResets;
   }
 }

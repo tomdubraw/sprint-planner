@@ -6,14 +6,17 @@ import { recordActivity } from "../activity/service";
 import type { AppDeps } from "../app";
 import { badRequest, forbidden, notFound } from "../errors";
 import {
+  assertCoversGrants,
   assertTargetWithinActorScope,
   assertWithinActorScope,
   canSeeProject,
+  coversGrants,
   type Membership,
   type ProjectAccess,
 } from "../http/access";
 import { createInvitation, findRole } from "../invitations/service";
 import type { Tx } from "../tasks/done";
+import { lockWorkspaceAs } from "./lock";
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
 
@@ -25,9 +28,10 @@ export async function createWorkspace(
   const ownerEmail = input.ownerEmail.toLowerCase();
   const id = createId();
   const [owner] = await db
-    .select({ id: schema.user.id })
+    .select({ id: schema.user.id, disabledAt: schema.user.disabledAt })
     .from(schema.user)
     .where(eq(schema.user.email, ownerEmail));
+  if (owner?.disabledAt) throw badRequest("The owner account is disabled");
 
   await db.transaction(async (tx) => {
     await tx.insert(schema.workspace).values({ id, name: input.name });
@@ -72,6 +76,7 @@ export async function listWorkspaces(db: Db, userId: string, isSuperAdmin: boole
         id: schema.workspace.id,
         name: schema.workspace.name,
         roleKey: schema.role.key,
+        roleName: schema.role.name,
       })
       .from(schema.workspace)
       .leftJoin(
@@ -83,10 +88,19 @@ export async function listWorkspaces(db: Db, userId: string, isSuperAdmin: boole
       )
       .leftJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
       .orderBy(schema.workspace.name);
-    return rows.map((r) => ({ ...r, roleKey: r.roleKey ?? "owner" }));
+    return rows.map((r) => ({
+      ...r,
+      roleKey: r.roleKey ?? "owner",
+      roleName: r.roleName ?? BUILT_IN_ROLES.owner.name,
+    }));
   }
   return db
-    .select({ id: schema.workspace.id, name: schema.workspace.name, roleKey: schema.role.key })
+    .select({
+      id: schema.workspace.id,
+      name: schema.workspace.name,
+      roleKey: schema.role.key,
+      roleName: schema.role.name,
+    })
     .from(schema.workspaceMember)
     .innerJoin(schema.workspace, eq(schema.workspace.id, schema.workspaceMember.workspaceId))
     .innerJoin(schema.role, eq(schema.role.id, schema.workspaceMember.roleId))
@@ -104,7 +118,10 @@ export async function listMembers(db: Db, viewer: Membership, withEmail: boolean
       name: schema.user.name,
       image: schema.user.image,
       email: schema.user.email,
+      disabledAt: schema.user.disabledAt,
       roleKey: schema.role.key,
+      roleName: schema.role.name,
+      roleGrants: schema.role.grants,
       projectAccess: schema.workspaceMember.projectAccess,
     })
     .from(schema.workspaceMember)
@@ -123,11 +140,13 @@ export async function listMembers(db: Db, viewer: Membership, withEmail: boolean
       eq(schema.workspaceMember.id, schema.workspaceMemberProject.memberId),
     )
     .where(eq(schema.workspaceMember.workspaceId, workspaceId));
-  return rows.map(({ memberId, email, projectAccess, ...m }) => {
+  return rows.map(({ memberId, email, projectAccess, disabledAt, roleGrants, ...m }) => {
     const own = links.filter((l) => l.memberId === memberId).map((l) => l.projectId);
     const visible = own.filter((id) => canSeeProject(viewer, id));
     return {
       ...m,
+      disabled: disabledAt !== null,
+      roleCovered: coversGrants(viewer, roleGrants),
       projectAccess: projectAccess === "all" ? ("all" as const) : { projectIds: visible },
       hasHiddenProjects: projectAccess !== "all" && visible.length < own.length,
       ...(withEmail ? { email } : {}),
@@ -144,12 +163,13 @@ export async function deleteWorkspace(db: Db, workspaceId: string) {
   await db.delete(schema.workspace).where(eq(schema.workspace.id, workspaceId));
 }
 
-async function loadMember(db: Db, workspaceId: string, userId: string) {
+async function loadMember(db: Pick<Db, "select">, workspaceId: string, userId: string) {
   const [m] = await db
     .select({
       id: schema.workspaceMember.id,
       userId: schema.workspaceMember.userId,
       roleKey: schema.role.key,
+      roleGrants: schema.role.grants,
       projectAccess: schema.workspaceMember.projectAccess,
     })
     .from(schema.workspaceMember)
@@ -198,32 +218,61 @@ async function unassignTasks(
   );
 }
 
-export async function removeMember(db: Db, actor: Membership, workspaceId: string, userId: string) {
-  const target = await loadMember(db, workspaceId, userId);
-  if (target.roleKey === "owner") throw badRequest("The owner cannot be removed");
-  if (actor.projectAccess !== "all") {
-    const links =
-      target.projectAccess === "all"
-        ? null
-        : await db
-            .select({ projectId: schema.workspaceMemberProject.projectId })
-            .from(schema.workspaceMemberProject)
-            .where(eq(schema.workspaceMemberProject.memberId, target.id));
-    assertTargetWithinActorScope(actor, links ? links.map((l) => l.projectId) : null);
-  }
+/** 403 si l'acteur est limité et que le membre a accès à un projet hors de son périmètre. */
+async function assertMemberWithinActorScope(
+  tx: Tx,
+  actor: Membership,
+  target: { id: string; projectAccess: string },
+) {
+  if (actor.projectAccess === "all") return;
+  const links =
+    target.projectAccess === "all"
+      ? null
+      : await tx
+          .select({ projectId: schema.workspaceMemberProject.projectId })
+          .from(schema.workspaceMemberProject)
+          .where(eq(schema.workspaceMemberProject.memberId, target.id));
+  assertTargetWithinActorScope(actor, links ? links.map((l) => l.projectId) : null);
+}
+
+export async function removeMember(db: Db, actorId: string, workspaceId: string, userId: string) {
   await db.transaction(async (tx) => {
+    const actor = await lockWorkspaceAs(tx, actorId, workspaceId, "member.remove");
+    const target = await loadMember(tx, workspaceId, userId);
+    if (target.roleKey === "owner") throw badRequest("The owner cannot be removed");
+    assertCoversGrants(actor, target.roleGrants);
+    await assertMemberWithinActorScope(tx, actor, target);
     await unassignTasks(tx, actor.userId, workspaceId, userId);
     await tx.delete(schema.workspaceMember).where(eq(schema.workspaceMember.id, target.id));
   });
 }
 
-export async function transferOwnership(db: Db, workspaceId: string, newOwnerUserId: string) {
-  const target = await loadMember(db, workspaceId, newOwnerUserId);
-  if (target.roleKey === "owner") throw badRequest("Target is already the owner");
-  const ownerRole = await findRole(db, workspaceId, "owner");
-  const adminRole = await findRole(db, workspaceId, "admin");
-  if (!ownerRole || !adminRole) throw new Error("Built-in roles missing");
+/** Propriétaire ou super-admin, relu sous le verrou : le propriétaire peut avoir changé entre-temps. */
+export async function transferOwnership(
+  db: Db,
+  actorId: string,
+  workspaceId: string,
+  newOwnerUserId: string,
+) {
   await db.transaction(async (tx) => {
+    const actor = await lockWorkspaceAs(tx, actorId, workspaceId);
+    const [account] = await tx
+      .select({ isSuperAdmin: schema.user.isSuperAdmin })
+      .from(schema.user)
+      .where(eq(schema.user.id, actorId));
+    if (actor.roleKey !== "owner" && !account?.isSuperAdmin) throw forbidden("Owner only");
+
+    const target = await loadMember(tx, workspaceId, newOwnerUserId);
+    if (target.roleKey === "owner") throw badRequest("Target is already the owner");
+    const [targetAccount] = await tx
+      .select({ disabledAt: schema.user.disabledAt })
+      .from(schema.user)
+      .where(eq(schema.user.id, newOwnerUserId));
+    if (targetAccount?.disabledAt) throw badRequest("The account is disabled");
+    const ownerRole = await findRole(tx, workspaceId, "owner");
+    const adminRole = await findRole(tx, workspaceId, "admin");
+    if (!ownerRole || !adminRole) throw new Error("Built-in roles missing");
+
     // Un seul propriétaire : une invitation « owner » en attente ne doit plus pouvoir aboutir.
     await tx
       .update(schema.invitation)
@@ -245,10 +294,12 @@ export async function transferOwnership(db: Db, workspaceId: string, newOwnerUse
           eq(schema.workspaceMember.roleId, ownerRole.id),
         ),
       );
-    await tx
+    const promoted = await tx
       .update(schema.workspaceMember)
       .set({ roleId: ownerRole.id, projectAccess: "all" })
-      .where(eq(schema.workspaceMember.id, target.id));
+      .where(eq(schema.workspaceMember.id, target.id))
+      .returning({ id: schema.workspaceMember.id });
+    if (promoted.length !== 1) throw notFound("Member not found");
     await tx
       .delete(schema.workspaceMemberProject)
       .where(eq(schema.workspaceMemberProject.memberId, target.id));
@@ -257,57 +308,67 @@ export async function transferOwnership(db: Db, workspaceId: string, newOwnerUse
 
 export async function updateMember(
   db: Db,
-  actor: Membership,
+  actorId: string,
   workspaceId: string,
   userId: string,
   patch: { roleKey?: string; projectAccess?: ProjectAccess },
 ) {
-  if (userId === actor.userId) throw badRequest("You cannot modify your own membership");
-  const target = await loadMember(db, workspaceId, userId);
-  if (target.roleKey === "owner") throw badRequest("The owner's membership cannot be modified");
-  if (patch.roleKey === "owner") throw badRequest("The owner role is assigned by transfer only");
-
-  const role = patch.roleKey ? await findRole(db, workspaceId, patch.roleKey) : undefined;
-  if (patch.roleKey && !role) throw badRequest("Unknown role");
-
-  let projectIds: string[] | undefined;
-  if (patch.projectAccess) {
-    // Réduire un accès « tous » retirerait des projets que l'acteur ne voit pas.
-    if (actor.projectAccess !== "all" && target.projectAccess === "all") {
-      throw forbidden("Missing permission");
-    }
-    assertWithinActorScope(
-      actor,
-      patch.projectAccess === "all" ? null : patch.projectAccess.projectIds,
-    );
-  }
-  if (patch.projectAccess && patch.projectAccess !== "all") {
-    projectIds = [...new Set(patch.projectAccess.projectIds)];
-    if (projectIds.length > 0) {
-      const found = await db
-        .select({ id: schema.project.id })
-        .from(schema.project)
-        .where(
-          and(eq(schema.project.workspaceId, workspaceId), inArray(schema.project.id, projectIds)),
-        );
-      if (found.length !== projectIds.length) throw badRequest("Unknown project");
-    }
-    if (actor.projectAccess !== "all") {
-      // Les projets de la cible que l'acteur ne voit pas ne lui appartiennent pas : on les conserve.
-      const current = await db
-        .select({ projectId: schema.workspaceMemberProject.projectId })
-        .from(schema.workspaceMemberProject)
-        .where(eq(schema.workspaceMemberProject.memberId, target.id));
-      projectIds = [
-        ...new Set([
-          ...projectIds,
-          ...current.map((l) => l.projectId).filter((id) => !canSeeProject(actor, id)),
-        ]),
-      ];
-    }
-  }
-
+  if (userId === actorId) throw badRequest("You cannot modify your own membership");
   await db.transaction(async (tx) => {
+    const actor = await lockWorkspaceAs(tx, actorId, workspaceId, "member.update");
+    const target = await loadMember(tx, workspaceId, userId);
+    if (target.roleKey === "owner") throw badRequest("The owner's membership cannot be modified");
+    if (patch.roleKey === "owner") throw badRequest("The owner role is assigned by transfer only");
+
+    const role = patch.roleKey ? await findRole(tx, workspaceId, patch.roleKey) : undefined;
+    if (patch.roleKey && !role) throw badRequest("Unknown role");
+    assertCoversGrants(actor, target.roleGrants);
+    if (role) {
+      assertCoversGrants(actor, role.grants);
+      // Un rôle vaut sur tous les projets du membre, y compris ceux que l'acteur ne voit pas.
+      await assertMemberWithinActorScope(tx, actor, target);
+    }
+
+    let projectIds: string[] | undefined;
+    if (patch.projectAccess) {
+      // Réduire un accès « tous » retirerait des projets que l'acteur ne voit pas.
+      if (actor.projectAccess !== "all" && target.projectAccess === "all") {
+        throw forbidden("Missing permission");
+      }
+      assertWithinActorScope(
+        actor,
+        patch.projectAccess === "all" ? null : patch.projectAccess.projectIds,
+      );
+    }
+    if (patch.projectAccess && patch.projectAccess !== "all") {
+      projectIds = [...new Set(patch.projectAccess.projectIds)];
+      if (projectIds.length > 0) {
+        const found = await tx
+          .select({ id: schema.project.id })
+          .from(schema.project)
+          .where(
+            and(
+              eq(schema.project.workspaceId, workspaceId),
+              inArray(schema.project.id, projectIds),
+            ),
+          );
+        if (found.length !== projectIds.length) throw badRequest("Unknown project");
+      }
+      if (actor.projectAccess !== "all") {
+        // Les projets de la cible que l'acteur ne voit pas ne lui appartiennent pas : on les conserve.
+        const current = await tx
+          .select({ projectId: schema.workspaceMemberProject.projectId })
+          .from(schema.workspaceMemberProject)
+          .where(eq(schema.workspaceMemberProject.memberId, target.id));
+        projectIds = [
+          ...new Set([
+            ...projectIds,
+            ...current.map((l) => l.projectId).filter((id) => !canSeeProject(actor, id)),
+          ]),
+        ];
+      }
+    }
+
     if (role) {
       await tx
         .update(schema.workspaceMember)

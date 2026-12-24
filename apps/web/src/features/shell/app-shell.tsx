@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { useApplyProfileLanguage } from "../auth/use-profile-language";
 import { CommandPalette } from "../command/command-palette";
 import { CommandPaletteProvider } from "../command/use-command-palette";
 import { workspacesQuery } from "../workspaces/queries";
@@ -22,6 +23,7 @@ function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(initialSidebarOpen);
   const workspaceId = useCurrentWorkspaceId();
   const workspaces = useQuery(workspacesQuery);
+  useApplyProfileLanguage();
 
   // Remember the last workspace visited, if the user still has access to it.
   useEffect(() => {

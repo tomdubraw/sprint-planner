@@ -1,0 +1,2 @@
+# Run from packages/permissions. Plan 5: the ceiling rule, mutated whole.
+permissions-p5 | src/covers.ts | src/covers.test.ts

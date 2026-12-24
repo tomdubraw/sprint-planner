@@ -98,6 +98,29 @@ async function hasProjectAccess(
   return m !== null && m.memberId !== null && canSeeProject(m, projectId);
 }
 
+/**
+ * 400 si `assigneeId` ne peut pas recevoir la tâche : pas d'accès au projet, ou compte désactivé.
+ * `current` est l'assigné déjà en place : le garder reste permis même désactivé (l'accès au
+ * projet, lui, est toujours exigé).
+ */
+async function assertAssignable(
+  db: Pick<Db, "select">,
+  assigneeId: string,
+  workspaceId: string,
+  projectId: string,
+  current: string | null = null,
+) {
+  if (!(await hasProjectAccess(db, assigneeId, workspaceId, projectId))) {
+    throw badRequest("Assignee has no access to this project");
+  }
+  if (assigneeId === current) return;
+  const [u] = await db
+    .select({ disabledAt: schema.user.disabledAt })
+    .from(schema.user)
+    .where(eq(schema.user.id, assigneeId));
+  if (u?.disabledAt) throw badRequest("Assignee account is disabled");
+}
+
 /** Un sprint clôturé est figé : ses tâches ne bougent plus (ni plan, ni board, ni projet). */
 async function assertNotInClosedSprint(tx: Pick<Db, "select">, sprintIds: (string | null)[]) {
   const ids = [...new Set(sprintIds.filter((id): id is string => id !== null))];
@@ -200,9 +223,7 @@ export async function createSubtask(
   assertCan(m, first.sprintId ? "task.create_sprint" : "task.create_backlog");
   if (assigneeId) {
     assertCan(m, "task.assign");
-    if (!(await hasProjectAccess(db, assigneeId, m.workspaceId, first.projectId))) {
-      throw badRequest("Assignee has no access to this project");
-    }
+    await assertAssignable(db, assigneeId, m.workspaceId, first.projectId);
   }
   return db.transaction(async (tx) => {
     await lockProjects(tx, [first.projectId]);
@@ -273,9 +294,7 @@ export async function createTask(
   const assigneeId = input.assigneeId ?? null;
   if (assigneeId) {
     assertCan(m, "task.assign");
-    if (!(await hasProjectAccess(db, assigneeId, project.workspaceId, project.id))) {
-      throw badRequest("Assignee has no access to this project");
-    }
+    await assertAssignable(db, assigneeId, project.workspaceId, project.id);
   }
 
   return db.transaction(async (tx) => {
@@ -337,16 +356,13 @@ export async function updateTask(
         .select({ workspaceId: schema.project.workspaceId })
         .from(schema.project)
         .where(eq(schema.project.id, task.projectId));
-      if (
-        !(await hasProjectAccess(
-          db,
-          assigneeId,
-          (p as { workspaceId: string }).workspaceId,
-          task.projectId,
-        ))
-      ) {
-        throw badRequest("Assignee has no access to this project");
-      }
+      await assertAssignable(
+        db,
+        assigneeId,
+        (p as { workspaceId: string }).workspaceId,
+        task.projectId,
+        task.assigneeId,
+      );
     }
   }
   const set = { ...fields, ...(assigneeId !== undefined ? { assigneeId } : {}) };

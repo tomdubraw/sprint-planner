@@ -12,6 +12,12 @@ export const user = pgTable("user", {
     .$onUpdate(() => new Date())
     .notNull(),
   isSuperAdmin: boolean("is_super_admin").default(false).notNull(),
+  /** Compte désactivé : plus de session, plus d'assignation ; appartenances conservées. */
+  disabledAt: timestamp("disabled_at"),
+  /** Langue des e-mails et de l'interface : `fr-FR` ou `en-US`, null tant qu'elle n'est pas choisie. */
+  locale: text("locale"),
+  /** Dernier e-mail de réinitialisation demandé depuis la page publique (délai entre deux envois). */
+  passwordResetSentAt: timestamp("password_reset_sent_at"),
 });
 
 export const session = pgTable("session", {

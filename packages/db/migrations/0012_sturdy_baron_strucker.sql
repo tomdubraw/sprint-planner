@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "role_workspace_name_unique" ON "role" USING btree ("workspace_id",lower("name"));

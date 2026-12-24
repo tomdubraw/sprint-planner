@@ -1,9 +1,10 @@
 import { createId } from "@paralleldrive/cuid2";
 import { schema } from "@sp/db";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
+import { holdTx, waitsForLock } from "../testing/tx-hold";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 
@@ -41,7 +42,7 @@ describe("invitations: exact messages, mail content and edge cases", () => {
     });
     const id = res.json().id as string;
     await addMember(ctx, { workspaceId: id, userId: admin.id, roleKey: "admin" });
-    return { id, admin: await signIn(ctx.app, adminEmail) };
+    return { id, admin: await signIn(ctx.app, adminEmail), adminId: admin.id };
   }
 
   const lastMail = (to: string) => {
@@ -341,5 +342,114 @@ describe("invitations: exact messages, mail content and edge cases", () => {
       .from(schema.workspaceMember)
       .where(eq(schema.workspaceMember.userId, u.id));
     expect(members).toHaveLength(1);
+  });
+
+  describe("races under the workspace lock", () => {
+    type HeldTx = Parameters<Parameters<typeof holdTx>[1]>[0];
+    const lockOf = (wsId: string) => (tx: HeldTx) =>
+      tx.execute(sql`select id from workspace where id = ${wsId} for no key update`);
+    const demote = (wsId: string, userId: string) => async (tx: HeldTx) => {
+      const [reader] = await tx
+        .select()
+        .from(schema.role)
+        .where(and(eq(schema.role.workspaceId, wsId), eq(schema.role.key, "reader")));
+      await tx
+        .update(schema.workspaceMember)
+        .set({ roleId: reader?.id as string })
+        .where(eq(schema.workspaceMember.userId, userId));
+    };
+    const rowOf = async (id: string) =>
+      (await ctx.db.select().from(schema.invitation).where(eq(schema.invitation.id, id)))[0];
+
+    it("refuses a revocation and a resend whose actor was demoted while they waited", async () => {
+      const s = await setup();
+      const a = await invite(s.admin, s.id, "demoted-rev@example.com", { roleKey: "reader" });
+      const b = await invite(s.admin, s.id, "demoted-resend@example.com", { roleKey: "reader" });
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const revoke = call(s.admin, "DELETE", `/api/workspaces/${s.id}/invitations/${a.id}`);
+      const resend = call(s.admin, "POST", `/api/workspaces/${s.id}/invitations/${b.id}/resend`);
+      await waitsForLock(ctx.db, Promise.race([revoke, resend]));
+      await hold.finish(demote(s.id, s.adminId));
+      for (const res of [await revoke, await resend]) {
+        expect(res.statusCode).toBe(403);
+        expect(errorOf(res)).toStrictEqual({ code: "FORBIDDEN", message: "Missing permission" });
+      }
+      expect((await rowOf(a.id))?.revokedAt).toBeNull();
+      expect(lastMail("demoted-resend@example.com").token).toBe(b.token);
+    });
+
+    it("answers 410 when the workspace disappears while an acceptance waits", async () => {
+      const s = await setup();
+      const inv = await invite(s.admin, s.id, "gone-ws@example.com");
+      const hold = await holdTx(ctx.db, lockOf(s.id));
+      const pending = accept(inv.token, { name: "G", password: "password-123" });
+      await waitsForLock(ctx.db, pending);
+      await hold.finish((tx) => tx.delete(schema.workspace).where(eq(schema.workspace.id, s.id)));
+      const res = await pending;
+      expect(res.statusCode).toBe(410);
+      expect(errorOf(res)).toStrictEqual({
+        code: "GONE",
+        message: "Invitation is no longer valid",
+      });
+      const users = await ctx.db
+        .select()
+        .from(schema.user)
+        .where(eq(schema.user.email, "gone-ws@example.com"));
+      expect(users).toHaveLength(0);
+    });
+  });
+
+  it("joins with no project link when every invited project was deleted since", async () => {
+    const s = await setup();
+    const projectId = createId();
+    await ctx.db
+      .insert(schema.project)
+      .values({ id: projectId, workspaceId: s.id, key: "GONE", name: "Gone" });
+    const { token } = await invite(s.admin, s.id, "all-gone@example.com", {
+      projectIds: [projectId],
+    });
+    await ctx.db.delete(schema.project).where(eq(schema.project.id, projectId));
+    const res = await accept(token, { name: "A", password: "password-123" });
+    expect(res.statusCode).toBe(200);
+    const [u] = await ctx.db
+      .select()
+      .from(schema.user)
+      .where(eq(schema.user.email, "all-gone@example.com"));
+    const [m] = await ctx.db
+      .select()
+      .from(schema.workspaceMember)
+      .where(eq(schema.workspaceMember.userId, u?.id as string));
+    expect(m?.projectAccess).toBe("selected");
+    const links = await ctx.db
+      .select()
+      .from(schema.workspaceMemberProject)
+      .where(eq(schema.workspaceMemberProject.memberId, m?.id as string));
+    expect(links).toStrictEqual([]);
+  });
+
+  describe("invitation mail language", () => {
+    const setLocale = (userId: string, locale: string) =>
+      ctx.db.update(schema.user).set({ locale }).where(eq(schema.user.id, userId));
+
+    it("writes to an existing account in its own language, whatever the inviter's", async () => {
+      const s = await setup();
+      const guest = await createUser(ctx, { email: "en-guest@example.com" });
+      await setLocale(guest.id, "en-US");
+      await invite(s.admin, s.id, "En-Guest@example.com");
+      expect(lastMail("en-guest@example.com").mail.subject).toMatch(/^Invitation to join /);
+    });
+
+    it("writes to an unknown address in the inviter's language", async () => {
+      const s = await setup();
+      await setLocale(s.adminId, "en-US");
+      await invite(s.admin, s.id, "en-stranger@example.com");
+      expect(lastMail("en-stranger@example.com").mail.subject).toMatch(/^Invitation to join /);
+    });
+
+    it("writes in French when neither the recipient nor the inviter has a language", async () => {
+      const s = await setup();
+      await invite(s.admin, s.id, "fr-stranger@example.com");
+      expect(lastMail("fr-stranger@example.com").mail.subject).toMatch(/^Invitation à rejoindre /);
+    });
   });
 });

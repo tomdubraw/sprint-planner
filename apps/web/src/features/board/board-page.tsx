@@ -163,6 +163,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
   }
 
   const names = new Map((members.data ?? []).map((member) => [member.userId, member.name]));
+  const disabledIds = new Set((members.data ?? []).filter((m) => m.disabled).map((m) => m.userId));
   const canMoveTask = (task: { authorId: string }) =>
     !move.isPending && can("task.move", { authorId: task.authorId });
   const flat = columns.flatMap((column) => column.tasks);
@@ -251,7 +252,11 @@ export function BoardPage({ projectId }: { projectId: string }) {
     <div className="flex flex-col gap-4">
       <ProjectHeaderActions>
         <TaskFilters
-          members={(members.data ?? []).map((m) => ({ id: m.userId, name: m.name }))}
+          members={(members.data ?? []).map((m) => ({
+            id: m.userId,
+            name: m.name,
+            disabled: m.disabled,
+          }))}
           value={filter}
           onChange={setFilter}
         />
@@ -312,6 +317,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
           tasks={visibleTasks}
           columns={columns}
           assigneeNames={names}
+          disabledAssignees={disabledIds}
           onOpen={openTask}
           filtered={flat.length > 0}
         />

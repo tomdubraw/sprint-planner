@@ -48,6 +48,19 @@ describe("TaskFilters", () => {
     { id: "u2", name: "Marie Curie" },
   ];
 
+  it("carries the disabled mention in the chip's label and title", () => {
+    render(
+      <TaskFilters
+        members={[...members, { id: "u3", name: "Gaby", disabled: true }]}
+        value={emptyFilter()}
+        onChange={() => {}}
+      />,
+    );
+    const chip = screen.getByRole("button", { name: `Gaby (${en.account.disabled})` });
+    expect(chip).toHaveAttribute("title", `Gaby (${en.account.disabled})`);
+    expect(screen.getByRole("button", { name: "Olivia Owner" })).toBeInTheDocument();
+  });
+
   it("emits the typed text", async () => {
     const onChange = vi.fn();
     render(<TaskFilters members={members} value={emptyFilter()} onChange={onChange} />);

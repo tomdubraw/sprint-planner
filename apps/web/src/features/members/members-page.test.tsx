@@ -5,17 +5,31 @@ import { HttpResponse, http } from "msw";
 import { toast } from "sonner";
 import { describe, expect, it } from "vitest";
 import en from "../../i18n/en-US.json";
-import { capabilityHandlers, me, project } from "../../test/fixtures";
+import {
+  builtInRoleFixtures,
+  capabilityHandlers,
+  me,
+  project,
+  roleFixture,
+} from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
 
-const owner = { userId: "u0", name: "Olive", image: null, roleKey: "owner", projectAccess: "all" };
+const owner = {
+  userId: "u0",
+  name: "Olive",
+  image: null,
+  roleKey: "owner",
+  projectAccess: "all",
+  roleCovered: true,
+};
 const editor = {
   userId: "u2",
   name: "Eddy",
   image: null,
   roleKey: "editor",
   projectAccess: { projectIds: ["p1"] },
+  roleCovered: true,
 };
 
 async function pickOption(trigger: HTMLElement, name: string) {
@@ -310,6 +324,7 @@ describe("members page", () => {
       roleKey: "admin",
       projectAccess: { projectIds: ["p1"] },
       hasHiddenProjects: false,
+      roleCovered: true,
     };
     const visible = { ...editor, hasHiddenProjects: false };
     const everything = {
@@ -319,6 +334,7 @@ describe("members page", () => {
       roleKey: "editor",
       projectAccess: "all",
       hasHiddenProjects: false,
+      roleCovered: true,
     };
     const partlyHidden = {
       userId: "u4",
@@ -327,6 +343,7 @@ describe("members page", () => {
       roleKey: "editor",
       projectAccess: { projectIds: ["p1"] },
       hasHiddenProjects: true,
+      roleCovered: true,
     };
     const onlyHidden = {
       userId: "u5",
@@ -335,6 +352,7 @@ describe("members page", () => {
       roleKey: "editor",
       projectAccess: { projectIds: [] },
       hasHiddenProjects: true,
+      roleCovered: true,
     };
     const invitation = (id: string, projectIds: string[] | null, hasHiddenProjects: boolean) => ({
       id,
@@ -487,5 +505,234 @@ describe("members page", () => {
       );
       await nextToast();
     });
+  });
+});
+
+describe("custom roles on the members screens", () => {
+  const custom = [
+    ...builtInRoleFixtures(),
+    roleFixture("qa", { name: "QA" }),
+    roleFixture("ops", { name: "Ops", canAssign: false }),
+  ];
+  const withCustom = { ...editor, userId: "u3", name: "Quinn", roleKey: "qa", roleName: "QA" };
+
+  function setup() {
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner, editor, withCustom]),
+      http.get("/api/workspaces/w1/roles", () => HttpResponse.json(custom)),
+      http.get("/api/workspaces/w1/invitations", () =>
+        HttpResponse.json([
+          {
+            id: "i1",
+            email: "p@x.y",
+            roleKey: "qa",
+            roleName: "QA",
+            projectIds: null,
+            hasHiddenProjects: false,
+            expiresAt: "2030-01-01",
+          },
+        ]),
+      ),
+    );
+  }
+
+  it("names a custom role in the member rows and the pending invitations", async () => {
+    setup();
+    await renderApp("/w/w1/members");
+    const row = (await screen.findByText("Quinn")).closest("tr") as HTMLElement;
+    expect(await within(row).findByRole("combobox", { name: en.members.role })).toHaveTextContent(
+      "QA",
+    );
+    const pending = (await screen.findByText("p@x.y")).closest("tr") as HTMLElement;
+    expect(within(pending).getByText("QA")).toBeInTheDocument();
+  });
+
+  it("offers the roles the caller can assign, custom ones included, in the row select", async () => {
+    setup();
+    await renderApp("/w/w1/members");
+    const row = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
+    await userEvent.click(await within(row).findByRole("combobox", { name: en.members.role }));
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(names).toEqual([en.roles.admin, en.roles.editor, en.roles.reader, "QA"]);
+  });
+
+  it("invites with a custom role", async () => {
+    let invited: unknown;
+    setup();
+    server.use(
+      http.post("/api/workspaces/w1/invitations", async ({ request }) => {
+        invited = await request.json();
+        return HttpResponse.json({ id: "i2" }, { status: 201 });
+      }),
+    );
+    await renderApp("/w/w1/members?invite=true");
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(en.members.invite.email), "n@x.y");
+    await pickOption(within(dialog).getByRole("combobox", { name: en.members.invite.role }), "QA");
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.invite.submit }));
+    await waitFor(() =>
+      expect(invited).toEqual({ email: "n@x.y", roleKey: "qa", projectIds: null }),
+    );
+  });
+
+  it("defaults the invite role to Reader and never lists a role the caller cannot assign", async () => {
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner]),
+      http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
+      http.get("/api/workspaces/w1/roles", () =>
+        HttpResponse.json([
+          ...builtInRoleFixtures().map((r) =>
+            r.key === "reader" ? { ...r, canAssign: false } : r,
+          ),
+          roleFixture("qa", { name: "QA" }),
+        ]),
+      ),
+    );
+    await renderApp("/w/w1/members?invite=true");
+    const dialog = await screen.findByRole("dialog");
+    const select = await within(dialog).findByRole("combobox", { name: en.members.invite.role });
+    // Reader is not assignable: the first assignable role is chosen.
+    await waitFor(() => expect(select).toHaveTextContent(en.roles.admin));
+    await userEvent.click(select);
+    const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
+    expect(names).toEqual([en.roles.admin, en.roles.editor, "QA"]);
+  });
+
+  it("marks a disabled member as disabled", async () => {
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner, { ...editor, disabled: true }]),
+      http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
+    );
+    await renderApp("/w/w1/members");
+    const row = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
+    expect(within(row).getByText(en.account.disabled)).toBeInTheDocument();
+    const ownerRow = screen.getByText("Olive").closest("tr") as HTMLElement;
+    expect(within(ownerRow).queryByText(en.account.disabled)).not.toBeInTheDocument();
+  });
+
+  it("hides every action on a member and an invitation whose role the viewer cannot assign", async () => {
+    const roles = [...builtInRoleFixtures(), roleFixture("ops", { name: "Ops", canAssign: false })];
+    const ops = {
+      ...editor,
+      userId: "u4",
+      name: "Opal",
+      roleKey: "ops",
+      roleName: "Ops",
+      roleCovered: false,
+    };
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner, editor, ops]),
+      http.get("/api/workspaces/w1/roles", () => HttpResponse.json(roles)),
+      http.get("/api/workspaces/w1/invitations", () =>
+        HttpResponse.json(
+          ["ops", "editor"].map((roleKey, i) => ({
+            id: `i${i}`,
+            email: `${roleKey}@x.y`,
+            roleKey,
+            projectIds: null,
+            hasHiddenProjects: false,
+            expiresAt: "2030-01-01",
+          })),
+        ),
+      ),
+    );
+    await renderApp("/w/w1/members");
+    const eddy = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
+    expect(
+      await within(eddy).findByRole("combobox", { name: en.members.role }),
+    ).toBeInTheDocument();
+    const opal = screen.getByText("Opal").closest("tr") as HTMLElement;
+    expect(within(opal).queryByRole("combobox")).toBeNull();
+    expect(within(opal).queryByRole("button", { name: actionsOf("Opal") })).toBeNull();
+    const kept = (await screen.findByText("editor@x.y")).closest("tr") as HTMLElement;
+    expect(
+      within(kept).getByRole("button", { name: en.members.pending.resend }),
+    ).toBeInTheDocument();
+    const hidden = screen.getByText("ops@x.y").closest("tr") as HTMLElement;
+    expect(within(hidden).queryByRole("button")).toBeNull();
+  });
+
+  it("lets a remove-only viewer remove covered members only, without reading the roles", async () => {
+    let roleGets = 0;
+    server.use(
+      http.get("/api/me", () => HttpResponse.json(me)),
+      http.get("/api/workspaces/w1/capabilities", () =>
+        HttpResponse.json({ roleKey: "hr", grants: { "member.remove": "all" } }),
+      ),
+      ...commonHandlers([
+        owner,
+        editor,
+        { ...editor, userId: "u4", name: "Opal", roleCovered: false },
+      ]),
+      http.get("/api/workspaces/w1/roles", () => {
+        roleGets += 1;
+        return HttpResponse.json({}, { status: 403 });
+      }),
+    );
+    await renderApp("/w/w1/members");
+    const eddy = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
+    await within(eddy).findByRole("button", { name: actionsOf("Eddy") });
+    const opal = screen.getByText("Opal").closest("tr") as HTMLElement;
+    expect(within(opal).queryByRole("button", { name: actionsOf("Opal") })).toBeNull();
+    await openRowMenu(eddy, en.members.remove);
+    expect(roleGets).toBe(0);
+  });
+
+  it("reloads the members and roles when a role change finds stale data (404)", async () => {
+    let memberGets = 0;
+    let roleGets = 0;
+    server.use(
+      ...capabilityHandlers("admin"),
+      http.get("/api/workspaces/w1/members", () => {
+        memberGets += 1;
+        return HttpResponse.json([owner, editor]);
+      }),
+      http.get("/api/workspaces/w1/projects", () => HttpResponse.json([project])),
+      http.get("/api/workspaces/w1/roles", () => {
+        roleGets += 1;
+        return HttpResponse.json(builtInRoleFixtures());
+      }),
+      http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
+      http.patch("/api/workspaces/w1/members/u2", () =>
+        HttpResponse.json({ error: { code: "NOT_FOUND", message: "x" } }, { status: 404 }),
+      ),
+    );
+    await renderApp("/w/w1/members");
+    const row = (await screen.findByText("Eddy")).closest("tr") as HTMLElement;
+    const select = await within(row).findByRole("combobox", { name: en.members.role });
+    const [members, roles] = [memberGets, roleGets];
+    await pickOption(select, en.roles.admin);
+    await waitFor(() => expect(memberGets).toBeGreaterThan(members));
+    expect(roleGets).toBeGreaterThan(roles);
+  });
+
+  it("reloads the roles when an invitation finds its role gone (400)", async () => {
+    let roleGets = 0;
+    server.use(
+      ...capabilityHandlers("admin"),
+      ...commonHandlers([owner]),
+      http.get("/api/workspaces/w1/roles", () => {
+        roleGets += 1;
+        return HttpResponse.json(builtInRoleFixtures());
+      }),
+      http.get("/api/workspaces/w1/invitations", () => HttpResponse.json([])),
+      http.post("/api/workspaces/w1/invitations", () =>
+        HttpResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Unknown role" } },
+          { status: 400 },
+        ),
+      ),
+    );
+    await renderApp("/w/w1/members");
+    const dialog = await openInviteDialog();
+    await userEvent.type(within(dialog).getByLabelText(en.members.invite.email), "x@b.c");
+    await waitFor(() => expect(roleGets).toBeGreaterThan(0));
+    const before = roleGets;
+    await userEvent.click(within(dialog).getByRole("button", { name: en.members.invite.submit }));
+    await waitFor(() => expect(roleGets).toBeGreaterThan(before));
   });
 });

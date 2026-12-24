@@ -70,6 +70,8 @@ export interface paths {
                             name: string;
                             image: string | null;
                             isSuperAdmin: boolean;
+                            /** @enum {string|null} */
+                            locale: "fr-FR" | "en-US" | null;
                         };
                     };
                 };
@@ -80,7 +82,41 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        locale: "fr-FR" | "en-US";
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            email: string;
+                            name: string;
+                            image: string | null;
+                            isSuperAdmin: boolean;
+                            /** @enum {string|null} */
+                            locale: "fr-FR" | "en-US" | null;
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/workspaces": {
@@ -109,6 +145,7 @@ export interface paths {
                             id: string;
                             name: string;
                             roleKey: string;
+                            roleName: string;
                         }[];
                     };
                 };
@@ -180,10 +217,13 @@ export interface paths {
                             name: string;
                             image: string | null;
                             roleKey: string;
+                            roleName: string;
                             projectAccess: "all" | {
                                 projectIds: string[];
                             };
                             hasHiddenProjects: boolean;
+                            disabled: boolean;
+                            roleCovered: boolean;
                             email?: string;
                         }[];
                     };
@@ -439,6 +479,7 @@ export interface paths {
                             id: string;
                             email: string;
                             roleKey: string;
+                            roleName: string;
                             projectIds: string[] | null;
                             hasHiddenProjects: boolean;
                             expiresAt: string;
@@ -623,6 +664,8 @@ export interface paths {
                     "application/json": {
                         name?: string;
                         password?: string;
+                        /** @enum {string} */
+                        locale?: "fr-FR" | "en-US";
                     } | null;
                 };
             };
@@ -645,6 +688,363 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            name: string;
+                            builtIn: boolean;
+                            grants: {
+                                [key: string]: "all" | "own";
+                            };
+                            memberCount: number;
+                            pendingInvitationCount: number;
+                            canAssign: boolean;
+                            canEdit: boolean;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        grants: {
+                            [key: string]: "all" | "own";
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            name: string;
+                            builtIn: boolean;
+                            grants: {
+                                [key: string]: "all" | "own";
+                            };
+                            memberCount: number;
+                            pendingInvitationCount: number;
+                            canAssign: boolean;
+                            canEdit: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspaceId}/roles/{roleKey}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    replacementKey?: string;
+                };
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    roleKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    workspaceId: string;
+                    roleKey: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        grants?: {
+                            [key: string]: "all" | "own";
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            key: string;
+                            name: string;
+                            builtIn: boolean;
+                            grants: {
+                                [key: string]: "all" | "own";
+                            };
+                            memberCount: number;
+                            pendingInvitationCount: number;
+                            canAssign: boolean;
+                            canEdit: boolean;
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            name: string;
+                            createdAt: string;
+                            memberCount: number;
+                            projectCount: number;
+                            owner: {
+                                userId: string;
+                                name: string;
+                                email: string;
+                                disabled: boolean;
+                            } | null;
+                            pendingOwnerEmail: string | null;
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            name: string;
+                            email: string;
+                            isSuperAdmin: boolean;
+                            disabled: boolean;
+                            createdAt: string;
+                            workspaces: {
+                                id: string;
+                                name: string;
+                                roleKey: string;
+                                roleName: string;
+                            }[];
+                        }[];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        disabled?: boolean;
+                        isSuperAdmin?: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            id: string;
+                            name: string;
+                            email: string;
+                            isSuperAdmin: boolean;
+                            disabled: boolean;
+                            createdAt: string;
+                            workspaces: {
+                                id: string;
+                                name: string;
+                                roleKey: string;
+                                roleName: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/workspaces/{workspaceId}/projects": {

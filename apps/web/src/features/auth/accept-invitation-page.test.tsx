@@ -29,7 +29,38 @@ describe("accept invitation page", () => {
     await userEvent.type(screen.getByLabelText(en.invitation.password), "longenough1");
     await userEvent.click(screen.getByRole("button", { name: en.invitation.accept }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/"));
-    expect(body).toEqual({ name: "Newbie", password: "longenough1" });
+    expect(body).toEqual({ name: "Newbie", password: "longenough1", locale: "en-US" });
+  });
+
+  it("sends the displayed language when accepting", async () => {
+    let body: unknown;
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "new@b.c", accountExists: false }),
+      ),
+      http.post("/api/invitations/tok/accept", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ ok: true });
+      }),
+      http.get("/api/me", () => HttpResponse.json(me)),
+    );
+    await renderApp("/invitations/tok", "fr-FR");
+    await userEvent.type(await screen.findByLabelText("Nom"), "Newbie");
+    await userEvent.type(screen.getByLabelText(/^Mot de passe/), "longenough1");
+    await userEvent.click(screen.getByRole("button", { name: "Accepter l'invitation" }));
+    await waitFor(() => expect(body).toMatchObject({ locale: "fr-FR" }));
+  });
+
+  it("offers no forgotten-password link, so the invitation is never left", async () => {
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "a@b.c", accountExists: true }),
+      ),
+      http.get("/api/me", unauth),
+    );
+    await renderApp("/invitations/tok");
+    await screen.findByLabelText(en.auth.login.password);
+    expect(screen.queryByRole("link", { name: en.auth.login.forgot })).not.toBeInTheDocument();
   });
 
   it("rejects a password shorter than 8 characters without calling the API", async () => {
@@ -125,5 +156,24 @@ describe("accept invitation page", () => {
     expect(await screen.findByLabelText(en.auth.login.password)).toBeInTheDocument();
     expect(screen.getByLabelText(en.auth.login.email)).toHaveValue("x@b.c");
     expect(screen.queryByRole("button", { name: en.invitation.accept })).not.toBeInTheDocument();
+  });
+
+  it("shows the already-a-member message on 409", async () => {
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "new@b.c", accountExists: false }),
+      ),
+      http.post("/api/invitations/tok/accept", () =>
+        HttpResponse.json(
+          { error: { code: "CONFLICT", message: "Already a member" } },
+          { status: 409 },
+        ),
+      ),
+    );
+    await renderApp("/invitations/tok");
+    await userEvent.type(await screen.findByLabelText(en.invitation.name), "Newbie");
+    await userEvent.type(screen.getByLabelText(en.invitation.password), "longenough1");
+    await userEvent.click(screen.getByRole("button", { name: en.invitation.accept }));
+    expect(await screen.findByText(en.invitation.alreadyMember)).toBeInTheDocument();
   });
 });

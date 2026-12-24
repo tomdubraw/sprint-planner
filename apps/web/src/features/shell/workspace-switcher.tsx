@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { meQuery } from "../auth/me";
+import { roleLabel } from "../roles/role-name";
 import { workspacesQuery } from "../workspaces/queries";
 
 export function WorkspaceSwitcher({
@@ -55,7 +56,7 @@ export function WorkspaceSwitcher({
             <Link to="/w/$workspaceId" params={{ workspaceId: workspace.id }} onClick={onNavigate}>
               <span className="truncate">{workspace.name}</span>
               <span className="ml-auto text-xs text-muted-foreground">
-                {t(`roles.${workspace.roleKey}`, { defaultValue: workspace.roleKey })}
+                {roleLabel(t, workspace.roleKey, workspace.roleName)}
               </span>
               {workspace.id === workspaceId && <Check className="size-4" />}
             </Link>

@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { requireWorkspace } from "../http/access";
+import { LOCALES } from "../mails";
 import {
   acceptInvitation,
   createInvitation,
@@ -37,7 +38,7 @@ export async function invitationRoutes(root: FastifyInstance) {
         ...request.body,
         workspaceId: request.params.workspaceId,
         invitedBy: request.user.id,
-        actor: request.membership,
+        actorId: request.user.id,
       });
       return reply.status(201).send(created);
     },
@@ -55,6 +56,7 @@ export async function invitationRoutes(root: FastifyInstance) {
               id: z.string(),
               email: z.string(),
               roleKey: z.string(),
+              roleName: z.string(),
               projectIds: z.array(z.string()).nullable(),
               hasHiddenProjects: z.boolean(),
               expiresAt: z.string(),
@@ -72,7 +74,7 @@ export async function invitationRoutes(root: FastifyInstance) {
     async (request, reply) => {
       await revokeInvitation(
         app.deps.db,
-        request.membership,
+        request.user.id,
         request.params.workspaceId,
         request.params.id,
       );
@@ -84,7 +86,12 @@ export async function invitationRoutes(root: FastifyInstance) {
     "/api/workspaces/:workspaceId/invitations/:id/resend",
     { preHandler: requireWorkspace("member.invite"), schema: { params: invitationParams } },
     async (request, reply) => {
-      await resendInvitation(app.deps, request.params.workspaceId, request.params.id);
+      await resendInvitation(
+        app.deps,
+        request.user.id,
+        request.params.workspaceId,
+        request.params.id,
+      );
       return reply.status(204).send();
     },
   );
@@ -111,7 +118,13 @@ export async function invitationRoutes(root: FastifyInstance) {
     {
       schema: {
         params: tokenParams,
-        body: z.object({ name: z.string().optional(), password: z.string().optional() }).nullish(),
+        body: z
+          .object({
+            name: z.string().optional(),
+            password: z.string().optional(),
+            locale: z.enum(LOCALES).optional(),
+          })
+          .nullish(),
         response: { 200: z.object({ ok: z.literal(true) }) },
       },
     },

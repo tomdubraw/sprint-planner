@@ -29,3 +29,14 @@
 - Deux kills annoncés par un agent ne tenaient pas au rejeu (`attachment-upload.ts:64` et `:132`) : le premier classé équivalent, le second tué par un cas ajouté.
 - Incident : plus de 100 conteneurs Postgres de test laissés par des rejeux tués ont fait échouer Testcontainers (« Health check not healthy ») ; un agent a supprimé ceux de plus de 20 minutes.
 - Deux bugs suspectés, consignés dans [to-decide.md](to-decide.md) : D1 (nom tronqué finissant par `.exe.`), D2 (corps multipart sans frontière de fin).
+
+## 2026-12-23 / 2026-12-24 (plan 5, rôles et administration)
+
+- **Mesure `p5`** (21:38 → 23:19) : permissions 26/26, web 146/214 (68,2 %), API rôles 495/596 (83,1 %), API console et authentification 312/358 (87,2 %).
+- Tests écrits par trois agents, mutants rejoués à la main. Web : le client d'authentification n'avait aucun test unitaire. API : surtout des messages d'erreur jamais vérifiés et des droits retirés pendant l'attente du verrou d'espace.
+- Un survivant a montré du code inutile : la vérification préalable du nom d'un rôle, couverte par l'index unique, a été supprimée.
+- **Remesure** : web par fichiers (23:19 → 23:32), API par lignes survivantes (00:13 → 00:44).
+- Un kill annoncé par un agent (`invitations/service.ts:316`) ne tenait pas à la mesure : mutant reclassé équivalent.
+- Conteneurs Postgres laissés par les mutants expirés et les rejeux (26, puis 49, puis 8) : supprimés après vérification qu'aucun Vitest ne tournait.
+- Course du harnais vue une fois en suite complète (740 tests verts mais sortie en erreur, `57P01`) : `pool.end()` rend la main avant la fermeture des connexions, que `DROP DATABASE … WITH (FORCE)` coupe alors. Corrigée ensuite : le harnais attend la fermeture réelle des connexions avant le `DROP`.
+- Aucun bug suspecté.

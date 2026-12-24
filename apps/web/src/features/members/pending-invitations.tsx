@@ -12,7 +12,9 @@ import {
 } from "@/components/ui/table";
 import { ApiError, api } from "../../api/client";
 import { invitationsQuery } from "../../api/queries/members";
+import { rolesQuery } from "../../api/queries/roles";
 import { ErrorText } from "../../components/field";
+import { roleLabel } from "../roles/role-name";
 import { accessSummary, canManageAccess, type Scope } from "./access";
 
 export function PendingInvitations({
@@ -27,6 +29,7 @@ export function PendingInvitations({
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const invitations = useQuery(invitationsQuery(workspaceId));
+  const roles = useQuery(rolesQuery(workspaceId));
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: invitationsQuery(workspaceId).queryKey });
   const failure = (error: unknown) =>
@@ -88,9 +91,7 @@ export function PendingInvitations({
               {invitations.data.map((invitation) => (
                 <TableRow key={invitation.id}>
                   <TableCell className="font-medium">{invitation.email}</TableCell>
-                  <TableCell>
-                    {t(`roles.${invitation.roleKey}`, { defaultValue: invitation.roleKey })}
-                  </TableCell>
+                  <TableCell>{roleLabel(t, invitation.roleKey, invitation.roleName)}</TableCell>
                   <TableCell className="whitespace-normal text-muted-foreground">
                     {accessSummary(
                       t,
@@ -103,29 +104,33 @@ export function PendingInvitations({
                     {new Date(invitation.expiresAt).toLocaleDateString(i18n.language)}
                   </TableCell>
                   <TableCell>
-                    <div className="flex justify-end gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => resend.mutate(invitation.id)}
-                      >
-                        {t("members.pending.resend")}
-                      </Button>
-                      {canManageAccess(scope, {
-                        all: invitation.projectIds === null,
-                        hasHiddenProjects: invitation.hasHiddenProjects,
-                      }) && (
+                    {/* Resend and revoke are refused for a role the viewer cannot assign; unknown while roles load. */}
+                    {roles.data?.find((role) => role.key === invitation.roleKey)?.canAssign !==
+                      false && (
+                      <div className="flex justify-end gap-2">
                         <Button
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => revoke.mutate(invitation.id)}
+                          onClick={() => resend.mutate(invitation.id)}
                         >
-                          {t("members.pending.revoke")}
+                          {t("members.pending.resend")}
                         </Button>
-                      )}
-                    </div>
+                        {canManageAccess(scope, {
+                          all: invitation.projectIds === null,
+                          hasHiddenProjects: invitation.hasHiddenProjects,
+                        }) && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => revoke.mutate(invitation.id)}
+                          >
+                            {t("members.pending.revoke")}
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}

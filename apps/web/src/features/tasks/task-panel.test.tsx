@@ -16,7 +16,7 @@ const base = {
   description: null,
   columnId: "c1",
   priority: "high",
-  assigneeId: null,
+  assigneeId: null as string | null,
   authorId: "u1",
   sprintId: null,
   planRank: "a",
@@ -583,6 +583,37 @@ describe("task panel", () => {
     await userEvent.click(await open(en.task.assignee));
     await userEvent.click(await screen.findByRole("menuitemradio", { name: "Marie" }));
     await waitFor(() => expect(bodies).toEqual([{ assigneeId: "u9" }]));
+  });
+
+  const withDisabledMember = http.get("/api/workspaces/w1/members", () =>
+    HttpResponse.json([
+      { userId: "u9", name: "Marie", image: null, roleKey: "editor", projectAccess: "all" },
+      {
+        userId: "u7",
+        name: "Gaby",
+        image: null,
+        roleKey: "editor",
+        projectAccess: "all",
+        disabled: true,
+      },
+    ]),
+  );
+
+  it("does not offer a disabled member as an assignee", async () => {
+    setup("admin");
+    server.use(withDisabledMember);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    await userEvent.click(await open(en.task.assignee));
+    expect(await screen.findByRole("menuitemradio", { name: "Marie" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitemradio", { name: /Gaby/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps a disabled assignee, marked as disabled, in the assignee property", async () => {
+    setup("admin", [], { ...base, assigneeId: "u7" });
+    server.use(withDisabledMember);
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const assignee = await open(en.task.assignee);
+    await waitFor(() => expect(assignee).toHaveTextContent(`Gaby (${en.account.disabled})`));
   });
 
   it("unassigns through the dropdown", async () => {

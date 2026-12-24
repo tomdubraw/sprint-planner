@@ -2,19 +2,14 @@ import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/user-avatar";
+import { normalizeText } from "@/lib/normalize-text";
 import { cn } from "@/lib/utils";
+import { memberLabel } from "../members/member-label";
 
 export type TaskFilter = { text: string; assignees: Set<string | "none"> };
 
 export function emptyFilter(): TaskFilter {
   return { text: "", assignees: new Set() };
-}
-
-function normalize(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase();
 }
 
 /** Text matches `KEY-n` and the title, ignoring case and accents; no assignee selected = no assignee filter. */
@@ -23,10 +18,10 @@ export function filterTasks<T extends { number: number; title: string; assigneeI
   filter: TaskFilter,
   projectKey: string,
 ): T[] {
-  const text = normalize(filter.text.trim());
+  const text = normalizeText(filter.text.trim());
   return tasks.filter((task) => {
     if (text !== "") {
-      const haystack = normalize(`${projectKey}-${task.number} ${task.title}`);
+      const haystack = normalizeText(`${projectKey}-${task.number} ${task.title}`);
       if (!haystack.includes(text)) return false;
     }
     if (filter.assignees.size === 0) return true;
@@ -39,7 +34,7 @@ export function TaskFilters({
   value,
   onChange,
 }: {
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; disabled?: boolean }[];
   value: TaskFilter;
   onChange: (value: TaskFilter) => void;
 }) {
@@ -88,7 +83,9 @@ export function TaskFilters({
       </div>
       <fieldset className="flex min-w-0 items-center gap-1.5">
         <legend className="sr-only">{t("filters.assignees")}</legend>
-        {members.map((member) => assigneeButton(member.id, member.name, member.name))}
+        {members.map((member) =>
+          assigneeButton(member.id, memberLabel(t, member.name, member.disabled), member.name),
+        )}
         {assigneeButton("none", t("task.unassigned"), null)}
       </fieldset>
     </div>
