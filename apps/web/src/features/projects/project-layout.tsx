@@ -13,6 +13,7 @@ import { ErrorText } from "@/components/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
+import { useLiveProject } from "../live/use-live-project";
 import { useCan } from "../permissions/use-can";
 import type { AnimatedIcon } from "../shell/sidebar-item";
 import { TaskPanel } from "../tasks/task-panel";
@@ -118,7 +119,19 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
   const project = useQuery(projectQuery(projectId));
   const { taskId } = useTaskParam();
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  // Nothing to listen to while the project is unknown or gone.
+  const liveDown = useLiveProject(
+    projectId,
+    !project.isPending && !(project.error instanceof ApiError && project.error.status === 404),
+  );
 
+  // A project that is gone is gone even if its data is still cached.
+  if (project.error instanceof ApiError && project.error.status === 404)
+    return (
+      <main>
+        <NotFound />
+      </main>
+    );
   if (project.isPending)
     return (
       <div className="flex flex-col gap-4 px-6 py-4">
@@ -126,15 +139,8 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
         <Skeleton className="h-40 w-full" />
       </div>
     );
-  if (project.isError) {
-    if (project.error instanceof ApiError && project.error.status === 404)
-      return (
-        <main>
-          <NotFound />
-        </main>
-      );
-    return <ErrorText>{t("common.error")}</ErrorText>;
-  }
+  // A failed background refetch keeps the screen (and the open task panel with its draft).
+  if (project.isLoadingError) return <ErrorText>{t("common.error")}</ErrorText>;
   return (
     <main className="flex min-h-full flex-col">
       <h1 className="sr-only">
@@ -143,6 +149,13 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-4">
         <Tabs projectId={projectId} workspaceId={project.data.workspaceId} />
         <div ref={setSlot} className="flex flex-wrap items-center gap-3 max-md:w-full" />
+      </div>
+      <div aria-live="polite">
+        {liveDown && (
+          <p className="mx-6 mt-3 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+            {t("project.liveDown")}
+          </p>
+        )}
       </div>
       <div className="flex-1 px-6 py-4">
         <ProjectHeaderSlot.Provider value={slot}>

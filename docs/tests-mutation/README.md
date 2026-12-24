@@ -63,6 +63,19 @@ Scores mesurés avec les seuls tests de chaque section : borne basse. Les mutant
 - Les composants React (`.tsx`) ne sont pas mutés, comme aux plans précédents.
 - Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 5.
 
+### Plan 6 (temps réel)
+
+| Lot | Périmètre | Mutants | Détectés avant | Détectés après | Cible | Durée (avant / après) |
+|---|---|---|---|---|---|---|
+| `api-live` | `live/` (fichiers entiers), lignes modifiées des tâches, pièces jointes, accès et sessions | 341 | 305 (89,4 %) | 317 (93,0 %) | 90 % | 43 / 15 min |
+| `web-live` | connexion, rafraîchissement, brouillon de description (fichiers entiers), `use-synced-draft` | 468 | 393 sur 482 (81,5 %) | 436 (93,2 %) | 80 % | 31 / 14 min |
+
+- « Après » se déduit : seules les lignes qui avaient des survivants ont été remesurées, mutants appariés entre les deux rapports.
+- Cinq survivants sur plusieurs lignes échappent à une plage d'une ligne et restent comptés non détectés : `hub.ts:75`, `hub.ts:131`, `tasks/routes.ts:176`, `live-connection.ts:14`, `use-description-draft.ts:210` (`:212` avant la suppression). Rejoués à la main, `hub.ts:131`, `tasks/routes.ts:176` et `use-description-draft.ts:210` sont tués ; les deux autres sont équivalents.
+- `web-live` perd 14 mutants : une branche jamais atteinte de `use-description-draft.ts` a été supprimée.
+- `use-live-project.ts:80` et `:84` (3 mutants) survivent au lot « après », qui n'inclut pas `project-pages.test.tsx` ; ce fichier les détectait à la première mesure : comptés détectés.
+- Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 6.
+
 Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte ; D1 et D2 corrigés).
 
 ## Méthode
@@ -83,4 +96,4 @@ Stryker mute les sources **en place** pendant une mesure. Ne jamais lancer `run-
 
 ## Reprise
 
-Plans 1, 3, 4 et 5 terminés côté mutation. Pour une branche suivante : lots limités aux lignes modifiées (point 6 de la méthode), nouveau tag.
+Plans 1, 3, 4, 5 et 6 terminés côté mutation. Pour une branche suivante : lots limités aux lignes modifiées (point 6 de la méthode), nouveau tag.

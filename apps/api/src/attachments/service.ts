@@ -244,9 +244,14 @@ export async function openAttachment(
 
 /**
  * Supprime la ligne ; le fichier part à la purge de la corbeille que la route lance une fois la
- * transaction validée. L'accès au projet de la tâche est contrôlé par la route.
+ * transaction validée. L'accès au projet de la tâche est contrôlé par la route. Renvoie la tâche
+ * qui portait la pièce jointe.
  */
-export async function deleteAttachment(db: Db, m: Membership, attachmentId: string): Promise<void> {
+export async function deleteAttachment(
+  db: Db,
+  m: Membership,
+  attachmentId: string,
+): Promise<string> {
   const [found] = await db
     .select({ taskId: schema.attachment.taskId })
     .from(schema.attachment)
@@ -278,4 +283,5 @@ export async function deleteAttachment(db: Db, m: Membership, attachmentId: stri
       },
     ]);
   });
+  return found.taskId;
 }

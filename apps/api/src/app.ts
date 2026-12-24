@@ -23,6 +23,8 @@ import { AppError, type ErrorCode } from "./errors";
 import { fieldRoutes } from "./fields/routes";
 import { invitationRoutes } from "./invitations/routes";
 import { labelRoutes } from "./labels/routes";
+import { registerLive } from "./live/hooks";
+import { liveRoutes } from "./live/routes";
 import type { Mailer } from "./mailer";
 import { projectRoutes } from "./projects/routes";
 import { relationRoutes } from "./relations/routes";
@@ -59,6 +61,8 @@ export type AppDeps = {
   mailer: Mailer;
   storage?: Storage;
   logger?: boolean | FastifyBaseLogger;
+  /** Période du sondage des connexions temps réel ; 30 s par défaut. */
+  liveHeartbeatMs?: number;
 };
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
@@ -150,6 +154,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       async () => ({ ok: true as const }),
     );
 
+  // Avant les routes : le plugin WebSocket doit voir chaque route déclarée avec `websocket: true`.
+  await registerLive(app, deps.liveHeartbeatMs ?? 30_000);
+
   await app.register(authRoutes);
   await app.register(workspaceRoutes);
   await app.register(invitationRoutes);
@@ -165,6 +172,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(attachmentRoutes);
   await app.register(sprintRoutes);
   await app.register(viewRoutes);
+  await app.register(liveRoutes);
 
   return app;
 }

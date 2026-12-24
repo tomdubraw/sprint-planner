@@ -147,3 +147,35 @@ Survivants des mesures `after`.
 | `apps/web/src/features/auth/use-profile-language.ts:21` | `[me]` → `[]` | Le routeur charge `me` avant de monter l'écran (rejoué : survit) |
 | `apps/web/src/features/auth/use-profile-language.ts:32`, `:38` | `++` → `--`, message de l'erreur | Le compteur reste unique ; l'erreur est captée sans lire son texte |
 | `apps/web/src/features/settings/use-settings-access.ts:15` (×2) | `workspaceId !== ""` | Sans espace, la requête est désactivée et reste `isPending` |
+
+## Plan 6 (temps réel), 2026-12-24
+
+Survivants des mesures `after` ; numéros de ligne après suppression de la branche morte.
+
+| Mutant | Mutation | Pourquoi il est équivalent |
+|---|---|---|
+| `apps/api/src/live/hooks.ts:19`, `:33` | Nom décoré `"live"`, `?? ""` | `undefined` et `null` se comportent pareil ; l'URL de la route est toujours définie |
+| `apps/api/src/live/hooks.ts:37` | `method === "PATCH"` → `true` | La route n'a pas d'autre écriture |
+| `apps/api/src/live/hooks.ts:45` (×2), `apps/api/src/attachments/routes.ts:160` | `projects.size > 0`, `request.live` → `true` | `requireProject` note toujours le projet d'une écriture |
+| `apps/api/src/live/hooks.ts:48`, `apps/api/src/live/hub.ts:145` | Revérifie plus de connexions | Travail en plus ; seules celles déjà sans accès sont coupées |
+| `apps/api/src/http/access.ts:255`, `:256` (×2), `:257`, `apps/api/src/live/tracking.ts:49` | Cherche les projets reliés sans besoin | Une lecture n'émet rien et le signal `task` ne lit pas les liens : performance seulement |
+| `apps/api/src/live/tracking.ts:45` | `withLinks = true` → `false` | Seul le déplacement de tâche utilise ce défaut : il ne retire aucun lien à la destination, relue après l'écriture |
+| `apps/api/src/live/tracking.ts:57` | `linked.delete(id)` retiré | La connexion est déjà servie par `direct`, une seule fois |
+| `apps/api/src/live/hub.ts:47`, `:226` | `unref`, `clearInterval` | Arrêt du processus seulement |
+| `apps/api/src/live/hub.ts:75`, `:76` | Corps de `settled` → `{}`, boucle → `false` | `settled` ne sert qu'aux tests |
+| `apps/api/src/live/hub.ts:112` | `select({})` | Seule l'existence est lue |
+| `apps/api/src/live/hub.ts:123` | `connections.delete` retiré | L'événement `close` le fait aussi, et `#send` vérifie que la connexion est ouverte |
+| `apps/api/src/live/hub.ts:165` | Comparaison d'espace → `true` | Une relation reste dans un espace (`relations/service.ts:122`, `:220`) |
+| `apps/web/src/features/live/live-connection.ts:10` | `typeof data !== "string"` → `false` | Une trame binaire ne donne jamais un JSON valide |
+| `apps/web/src/features/live/live-connection.ts:14` | Corps du `catch` → `{}` | Le message reste `undefined`, ce qui donne aussi `null` |
+| `apps/web/src/features/live/live-connection.ts:55` | `lost = false` → `true` | Pas de seconde ouverture sans nouvelle connexion, donc sans nouvelle coupure |
+| `apps/web/src/features/live/live-connection.ts:64`, `:66`, `:79`, `:81` | `stopped`, `!socket` | Les gestionnaires sont retirés à l'arrêt, un socket ne se ferme qu'une fois et existe toujours |
+| `apps/web/src/features/live/use-live-project.ts:54`, `:56` (×2), `:137` | Défaut `enabled`, `warn: false`, `stop?.` | L'appelant passe toujours `enabled` ; simple avertissement en console ; `stop` est toujours défini |
+| `apps/web/src/features/tasks/use-description-draft.ts:36` | `saving === null` → `false` | Sans enregistrement en cours, le second membre est toujours vrai |
+| `apps/web/src/features/tasks/use-description-draft.ts:68`, `:89` | Comparaisons de version | Une lecture plus ancienne avec le même texte n'arrive pas ; à version égale, les deux textes sont les mêmes |
+| `apps/web/src/features/tasks/use-description-draft.ts:72`, `:176`, `:188` | `key + 1` → `key - 1` | La clé doit seulement changer |
+| `apps/web/src/features/tasks/use-description-draft.ts:77`, `:80`, `:111` | Valeurs initiales des refs, `[taskId]` | Réécrites aussitôt ; le panneau est monté par tâche |
+| `apps/web/src/features/tasks/use-description-draft.ts:106`, `:155`, `:162`, `:201` | Comparaison au texte connu, `draft !== null` | Un brouillon égal au texte connu est effacé pendant le rendu |
+| `apps/web/src/features/tasks/use-description-draft.ts:154` | `draft.text !== saving` → `true` | La reprise ne trouve plus de brouillon à enregistrer |
+| `apps/web/src/features/tasks/use-description-draft.ts:183` (×5) | Gardes de `keepMine` | Le bouton est désactivé dans ces états |
+| `apps/web/src/features/tasks/use-description-draft.ts:211` | `onChange(md)` retiré | L'éditeur a déjà transmis le même texte |

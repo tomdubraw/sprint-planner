@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useIconHover } from "@/lib/use-icon-hover";
+import { useSyncedDraft } from "@/lib/use-synced-draft";
 import { ApiError, api, errorDetail } from "../../api/client";
 import { columnsQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
@@ -40,7 +41,7 @@ function ColumnRow({
   onChanged: () => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const [name, setName] = useState(column.name);
+  const [name, setName] = useSyncedDraft(column.name);
   const [moveTo, setMoveTo] = useState("");
   const up = useIconHover();
   const down = useIconHover();
@@ -71,7 +72,10 @@ function ColumnRow({
   function commitName() {
     const trimmed = name.trim();
     if (trimmed === "") setName(column.name);
-    else if (trimmed !== column.name) patch.mutate({ name: trimmed });
+    else {
+      setName(trimmed);
+      if (trimmed !== column.name) patch.mutate({ name: trimmed });
+    }
   }
 
   return (
@@ -207,12 +211,12 @@ export function ColumnsSettings({ projectId }: { projectId: string }) {
     <section className="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-8">
       <h2 className="text-lg font-semibold">{t("settings.columns.title")}</h2>
       {columns.isPending && <p>{t("common.loading")}</p>}
-      {columns.isError && <ErrorText>{t("common.error")}</ErrorText>}
+      {columns.isLoadingError && <ErrorText>{t("common.error")}</ErrorText>}
       {error && <ErrorText>{error}</ErrorText>}
       <ul className="flex flex-col gap-2">
         {ordered.map((column, index) => (
           <ColumnRow
-            key={`${column.id}:${column.name}`}
+            key={column.id}
             column={column}
             index={index}
             columns={ordered}

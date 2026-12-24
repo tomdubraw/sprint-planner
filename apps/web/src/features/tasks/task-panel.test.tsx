@@ -3,86 +3,9 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import en from "../../i18n/en-US.json";
-import { capabilityHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
-
-const base = {
-  id: "t1",
-  projectId: "p1",
-  key: "APP-1",
-  number: 1,
-  title: "Export PDF",
-  description: null,
-  columnId: "c1",
-  priority: "high",
-  assigneeId: null as string | null,
-  authorId: "u1",
-  sprintId: null,
-  planRank: "a",
-  boardRank: "a",
-  startDate: null,
-  dueDate: null,
-  createdAt: "2026-12-01T00:00:00.000Z",
-  updatedAt: "2026-12-01T00:00:00.000Z",
-  labelIds: [] as string[],
-  fieldValues: {} as Record<string, string | number | boolean | string[]>,
-};
-
-/** The task as a backlog row. */
-const listed = { ...base, parent: null, subtasks: { total: 0, done: 0 } };
-
-function setup(
-  role: "admin" | "reader",
-  extra: Parameters<typeof server.use> = [],
-  detail: Omit<typeof base, "description"> & { description: string | null } = base,
-) {
-  server.use(
-    ...capabilityHandlers(role),
-    http.get("/api/projects/p1", () => HttpResponse.json(project)),
-    http.get("/api/projects/p1/backlog", () =>
-      HttpResponse.json({
-        sprints: [],
-        backlog: { tasks: [listed] },
-        closedSprints: [],
-      }),
-    ),
-    http.get("/api/projects/p1/columns", () =>
-      HttpResponse.json([
-        { id: "c1", projectId: "p1", name: "To do", isDone: false, position: 0 },
-        { id: "c2", projectId: "p1", name: "Done", isDone: true, position: 1 },
-      ]),
-    ),
-    http.get("/api/tasks/t1", () =>
-      HttpResponse.json({ parent: null, subtasks: [], relations: [], ...detail }),
-    ),
-    http.get("/api/tasks/t1/comments", () => HttpResponse.json([])),
-    http.get("/api/tasks/t1/activity", () =>
-      HttpResponse.json([
-        {
-          id: "a1",
-          type: "created",
-          actorId: "u9",
-          data: {},
-          createdAt: "2026-12-01T00:00:00.000Z",
-        },
-      ]),
-    ),
-    http.get("/api/workspaces/w1/members", () =>
-      HttpResponse.json([
-        { userId: "u9", name: "Marie", image: null, roleKey: "editor", projectAccess: "all" },
-        {
-          userId: "u8",
-          name: "Elsewhere",
-          image: null,
-          roleKey: "editor",
-          projectAccess: { projectIds: ["other"] },
-        },
-      ]),
-    ),
-    ...extra,
-  );
-}
+import { base, listed, liveTask, refetchTask, setup } from "./task-panel-test-kit";
 
 function caretAtEnd(box: HTMLElement) {
   const range = document.createRange();
@@ -255,7 +178,9 @@ describe("task panel", () => {
     await userEvent.click(descriptionBold as HTMLElement);
     expect(bodies).toEqual([]);
     await userEvent.click(screen.getByLabelText(en.task.title));
-    await waitFor(() => expect(bodies).toEqual([{ description: "Ship it" }]));
+    await waitFor(() =>
+      expect(bodies).toEqual([{ description: "Ship it", descriptionVersion: 1 }]),
+    );
   });
 
   it("saves the description when an upload finishes into an editor without focus", async () => {
@@ -305,7 +230,9 @@ describe("task panel", () => {
     expect(bodies).toEqual([]);
     release();
     await waitFor(() =>
-      expect(bodies).toEqual([{ description: "![capture.png](/api/attachments/abc123)" }]),
+      expect(bodies).toEqual([
+        { description: "![capture.png](/api/attachments/abc123)", descriptionVersion: 1 },
+      ]),
     );
     // Giving the focus and taking it back changes nothing more: the text was already saved.
     await userEvent.click(description);
@@ -332,7 +259,7 @@ describe("task panel", () => {
     await userEvent.click(description);
     await userEvent.keyboard("{Control>}a{/Control}{Backspace}");
     await userEvent.click(screen.getByLabelText(en.task.title));
-    await waitFor(() => expect(bodies).toEqual([{ description: null }]));
+    await waitFor(() => expect(bodies).toEqual([{ description: null, descriptionVersion: 1 }]));
   });
 
   it("does not save a description that was only normalised by the editor", async () => {
@@ -404,7 +331,7 @@ describe("task panel", () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     await userEvent.click(screen.getByLabelText(en.task.title));
     await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(bodies).toEqual([{ description: "Done" }]);
+    expect(bodies).toEqual([{ description: "Done", descriptionVersion: 1 }]);
   });
 
   it("sends nothing when the current status is picked again", async () => {
@@ -719,5 +646,56 @@ describe("task panel", () => {
     expect(await open(en.task.startDate)).toBeDisabled();
     expect(await open(en.task.dueDate)).toBeDisabled();
     expect(screen.queryByRole("button", { name: en.task.more })).not.toBeInTheDocument();
+  });
+});
+
+describe("title drafts", () => {
+  async function openTitle() {
+    const task = liveTask(base);
+    setup("admin");
+    server.use(...task.handlers);
+    const view = await renderApp("/p/p1/backlog?taskId=t1");
+    const title = await screen.findByLabelText(en.task.title);
+    await waitFor(() => expect(title).toHaveValue("Export PDF"));
+    return { ...view, task, title };
+  }
+
+  it("follows a remote title while untouched, and leaving the field writes nothing", async () => {
+    const { task, queryClient, title } = await openTitle();
+    task.change({ title: "Remote title" });
+    await refetchTask(queryClient);
+    await waitFor(() => expect(title).toHaveValue("Remote title"));
+    await userEvent.click(title);
+    await userEvent.tab();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(task.bodies).toEqual([]);
+  });
+
+  it("keeps the typed title through a remote change and saves it on blur", async () => {
+    const { task, queryClient, title } = await openTitle();
+    await userEvent.click(title);
+    await userEvent.type(title, " v2");
+    task.change({ title: "Remote title" });
+    await refetchTask(queryClient);
+    expect(title).toHaveValue("Export PDF v2");
+    await userEvent.tab();
+    await waitFor(() => expect(task.bodies).toEqual([{ title: "Export PDF v2" }]));
+    await waitFor(() => expect(title).toHaveValue("Export PDF v2"));
+  });
+
+  it("shows a remote title that arrives right after its own save, and then writes nothing", async () => {
+    const { task, queryClient, title } = await openTitle();
+    await userEvent.click(title);
+    await userEvent.type(title, " v2");
+    await userEvent.tab();
+    await waitFor(() => expect(task.bodies).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    task.change({ title: "Remote title" });
+    await refetchTask(queryClient);
+    await waitFor(() => expect(title).toHaveValue("Remote title"));
+    await userEvent.click(title);
+    await userEvent.tab();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(task.bodies).toHaveLength(1);
   });
 });

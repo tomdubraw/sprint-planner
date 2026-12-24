@@ -7,15 +7,7 @@ import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
 import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  Suspense,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type KeyboardEvent, type ReactNode, Suspense, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { ApiError, api, errorDetail } from "@/api/client";
@@ -51,9 +43,11 @@ import { UserAvatar } from "@/components/user-avatar";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { AttachmentsProvider, AttachmentsSource } from "../attachments/attachments-context";
 import { AttachmentsSection } from "../attachments/attachments-section";
+import { meQuery } from "../auth/me";
 import { memberLabel } from "../members/member-label";
 import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
+import { DescriptionConflict } from "./description-conflict";
 import { FIELD_ATTR } from "./field-attr";
 import { FieldProperty } from "./field-property";
 import { LabelsProperty } from "./labels-property";
@@ -61,6 +55,7 @@ import { RelationsBlock } from "./relations-block";
 import { useOpenSubtasksWarning } from "./subtasks";
 import { SubtasksBlock } from "./subtasks-block";
 import { TaskDateProperty } from "./task-date-property";
+import { useDescriptionDraft } from "./use-description-draft";
 import { useTaskParam } from "./use-task-param";
 
 const UNASSIGNED = "__none__";
@@ -228,76 +223,84 @@ function Header({
 }
 
 function Description({
-  value,
+  draft,
   editable,
   label,
   placeholder,
-  onChange,
-  onCommit,
-  onAttachmentInserted,
-  onCancel,
 }: {
-  value: string;
+  draft: ReturnType<typeof useDescriptionDraft>;
   editable: boolean;
   label: string;
   placeholder: string;
-  onChange: (markdown: string) => void;
-  onCommit: () => void;
-  /** A file just landed in the text while the editor had no focus: `markdown` is the text to save now. */
-  onAttachmentInserted: (markdown: string) => void;
-  onCancel: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const fallback = <Skeleton className="h-24 w-full" />;
   if (!editable)
     return (
       <section aria-label={label} className="px-2">
-        {value !== "" && (
+        {draft.recent !== "" && (
           <Suspense fallback={fallback}>
-            <LazyRichText markdown={value} />
+            <LazyRichText markdown={draft.recent} />
           </Suspense>
         )}
       </section>
     );
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: focusout bubbles from the editor and its toolbar
-    <div
-      ref={box}
-      {...{ [FIELD_ATTR]: "" }}
-      // The description saves when focus leaves the whole editor (toolbar included).
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) onCommit();
-      }}
-    >
-      <Suspense fallback={fallback}>
-        <AttachmentsSource value="description">
-          <LazyRichTextEditor
-            value={value}
-            placeholder={placeholder}
-            ariaLabel={label}
-            onChange={onChange}
-            onAttachmentInserted={(markdown) => {
-              // With the focus inside, the blur that ends the edit saves the text, picture included.
-              if (!box.current?.contains(document.activeElement)) onAttachmentInserted(markdown);
-            }}
-            onSubmit={() => {
-              // Leaving the field saves it; a second save path would send the same PATCH twice.
-              if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-            }}
-            onCancel={onCancel}
-          />
-        </AttachmentsSource>
-      </Suspense>
-    </div>
+    <>
+      {(draft.conflict || draft.unsaved) && (
+        <DescriptionConflict
+          recent={draft.recent}
+          unsaved={draft.unsaved}
+          busy={draft.uploading || draft.saving}
+          onKeepMine={draft.keepMine}
+          onTakeRecent={draft.takeRecent}
+        />
+      )}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: focusout bubbles from the editor and its toolbar */}
+      <div
+        ref={box}
+        {...{ [FIELD_ATTR]: "" }}
+        // The description saves when focus leaves the whole editor (toolbar included).
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) draft.commit();
+        }}
+      >
+        <Suspense fallback={fallback}>
+          <AttachmentsSource value="description">
+            <LazyRichTextEditor
+              key={draft.editorKey}
+              value={draft.value}
+              placeholder={placeholder}
+              ariaLabel={label}
+              autoFocus={draft.autoFocus}
+              onChange={draft.onChange}
+              onUploadingChange={draft.setUploading}
+              onAttachmentInserted={(markdown) => {
+                // With the focus inside, the blur that ends the edit saves the text, picture included.
+                if (!box.current?.contains(document.activeElement))
+                  draft.attachmentInserted(markdown);
+              }}
+              onSubmit={() => {
+                // Leaving the field saves it; a second save path would send the same PATCH twice.
+                if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+              }}
+              onCancel={draft.cancel}
+            />
+          </AttachmentsSource>
+        </Suspense>
+      </div>
+    </>
   );
 }
 
 function TaskBody({
+  userId,
   task,
   workspaceId,
   projectId,
   onClose,
 }: {
+  userId: string;
   task: TaskDetail;
   workspaceId: string;
   projectId: string;
@@ -311,13 +314,11 @@ function TaskBody({
   const members = useQuery({ ...membersQuery(workspaceId), enabled: workspaceId !== "" });
   const backlog = useQuery(backlogQuery(projectId));
   const fields = useQuery(fieldsQuery(projectId));
-  const [title, setTitle] = useState(task.title);
-  const [description, setDescription] = useState(task.description ?? "");
+  // Null while the title is untouched: it then follows the task.
+  const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const cancelled = useRef(false);
-  // Bumped to remount the editor on its original text when an edit is cancelled.
-  const [descEpoch, setDescEpoch] = useState(0);
 
   const target = { authorId: task.authorId };
   const canUpdate = can("task.update", target);
@@ -333,36 +334,47 @@ function TaskBody({
       client.invalidateQueries({ queryKey: activityQuery(task.id).queryKey }),
     ]);
   };
-  // What the server holds, or is about to: a save is skipped when the text is already that.
-  const savedDescription = useRef(task.description ?? "");
-  useEffect(() => {
-    savedDescription.current = task.description ?? "";
-  }, [task.description]);
-  function saveDescription(markdown: string) {
-    if (markdown === savedDescription.current) return;
-    savedDescription.current = markdown;
-    patch.mutate({ description: markdown === "" ? null : markdown });
-  }
   const patch = useMutation({
     mutationFn: async (body: TaskPatch) => {
-      const { response } = await api.PATCH("/api/tasks/{taskId}", {
+      const { data, response } = await api.PATCH("/api/tasks/{taskId}", {
         params: { path: { taskId: task.id } },
         body,
       });
-      if (!response.ok) throw new ApiError(response.status);
+      if (!data) throw new ApiError(response.status);
+      return data;
     },
     onMutate: () => setError(null),
     onSuccess: refresh,
     onError: async (e, body) => {
-      // A failed save is tried again by the next blur.
-      if ("description" in body) savedDescription.current = task.description ?? "";
-      setError(
-        e instanceof ApiError && e.status === 400 && "assigneeId" in body
-          ? t("task.assigneeError")
-          : t("task.saveError"),
-      );
+      const stale = e instanceof ApiError && e.status === 409 && "description" in body;
+      // A stale description is not an error by itself: the refetch brings the notice.
+      if (!stale)
+        setError(
+          e instanceof ApiError && e.status === 400 && "assigneeId" in body
+            ? t("task.assigneeError")
+            : t("task.saveError"),
+        );
       await refresh();
+      // The refetch did not bring a newer version (it failed, or the server is behind): nothing explains the 409.
+      if (stale) {
+        const current = client.getQueryData(taskQuery(task.id).queryKey);
+        if ((current?.descriptionVersion ?? 0) <= (body.descriptionVersion ?? 0))
+          setError(t("task.saveError"));
+      }
     },
+  });
+  const description = useDescriptionDraft({
+    userId,
+    taskId: task.id,
+    text: task.description ?? "",
+    version: task.descriptionVersion,
+    save: async (text, descriptionVersion) =>
+      (
+        await patch.mutateAsync({
+          description: text === "" ? null : text,
+          descriptionVersion,
+        })
+      ).descriptionVersion,
   });
   const moveToColumn = useMutation({
     mutationFn: async (columnId: string) => {
@@ -421,15 +433,23 @@ function TaskBody({
       cancelled.current = false;
       return;
     }
-    const trimmed = title.trim();
-    if (trimmed === "") setTitle(task.title);
-    else if (trimmed !== task.title) patch.mutate({ title: trimmed });
+    if (titleDraft === null) return;
+    const trimmed = titleDraft.trim();
+    if (trimmed === "" || trimmed === task.title) setTitleDraft(null);
+    else {
+      setTitleDraft(trimmed);
+      // Once saved (and read again), the title follows the task again, unless typing went on.
+      patch.mutateAsync({ title: trimmed }).then(
+        () => setTitleDraft((draft) => (draft === trimmed ? null : draft)),
+        () => {},
+      );
+    }
   }
   function titleKey(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") e.currentTarget.blur();
     else if (e.key === "Escape") {
       cancelled.current = true;
-      setTitle(task.title);
+      setTitleDraft(null);
       e.currentTarget.blur();
     }
   }
@@ -488,29 +508,18 @@ function TaskBody({
             {...{ [FIELD_ATTR]: "" }}
             aria-label={t("task.title")}
             className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-xl font-semibold outline-none transition-colors hover:border-border focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-default disabled:hover:border-transparent"
-            value={title}
+            value={titleDraft ?? task.title}
             disabled={!canUpdate}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setTitleDraft(e.target.value)}
             onKeyDown={titleKey}
             onBlur={commitTitle}
           />
           <AttachmentsProvider taskId={task.id} workspaceId={workspaceId} authorId={task.authorId}>
             <Description
-              key={descEpoch}
+              draft={description}
               label={t("task.description")}
               placeholder={t("task.descriptionPlaceholder")}
-              value={task.description ?? ""}
               editable={canUpdate}
-              onChange={setDescription}
-              onCancel={() => {
-                setDescription(task.description ?? "");
-                setDescEpoch((n) => n + 1);
-              }}
-              onCommit={() => saveDescription(description)}
-              onAttachmentInserted={(markdown) => {
-                setDescription(markdown);
-                saveDescription(markdown);
-              }}
             />
             <AttachmentsSection taskId={task.id} workspaceId={workspaceId} />
             {task.parent === null && (
@@ -619,6 +628,7 @@ export function TaskPanel({
 }) {
   const { t } = useTranslation();
   const task = useQuery(taskQuery(taskId));
+  const me = useQuery(meQuery);
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
       <SheetContent
@@ -633,10 +643,11 @@ export function TaskPanel({
         }}
       >
         <SheetTitle className="sr-only">{t("task.panel")}</SheetTitle>
-        {task.data ? (
+        {task.data && me.data ? (
           <TaskBody
-            // Remount when the task changes so local drafts never leak between tasks.
-            key={task.data.id}
+            // Remount when the task or the account changes so local drafts never leak between them.
+            key={`${me.data.id}:${task.data.id}`}
+            userId={me.data.id}
             task={task.data}
             workspaceId={workspaceId}
             projectId={projectId}
@@ -646,8 +657,8 @@ export function TaskPanel({
           <>
             <Header onClose={onClose} />
             <div className="p-4">
-              {task.isPending && <p>{t("common.loading")}</p>}
-              {task.isError && <ErrorText>{t("task.loadError")}</ErrorText>}
+              {(task.isPending || me.isPending) && <p>{t("common.loading")}</p>}
+              {(task.isError || me.isError) && <ErrorText>{t("task.loadError")}</ErrorText>}
             </div>
           </>
         )}

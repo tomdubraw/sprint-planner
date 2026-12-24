@@ -216,6 +216,17 @@ describe("comments", () => {
     });
   });
 
+  it("keeps the comments on screen when a background refetch fails", async () => {
+    setup("editor", [mine]);
+    const { queryClient } = await renderWithProviders(<Comments taskId="t1" workspaceId="w1" />);
+    expect(await screen.findByText("My own remark")).toBeInTheDocument();
+    server.use(http.get("/api/tasks/t1/comments", () => new HttpResponse(null, { status: 500 })));
+    await queryClient.invalidateQueries({ queryKey: ["tasks", "t1", "comments"] });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getByText("My own remark")).toBeInTheDocument();
+    expect(screen.queryByText(en.comments.loadError)).not.toBeInTheDocument();
+  });
+
   it("posts a comment, then shows it with its author", async () => {
     const calls = setup("editor", []);
     await renderWithProviders(<Comments taskId="t1" workspaceId="w1" />);

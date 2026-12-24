@@ -31,6 +31,7 @@ export async function createTestContext(
     /** Remplace le courrier en mémoire (échec, silence) ; `ctx.mailer` reste celui du test. */
     mailer?: Mailer;
     logger?: AppDeps["logger"];
+    liveHeartbeatMs?: number;
   } = {},
 ) {
   const testDb = await getTestDb();
@@ -44,6 +45,7 @@ export async function createTestContext(
       mailer: opts.mailer ?? mailer,
       storage: opts.storage,
       logger: opts.logger ?? false,
+      liveHeartbeatMs: opts.liveHeartbeatMs,
     });
   } catch (error) {
     await rm(storageDir, { recursive: true, force: true });

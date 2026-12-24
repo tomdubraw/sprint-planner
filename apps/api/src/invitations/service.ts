@@ -295,7 +295,7 @@ export type AcceptInput = {
   request: import("fastify").FastifyRequest;
 };
 
-export type AcceptResult = { setCookie: string[] };
+export type AcceptResult = { setCookie: string[]; workspaceId: string };
 
 /** Nom et mot de passe d'un compte à créer, ou 400. */
 function newAccountInput(body: AcceptInput["body"]) {
@@ -448,7 +448,7 @@ export async function acceptInvitation(
     // 4. Sous le verrou d'espace : l'invitation est relue (rôle, projets, annulation), puis
     // l'appartenance et `accepted_at` sont posés ensemble.
     await db.transaction((tx) => joinWorkspace(tx, inv.id, userId));
-    return { setCookie };
+    return { setCookie, workspaceId: inv.workspaceId };
   } catch (err) {
     // 5. Aucun compte orphelin, et le lien reste utilisable : on ne libère que notre réservation.
     try {

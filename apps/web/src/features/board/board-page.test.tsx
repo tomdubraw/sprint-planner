@@ -3,10 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import type { ComponentProps } from "react";
 import { toast } from "sonner";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../i18n/en-US.json";
 import fr from "../../i18n/fr-FR.json";
 import { formatSprintRange } from "../../lib/format-date";
+import { FakeWebSocket } from "../../test/fake-websocket";
 import { capabilityHandlers, ownMoveHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
@@ -20,12 +21,20 @@ function localDay(offsetDays: number) {
 }
 
 // jsdom has no layout, so a drag cannot be played; keep the real context and grab its drop handler.
-const dnd = vi.hoisted(() => ({ onDragEnd: undefined as ((event: unknown) => void) | undefined }));
+const dnd = vi.hoisted(() => ({
+  onDragStart: undefined as ((event: unknown) => void) | undefined,
+  onDragCancel: undefined as (() => void) | undefined,
+  onDragEnd: undefined as ((event: unknown) => void) | undefined,
+}));
 vi.mock("@dnd-kit/core", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@dnd-kit/core")>();
   return {
     ...actual,
     DndContext: (props: ComponentProps<typeof actual.DndContext>) => {
+      dnd.onDragStart = props.onDragStart as typeof dnd.onDragStart;
+      dnd.onDragCancel = props.onDragCancel as typeof dnd.onDragCancel;
+      dnd.onDragStart = props.onDragStart as typeof dnd.onDragStart;
+      dnd.onDragCancel = props.onDragCancel as typeof dnd.onDragCancel;
       dnd.onDragEnd = props.onDragEnd as typeof dnd.onDragEnd;
       return <actual.DndContext {...props} />;
     },
@@ -554,7 +563,7 @@ describe("board page", () => {
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.keyboard(" ");
     await waitFor(() => {
-      const live = document.querySelector("[aria-live]")?.textContent ?? "";
+      const live = document.querySelector("[id^='DndLiveRegion']")?.textContent ?? "";
       expect(live).toContain("APP-1");
       expect(live).toMatch(/déposée/);
       expect(live).not.toMatch(/column:|\bt1\b|\bc2\b/);
@@ -786,5 +795,69 @@ describe("board page", () => {
       ).toBeInTheDocument();
       expect(within(dialog).queryByText(/APP-3/)).not.toBeInTheDocument();
     });
+  });
+});
+
+describe("board page, live", () => {
+  beforeEach(() => FakeWebSocket.install());
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  function countBoardReads() {
+    const reads = { count: 0 };
+    server.use(
+      http.get("/api/projects/p1/board", () => {
+        reads.count += 1;
+        return HttpResponse.json(board(localDay(3)));
+      }),
+    );
+    return reads;
+  }
+
+  it("reads the board again on a signal", async () => {
+    setup(board(localDay(3)));
+    const reads = countBoardReads();
+    await renderApp("/p/p1/board");
+    await screen.findByText("Export PDF");
+    expect(reads.count).toBe(1);
+    act(() => FakeWebSocket.last.receive({ type: "project" }));
+    await waitFor(() => expect(reads.count).toBe(2));
+  });
+
+  it("keeps the board when a background refetch fails", async () => {
+    setup(board(localDay(3)));
+    const { queryClient } = await renderApp("/p/p1/board");
+    await screen.findByText("Export PDF");
+    server.use(http.get("/api/projects/p1/board", () => HttpResponse.json({}, { status: 500 })));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["projects", "p1", "board"] }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["projects", "p1", "board"])?.status).toBe("error"),
+    );
+    expect(screen.getByText("Export PDF")).toBeInTheDocument();
+    expect(screen.queryByText(en.board.loadError)).not.toBeInTheDocument();
+  });
+
+  it("holds a signal during a drag and applies it once the drag is cancelled", async () => {
+    setup(board(localDay(3)));
+    const reads = countBoardReads();
+    await renderApp("/p/p1/board");
+    await screen.findByText("Export PDF");
+    act(() => dnd.onDragStart?.({ active: { id: "t1" } }));
+    act(() => FakeWebSocket.last.receive({ type: "project" }));
+    await act(() => wait(800));
+    expect(reads.count).toBe(1);
+    act(() => dnd.onDragCancel?.());
+    await waitFor(() => expect(reads.count).toBe(2));
+  });
+
+  it("does not stay paused when the sprint is closed elsewhere during a drag", async () => {
+    setup(board(localDay(3)));
+    const reads = countBoardReads();
+    const { queryClient } = await renderApp("/p/p1/board");
+    await screen.findByText("Export PDF");
+    act(() => dnd.onDragStart?.({ active: { id: "t1" } }));
+    queryClient.setQueryData(["projects", "p1", "board"], { sprint: null, columns: [] });
+    await screen.findByText(en.board.emptyTitle);
+    act(() => FakeWebSocket.last.receive({ type: "project" }));
+    await waitFor(() => expect(reads.count).toBe(2));
   });
 });

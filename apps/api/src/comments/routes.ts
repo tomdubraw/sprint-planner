@@ -40,6 +40,7 @@ export async function commentRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/comments",
     {
       preHandler: requireProject(),
+      config: { live: "task" },
       schema: { params: taskParams, body, response: { 201: commentDto } },
     },
     async (request, reply) =>
@@ -60,6 +61,7 @@ export async function commentRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/comments/:commentId",
     {
       preHandler: requireProject(),
+      config: { live: "task" },
       schema: { params: commentParams, body, response: { 200: commentDto } },
     },
     async (request) =>
@@ -74,7 +76,7 @@ export async function commentRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/tasks/:taskId/comments/:commentId",
-    { preHandler: requireProject(), schema: { params: commentParams } },
+    { preHandler: requireProject(), config: { live: "task" }, schema: { params: commentParams } },
     async (request, reply) => {
       await deleteComment(
         app.deps.db,

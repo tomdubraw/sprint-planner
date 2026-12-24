@@ -41,6 +41,7 @@ import { columnsQuery, projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
 import { hoveredBelow, projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
+import { usePauseLive } from "../live/use-live-project";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
 import { useSearchFlag } from "../shell/use-search-flag";
@@ -98,7 +99,7 @@ function ClosedSprint({ id, name, projectKey }: { id: string; name: string; proj
         {name}
       </button>
       {open && detail.isPending && <p className="px-3 py-2 text-sm">{t("common.loading")}</p>}
-      {open && detail.isError && <ErrorText>{t("common.error")}</ErrorText>}
+      {open && detail.isLoadingError && <ErrorText>{t("common.error")}</ErrorText>}
       {open && detail.data && (
         <ul>
           {(detail.data.snapshot ?? []).length === 0 && (
@@ -147,10 +148,25 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const members = useQuery({ ...membersQuery(workspaceId), enabled: !!workspaceId });
   const [filter, setFilter] = useState(emptyFilter);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // A refetch mid-drag would make the dragged row jump.
+  usePauseLive(activeId !== null);
   const [preview, setPreview] = useState<{ id: string | null; tasks: BacklogTask[] }[] | null>(
     null,
   );
   const [targetId, setTargetId] = useState<string | null | undefined>(undefined);
+  // The dragged row is gone (task moved or deleted elsewhere): no drag end will come.
+  const draggedGone =
+    activeId !== null &&
+    backlog.data !== undefined &&
+    ![...backlog.data.sprints.flatMap((s) => s.tasks), ...backlog.data.backlog.tasks].some(
+      (task) => task.id === activeId,
+    );
+  useEffect(() => {
+    if (!draggedGone) return;
+    setActiveId(null);
+    setPreview(null);
+    setTargetId(undefined);
+  }, [draggedGone]);
   const [creating, setCreating] = useState(false);
   const [newTask, setNewTask] = useSearchFlag("newTask");
   const [closedOpen, setClosedOpen] = useState(false);
@@ -261,7 +277,8 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   });
 
   if (backlog.isPending || project.isPending || !settled) return <p>{t("common.loading")}</p>;
-  if (backlog.isError || project.isError) return <ErrorText>{t("backlog.loadError")}</ErrorText>;
+  if (backlog.isLoadingError || project.isLoadingError)
+    return <ErrorText>{t("backlog.loadError")}</ErrorText>;
   const data = backlog.data;
   const sprints = [...data.sprints].sort(
     (a, b) => Number(b.status === "active") - Number(a.status === "active") || a.number - b.number,

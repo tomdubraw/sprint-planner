@@ -79,9 +79,21 @@ describe("invite-only authentication", () => {
     });
   });
 
+  it("serves the profile image of the account", async () => {
+    const user = await createUser(ctx, { email: "pic@example.com" });
+    await ctx.db
+      .update(schema.user)
+      .set({ image: "https://example.com/a.png" })
+      .where(eq(schema.user.id, user.id));
+    const cookie = await signIn(ctx.app, "pic@example.com");
+    const me = await ctx.app.inject({ method: "GET", url: "/api/me", headers: { cookie } });
+    expect(me.json().image).toBe("https://example.com/a.png");
+  });
+
   it("rejects /api/me without session", async () => {
     const res = await ctx.app.inject({ method: "GET", url: "/api/me" });
     expect(res.statusCode).toBe(401);
+    expect(res.json().error.message).toBe("Authentication required");
     expect(res.json().error.code).toBe("UNAUTHENTICATED");
   });
 

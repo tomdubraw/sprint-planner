@@ -129,10 +129,11 @@ export async function invitationRoutes(root: FastifyInstance) {
       },
     },
     async (request, reply) => {
-      const { setCookie } = await acceptInvitation(
+      const { setCookie, workspaceId } = await acceptInvitation(
         { ...app.deps, auth: app.auth },
         { token: request.params.token, body: request.body, request },
       );
+      app.live.signalWorkspace(workspaceId);
       if (setCookie.length > 0) reply.header("set-cookie", setCookie);
       return { ok: true as const };
     },

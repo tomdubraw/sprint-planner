@@ -1,13 +1,32 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import type { ComponentProps } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { formatSprintRange } from "@/lib/format-date";
 import en from "../../i18n/en-US.json";
 import fr from "../../i18n/fr-FR.json";
+import { FakeWebSocket } from "../../test/fake-websocket";
 import { capabilityHandlers, grantHandlers, ownMoveHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
+
+// jsdom has no layout, so a drag cannot be played; keep the real context and grab its handlers.
+const dnd = vi.hoisted(() => ({
+  onDragStart: undefined as ((event: unknown) => void) | undefined,
+  onDragCancel: undefined as (() => void) | undefined,
+}));
+vi.mock("@dnd-kit/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@dnd-kit/core")>();
+  return {
+    ...actual,
+    DndContext: (props: ComponentProps<typeof actual.DndContext>) => {
+      dnd.onDragStart = props.onDragStart as typeof dnd.onDragStart;
+      dnd.onDragCancel = props.onDragCancel as typeof dnd.onDragCancel;
+      return <actual.DndContext {...props} />;
+    },
+  };
+});
 
 function task(id: string, number: number, title: string, sprintId: string | null, extra = {}) {
   return {
@@ -409,7 +428,7 @@ describe("backlog page", () => {
     await userEvent.keyboard("{ArrowUp}");
     await userEvent.keyboard(" ");
     await waitFor(() => {
-      const live = document.querySelector("[aria-live]")?.textContent ?? "";
+      const live = document.querySelector("[id^='DndLiveRegion']")?.textContent ?? "";
       expect(live).toContain("APP-3");
       expect(live).toMatch(/Sprint \d|APP-\d/);
       expect(live).not.toMatch(/section:|\bt\d\b|\bs\d\b|Draggable/);
@@ -945,5 +964,63 @@ describe("backlog page", () => {
     await userEvent.click(screen.getByRole("button", { name: en.backlog.moveTo }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Sprint 3" }));
     await waitFor(() => expect(body).toEqual({ taskIds: ["t3"], sprintId: "s3" }));
+  });
+});
+
+describe("backlog page, live", () => {
+  beforeEach(() => FakeWebSocket.install());
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("keeps the backlog when a background refetch fails", async () => {
+    setup("admin", false);
+    const { queryClient } = await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    server.use(http.get("/api/projects/p1/backlog", () => HttpResponse.json({}, { status: 500 })));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["projects", "p1", "backlog"] }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["projects", "p1", "backlog"])?.status).toBe("error"),
+    );
+    expect(screen.getByText("Backlog item")).toBeInTheDocument();
+    expect(screen.queryByText(en.backlog.loadError)).not.toBeInTheDocument();
+  });
+
+  it("reads the backlog again on a signal, but only after a drag is over", async () => {
+    let reads = 0;
+    setup("admin", false, [
+      http.get("/api/projects/p1/backlog", () => {
+        reads += 1;
+        return HttpResponse.json(backlog(false));
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    expect(reads).toBe(1);
+    act(() => dnd.onDragStart?.({ active: { id: "t3" } }));
+    act(() => FakeWebSocket.last.receive({ type: "project" }));
+    await act(() => wait(800));
+    expect(reads).toBe(1);
+    act(() => dnd.onDragCancel?.());
+    await waitFor(() => expect(reads).toBe(2));
+  });
+
+  it("does not stay paused when the dragged task disappears during a drag", async () => {
+    let reads = 0;
+    setup("admin", false, [
+      http.get("/api/projects/p1/backlog", () => {
+        reads += 1;
+        return HttpResponse.json(backlog(false));
+      }),
+    ]);
+    const { queryClient } = await renderApp("/p/p1/backlog");
+    await screen.findByText("Backlog item");
+    act(() => dnd.onDragStart?.({ active: { id: "t3" } }));
+    const current = backlog(false);
+    queryClient.setQueryData(["projects", "p1", "backlog"], {
+      ...current,
+      backlog: { tasks: [] },
+    });
+    await waitFor(() => expect(screen.queryByText("Backlog item")).not.toBeInTheDocument());
+    act(() => FakeWebSocket.last.receive({ type: "project" }));
+    await waitFor(() => expect(reads).toBe(2));
   });
 });

@@ -231,6 +231,7 @@
     "createDescription": "La clé préfixe les numéros de tâche (ex. APP-12). Elle est proposée à partir du nom."
   },
   "project": {
+    "liveDown": "La connexion en direct est coupée : cette page n'affiche peut-être pas les derniers changements. Reconnexion en cours…",
     "tabs": {
       "backlog": "Backlog",
       "board": "Tableau",
@@ -433,6 +434,16 @@
     "sprint": "Sprint",
     "inBacklog": "Backlog",
     "descriptionPlaceholder": "Ajouter une description…",
+    "conflictTitle": "Quelqu'un d'autre a modifié la description",
+    "conflictBody": "Votre texte n'est pas encore enregistré. Gardez-le pour remplacer la version récente, ou prenez la version récente et abandonnez votre texte.",
+    "conflictRecent": "Version récente",
+    "conflictKeepMine": "Enregistrer mon texte",
+    "conflictTakeRecent": "Prendre la version récente",
+    "conflictKept": "Votre description n'est pas enregistrée. Rouvrez la tâche pour la garder ou l'abandonner.",
+    "conflictEmpty": "(vide)",
+    "unsavedTitle": "Votre description n'est pas enregistrée",
+    "unsavedBody": "Ce texte a été gardé à la fermeture de la tâche. Enregistrez-le, ou abandonnez-le pour afficher la description actuelle.",
+    "unsavedDrop": "Abandonner mon texte",
     "loadError": "La tâche n'a pas pu être chargée.",
     "title": "Titre",
     "description": "Description",

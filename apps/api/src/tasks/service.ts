@@ -343,10 +343,12 @@ export async function updateTask(
     startDate?: string | null;
     dueDate?: string | null;
     assigneeId?: string | null;
+    /** Version de la description sur laquelle le client a travaillé ; jamais écrite comme colonne. */
+    expectedDescriptionVersion?: number;
   },
 ): Promise<TaskDto> {
   const task = await loadTask(db, taskId);
-  const { assigneeId, ...fields } = input;
+  const { assigneeId, expectedDescriptionVersion, ...fields } = input;
   const hasFields = Object.values(fields).some((v) => v !== undefined);
   if (hasFields) assertCan(m, "task.update", task.authorId);
   if (assigneeId !== undefined) {
@@ -375,9 +377,18 @@ export async function updateTask(
       .where(eq(schema.task.id, taskId))
       .for("update");
     if (!before) throw notFound("Task not found");
+    const descriptionChanged =
+      fields.description !== undefined && fields.description !== before.description;
+    if (descriptionChanged && expectedDescriptionVersion !== before.descriptionVersion) {
+      throw conflict("Description was modified");
+    }
     const [row] = await tx
       .update(schema.task)
-      .set(defined)
+      .set(
+        descriptionChanged
+          ? { ...defined, descriptionVersion: sql`${schema.task.descriptionVersion} + 1` }
+          : defined,
+      )
       .where(eq(schema.task.id, taskId))
       .returning();
     const after = row as TaskRow;

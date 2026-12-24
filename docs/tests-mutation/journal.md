@@ -40,3 +40,13 @@
 - Conteneurs Postgres laissés par les mutants expirés et les rejeux (26, puis 49, puis 8) : supprimés après vérification qu'aucun Vitest ne tournait.
 - Course du harnais vue une fois en suite complète (740 tests verts mais sortie en erreur, `57P01`) : `pool.end()` rend la main avant la fermeture des connexions, que `DROP DATABASE … WITH (FORCE)` coupe alors. Corrigée ensuite : le harnais attend la fermeture réelle des connexions avant le `DROP`.
 - Aucun bug suspecté.
+
+## 2026-12-24 (plan 6, temps réel)
+
+- **Mesure `p6`** (09:23 → 10:36) : web 393/482 (81,5 %), API 305/341 (89,4 %).
+- Tests écrits par deux agents, mutants visés rejoués à la main. API : taille des messages du client, écriture sans espace, renommage vu d'un autre espace, échec du contrôle d'accès. Web : réouverture après une révocation, départ de la page, texte restauré, focus.
+- Un survivant a montré une branche jamais atteinte dans `use-description-draft.ts` : supprimée.
+- **Remesure `after`**, lignes survivantes seulement (11:12 → 11:40) : web 93,2 %, API 93,0 %. Une plage d'une ligne ne remesure pas un mutant sur plusieurs lignes : cinq survivants comptés à part.
+- Le script de lots n'est pas sur le serveur : Stryker lancé directement, un lot à la fois, avec les mêmes réglages.
+- Laissés par la première mesure : 30 conteneurs Postgres et 70 `stryker-setup-*.js`, supprimés.
+- Aucun bug suspecté.

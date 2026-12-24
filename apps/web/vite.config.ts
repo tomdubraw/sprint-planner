@@ -13,9 +13,12 @@ export default defineConfig(({ mode }) => ({
     strictPort: true,
     // Suit API_URL du .env racine, comme l'API : changer de port ne se règle qu'à un endroit.
     proxy: {
-      "/api":
-        loadEnv(mode, fileURLToPath(new URL("../..", import.meta.url)), "").API_URL ??
-        "http://localhost:3000",
+      "/api": {
+        target:
+          loadEnv(mode, fileURLToPath(new URL("../..", import.meta.url)), "").API_URL ??
+          "http://localhost:3000",
+        ws: true,
+      },
     },
   },
   test: {

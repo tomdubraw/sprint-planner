@@ -75,6 +75,7 @@ export const task = pgTable(
     number: integer("number").notNull(),
     title: text("title").notNull(),
     description: text("description"),
+    descriptionVersion: integer("description_version").notNull().default(1),
     columnId: text("column_id")
       .notNull()
       .references(() => column.id),

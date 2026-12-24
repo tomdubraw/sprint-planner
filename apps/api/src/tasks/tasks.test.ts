@@ -237,6 +237,7 @@ describe("tasks", () => {
     const res = await call(s.cookie, "PATCH", `/api/tasks/${t.id}`, {
       priority: "high",
       description: "d",
+      descriptionVersion: 1,
       startDate: "2026-01-01",
       dueDate: "2026-01-31",
     });

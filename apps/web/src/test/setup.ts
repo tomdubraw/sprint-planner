@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, configure } from "@testing-library/react";
-import { HttpResponse, http } from "msw";
+import { HttpResponse, http, ws } from "msw";
 import { setupServer } from "msw/node";
 import { toast } from "sonner";
 import { afterAll, afterEach, beforeAll } from "vitest";
@@ -55,6 +55,8 @@ export const server = setupServer(
   http.get("/api/workspaces/:workspaceId/labels", () => HttpResponse.json([])),
   // The task panel and the cards that show field values read the project's custom fields.
   http.get("/api/projects/:projectId/fields", () => HttpResponse.json([])),
+  // Every project page opens a live connection: it connects and stays silent (test/fake-websocket.ts drives one).
+  ws.link("*/api/projects/:projectId/live").addEventListener("connection", () => {}),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

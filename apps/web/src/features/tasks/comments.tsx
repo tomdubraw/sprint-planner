@@ -312,7 +312,7 @@ export function Comments({ taskId, workspaceId }: { taskId: string; workspaceId:
 
   return (
     <div className="flex flex-col gap-4">
-      {comments.isError && <ErrorText>{t("comments.loadError")}</ErrorText>}
+      {comments.isError && !comments.data && <ErrorText>{t("comments.loadError")}</ErrorText>}
       {comments.isPending && <Skeleton className="h-12 w-full" />}
       {comments.data && comments.data.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("comments.empty")}</p>

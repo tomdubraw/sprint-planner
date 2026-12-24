@@ -2107,6 +2107,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -2163,6 +2168,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -2311,6 +2317,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -2406,6 +2417,11 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "descriptionVersion": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
                           "columnId": {
                             "type": "string"
                           },
@@ -2465,6 +2481,7 @@
                           "number",
                           "title",
                           "description",
+                          "descriptionVersion",
                           "columnId",
                           "priority",
                           "assigneeId",
@@ -2567,6 +2584,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -2634,6 +2652,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -2729,6 +2752,11 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "descriptionVersion": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
                           "columnId": {
                             "type": "string"
                           },
@@ -2788,6 +2816,7 @@
                           "number",
                           "title",
                           "description",
+                          "descriptionVersion",
                           "columnId",
                           "priority",
                           "assigneeId",
@@ -2890,6 +2919,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -2930,6 +2960,11 @@
                   "description": {
                     "nullable": true,
                     "type": "string"
+                  },
+                  "descriptionVersion": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
                   },
                   "priority": {
                     "type": "string",
@@ -3001,6 +3036,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -3057,6 +3097,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -3159,6 +3200,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -3215,6 +3261,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -3295,6 +3342,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -3351,6 +3403,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -3438,6 +3491,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -3494,6 +3552,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -3580,6 +3639,11 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "descriptionVersion": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "columnId": {
                       "type": "string"
                     },
@@ -3636,6 +3700,7 @@
                     "number",
                     "title",
                     "description",
+                    "descriptionVersion",
                     "columnId",
                     "priority",
                     "assigneeId",
@@ -3728,6 +3793,11 @@
                         "nullable": true,
                         "type": "string"
                       },
+                      "descriptionVersion": {
+                        "type": "integer",
+                        "minimum": -9007199254740991,
+                        "maximum": 9007199254740991
+                      },
                       "columnId": {
                         "type": "string"
                       },
@@ -3784,6 +3854,7 @@
                       "number",
                       "title",
                       "description",
+                      "descriptionVersion",
                       "columnId",
                       "priority",
                       "assigneeId",
@@ -6048,6 +6119,11 @@
                                   "nullable": true,
                                   "type": "string"
                                 },
+                                "descriptionVersion": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
                                 "columnId": {
                                   "type": "string"
                                 },
@@ -6176,6 +6252,7 @@
                                 "number",
                                 "title",
                                 "description",
+                                "descriptionVersion",
                                 "columnId",
                                 "priority",
                                 "assigneeId",
@@ -6263,6 +6340,11 @@
                               "description": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "descriptionVersion": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
                               },
                               "columnId": {
                                 "type": "string"
@@ -6392,6 +6474,7 @@
                               "number",
                               "title",
                               "description",
+                              "descriptionVersion",
                               "columnId",
                               "priority",
                               "assigneeId",
@@ -6592,6 +6675,11 @@
                                   "nullable": true,
                                   "type": "string"
                                 },
+                                "descriptionVersion": {
+                                  "type": "integer",
+                                  "minimum": -9007199254740991,
+                                  "maximum": 9007199254740991
+                                },
                                 "columnId": {
                                   "type": "string"
                                 },
@@ -6720,6 +6808,7 @@
                                 "number",
                                 "title",
                                 "description",
+                                "descriptionVersion",
                                 "columnId",
                                 "priority",
                                 "assigneeId",

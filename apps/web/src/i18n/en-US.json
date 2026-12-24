@@ -231,6 +231,7 @@
     "createDescription": "The key prefixes task numbers (e.g. APP-12). It is suggested from the name."
   },
   "project": {
+    "liveDown": "The live connection is down: this page may not show the latest changes. Reconnecting…",
     "tabs": {
       "backlog": "Backlog",
       "board": "Board",
@@ -433,6 +434,16 @@
     "sprint": "Sprint",
     "inBacklog": "Backlog",
     "descriptionPlaceholder": "Add a description…",
+    "conflictTitle": "Someone else changed the description",
+    "conflictBody": "Your text is not saved yet. Keep it to replace the latest version, or take the latest version and drop your text.",
+    "conflictRecent": "Latest version",
+    "conflictKeepMine": "Save my text",
+    "conflictTakeRecent": "Use the latest version",
+    "conflictKept": "Your description is not saved. Open the task again to keep or drop it.",
+    "conflictEmpty": "(empty)",
+    "unsavedTitle": "Your description is not saved",
+    "unsavedBody": "This text was kept when the task was closed. Save it, or drop it and show the current description.",
+    "unsavedDrop": "Drop my text",
     "loadError": "The task could not be loaded.",
     "title": "Title",
     "description": "Description",

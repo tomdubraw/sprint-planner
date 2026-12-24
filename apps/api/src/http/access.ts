@@ -10,6 +10,7 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { badRequest, forbidden, notFound } from "../errors";
+import { SAFE_METHODS, trackProject } from "../live/tracking";
 import { requireSession } from "./auth-hooks";
 
 export type ProjectAccess = "all" | { projectIds: string[] };
@@ -249,6 +250,12 @@ export function requireProject(permission?: Permission) {
     }
     request.project = project;
     request.membership = membership;
+    // Les projets reliés d'avant l'écriture : une suppression de relation ou de tâche les retire après.
+    // Un signal `task` ne passe pas par les projets reliés : inutile de les chercher.
+    if (!SAFE_METHODS.has(request.method)) {
+      const withLinks = request.routeOptions.config.live !== "task";
+      await trackProject(request, db, project, { withLinks });
+    }
   };
 }
 

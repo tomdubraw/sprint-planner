@@ -1,8 +1,9 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../i18n/en-US.json";
+import { FakeWebSocket } from "../../test/fake-websocket";
 import { capabilityHandlers, project } from "../../test/fixtures";
 import { renderApp } from "../../test/render";
 import { server } from "../../test/setup";
@@ -72,6 +73,134 @@ describe("workspace page", () => {
 });
 
 describe("project layout", () => {
+  beforeEach(() => FakeWebSocket.install());
+
+  it("opens the project's live connection, and closes it when leaving the project", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    const { router } = await renderApp("/p/p1/settings");
+    await screen.findByRole("main");
+    expect(FakeWebSocket.last.url).toMatch(/\/api\/projects\/p1\/live$/);
+    const socket = FakeWebSocket.last;
+    await act(() => router.navigate({ to: "/" }));
+    expect(socket.closed).toBe(true);
+  });
+
+  it("keeps the page when a background refetch of the project fails", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    const { queryClient } = await renderApp("/p/p1/backlog");
+    expect(await screen.findByRole("heading", { name: /App/ })).toBeInTheDocument();
+    server.use(http.get("/api/projects/p1", () => HttpResponse.json({}, { status: 500 })));
+    await act(() => queryClient.invalidateQueries({ queryKey: ["projects", "p1"] }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["projects", "p1"])?.status).toBe("error"),
+    );
+    expect(screen.getByRole("heading", { name: /App/ })).toBeInTheDocument();
+    expect(screen.queryByText(en.common.error)).not.toBeInTheDocument();
+  });
+
+  it("sends the visitor to the login screen when the live connection ends with 4401", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    server.use(
+      http.get("/api/me", () =>
+        HttpResponse.json({ error: { code: "UNAUTHORIZED", message: "x" } }, { status: 401 }),
+      ),
+    );
+    act(() => FakeWebSocket.last.drop(4401));
+    expect(await screen.findByRole("button", { name: en.auth.login.submit })).toBeInTheDocument();
+  });
+
+  it("leads to the login screen when the live connection is refused and the session is gone", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    server.use(
+      http.get("/api/me", () =>
+        HttpResponse.json({ error: { code: "UNAUTHORIZED", message: "x" } }, { status: 401 }),
+      ),
+    );
+    act(() => FakeWebSocket.last.drop(1006));
+    expect(await screen.findByRole("button", { name: en.auth.login.submit })).toBeInTheDocument();
+  });
+
+  it("keeps the screen when the live connection is refused and the API is only down", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    const { queryClient } = await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    server.use(
+      http.get("/api/me", () => HttpResponse.json({}, { status: 500 })),
+      http.get("/api/projects/p1", () => HttpResponse.json({}, { status: 500 })),
+    );
+    act(() => FakeWebSocket.last.drop(1006));
+    await waitFor(() => expect(queryClient.getQueryState(["me"])?.status).toBe("error"));
+    expect(screen.getByRole("heading", { name: /App/ })).toBeInTheDocument();
+  });
+
+  it("warns once the live connection has been down for 10 s, until it is back", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    act(() => FakeWebSocket.last.open());
+    vi.useFakeTimers();
+    try {
+      act(() => FakeWebSocket.last.drop(1006));
+      act(() => vi.advanceTimersByTime(9_999));
+      expect(screen.queryByText(en.project.liveDown)).not.toBeInTheDocument();
+      act(() => vi.advanceTimersByTime(1));
+      expect(screen.getByText(en.project.liveDown)).toBeInTheDocument();
+      act(() => FakeWebSocket.last.open());
+      expect(screen.queryByText(en.project.liveDown)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opens no live connection for a project that is not found", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/nope", () =>
+        HttpResponse.json({ error: { code: "NOT_FOUND", message: "x" } }, { status: 404 }),
+      ),
+    );
+    await renderApp("/p/nope/backlog");
+    expect(await screen.findByText(en.common.notFound)).toBeInTheDocument();
+    expect(FakeWebSocket.instances).toHaveLength(0);
+  });
+
+  it("shows not-found when a refetch finds the project gone, data or not", async () => {
+    server.use(
+      ...capabilityHandlers("reader"),
+      http.get("/api/projects/p1", () => HttpResponse.json(project)),
+    );
+    const { queryClient } = await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    server.use(
+      http.get("/api/projects/p1", () =>
+        HttpResponse.json({ error: { code: "NOT_FOUND", message: "x" } }, { status: 404 }),
+      ),
+    );
+    await act(() => queryClient.invalidateQueries({ queryKey: ["projects", "p1"] }));
+    expect(await screen.findByText(en.common.notFound)).toBeInTheDocument();
+  });
   it("renders a translated not-found page on 404", async () => {
     server.use(
       ...capabilityHandlers("reader"),

@@ -1452,6 +1452,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1554,6 +1555,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1579,6 +1581,7 @@ export interface paths {
                                 number: number;
                                 title: string;
                                 description: string | null;
+                                descriptionVersion: number;
                                 columnId: string;
                                 /** @enum {string} */
                                 priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1653,6 +1656,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1678,6 +1682,7 @@ export interface paths {
                                 number: number;
                                 title: string;
                                 description: string | null;
+                                descriptionVersion: number;
                                 columnId: string;
                                 /** @enum {string} */
                                 priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1751,6 +1756,7 @@ export interface paths {
                     "application/json": {
                         title?: string;
                         description?: string | null;
+                        descriptionVersion?: number;
                         /** @enum {string} */
                         priority?: "none" | "low" | "medium" | "high" | "urgent";
                         /** Format: date */
@@ -1775,6 +1781,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1835,6 +1842,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1898,6 +1906,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -1963,6 +1972,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -2028,6 +2038,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -2092,6 +2103,7 @@ export interface paths {
                             number: number;
                             title: string;
                             description: string | null;
+                            descriptionVersion: number;
                             columnId: string;
                             /** @enum {string} */
                             priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -3326,6 +3338,7 @@ export interface paths {
                                     number: number;
                                     title: string;
                                     description: string | null;
+                                    descriptionVersion: number;
                                     columnId: string;
                                     /** @enum {string} */
                                     priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -3367,6 +3380,7 @@ export interface paths {
                                     number: number;
                                     title: string;
                                     description: string | null;
+                                    descriptionVersion: number;
                                     columnId: string;
                                     /** @enum {string} */
                                     priority: "none" | "low" | "medium" | "high" | "urgent";
@@ -3466,6 +3480,7 @@ export interface paths {
                                     number: number;
                                     title: string;
                                     description: string | null;
+                                    descriptionVersion: number;
                                     columnId: string;
                                     /** @enum {string} */
                                     priority: "none" | "low" | "medium" | "high" | "urgent";

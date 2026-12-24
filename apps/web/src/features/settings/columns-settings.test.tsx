@@ -73,6 +73,29 @@ describe("column settings", () => {
     await waitFor(() => expect(patches["c2:position"]).toEqual({ position: 0 }));
   });
 
+  it("keeps a column name being typed when someone else renames it, and saves it on blur", async () => {
+    const patches: unknown[] = [];
+    const rows = columns.map((c) => ({ ...c }));
+    setup([]);
+    server.use(
+      http.get("/api/projects/p1/columns", () => HttpResponse.json(rows)),
+      http.patch("/api/columns/:id", async ({ request }) => {
+        patches.push(await request.json());
+        return HttpResponse.json({});
+      }),
+    );
+    const { queryClient } = await renderApp("/p/p1/settings");
+    const input = await screen.findByDisplayValue("Todo");
+    await userEvent.click(input);
+    await userEvent.type(input, " mine");
+    (rows.find((c) => c.id === "c1") as { name: string }).name = "Theirs";
+    await queryClient.invalidateQueries({ queryKey: ["projects", "p1"] });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.getByDisplayValue("Todo mine")).toBe(input);
+    await userEvent.tab();
+    await waitFor(() => expect(patches).toEqual([{ name: "Todo mine" }]));
+  });
+
   it("adds a column", async () => {
     let body: unknown;
     setup([

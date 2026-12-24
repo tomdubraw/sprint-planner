@@ -89,18 +89,24 @@ function TextEditor({
       if (field.required) {
         setDraft(saved);
         onReject(t("fields.cannotClear"));
-      } else onSave(null);
+      } else {
+        setDraft("");
+        onSave(null);
+      }
       return;
     }
     if (!isNumber) {
-      if (text === saved) setDraft(saved);
-      else onSave(text);
+      setDraft(text);
+      if (text !== saved) onSave(text);
       return;
     }
     // A decimal comma is accepted; anything else that is not a plain number is refused, not read as « empty ».
     const number = NUMBER.test(text) ? Number(text.replace(",", ".")) : Number.NaN;
     if (!Number.isFinite(number)) onReject(t("fields.invalidNumber"));
-    else if (number !== value) onSave(number);
+    else {
+      setDraft(String(number).replace(".", decimalSeparator(i18n.language)));
+      if (number !== value) onSave(number);
+    }
   }
   function key(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") e.currentTarget.blur();

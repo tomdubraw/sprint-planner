@@ -76,6 +76,7 @@ export async function attachmentRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/attachments",
     {
       preHandler: requireProject(),
+      config: { live: "task" },
       schema: {
         consumes: ["multipart/form-data"],
         params: taskParams,
@@ -144,9 +145,19 @@ export async function attachmentRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/attachments/:attachmentId",
-    { preHandler: requireProject(), schema: { params: attachmentParams } },
+    {
+      preHandler: requireProject(),
+      config: { live: "task" },
+      schema: { params: attachmentParams },
+    },
     async (request, reply) => {
-      await deleteAttachment(app.deps.db, request.membership, request.params.attachmentId);
+      // La route n'a pas l'identifiant de la tâche : le service le rend pour le signal.
+      const taskId = await deleteAttachment(
+        app.deps.db,
+        request.membership,
+        request.params.attachmentId,
+      );
+      if (request.live) request.live.taskId = taskId;
       await purgeStorageGarbage(app.deps.db, app.deps.storage, request.log);
       return reply.status(204).send();
     },

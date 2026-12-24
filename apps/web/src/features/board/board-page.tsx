@@ -12,7 +12,7 @@ import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { KanbanSquare } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "../../api/client";
 import { backlogQuery } from "../../api/queries/backlog";
@@ -33,6 +33,7 @@ import { StartSprintDialog } from "../backlog/start-sprint-dialog";
 import { useCloseSprint } from "../backlog/use-close-sprint";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
 import { ListView } from "../list/list-view";
+import { usePauseLive } from "../live/use-live-project";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
 import { heldBackParents, useOpenSubtasksWarning } from "../tasks/subtasks";
@@ -66,8 +67,21 @@ export function BoardPage({ projectId }: { projectId: string }) {
   const [starting, setStarting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
+  // A refetch mid-drag would make the dragged card jump.
+  usePauseLive(activeId !== null);
   const [preview, setPreview] = useState<NonNullable<typeof board.data>["columns"] | null>(null);
   const [targetId, setTargetId] = useState<string | undefined>();
+  // The dragged card is gone (task moved or deleted elsewhere, sprint closed): no drag end will come.
+  const draggedGone =
+    activeId !== null &&
+    board.data !== undefined &&
+    !board.data.columns.some((column) => column.tasks.some((task) => task.id === activeId));
+  useEffect(() => {
+    if (!draggedGone) return;
+    setActiveId(null);
+    setPreview(null);
+    setTargetId(undefined);
+  }, [draggedGone]);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -117,14 +131,15 @@ export function BoardPage({ projectId }: { projectId: string }) {
   const close = useCloseSprint(projectId, () => setClosing(false));
 
   if (board.isPending || project.isPending || !settled) return <p>{t("common.loading")}</p>;
-  if (board.isError || project.isError) return <ErrorText>{t("board.loadError")}</ErrorText>;
+  if (board.isLoadingError || project.isLoadingError)
+    return <ErrorText>{t("board.loadError")}</ErrorText>;
 
   const { sprint, columns } = board.data;
   const planned = (backlog.data?.sprints ?? [])
     .filter((s) => s.status === "planned")
     .sort((x, y) => x.number - y.number);
   const next = planned[0];
-  const backlogError = needsSprints && backlog.isError && (
+  const backlogError = needsSprints && backlog.isLoadingError && (
     <ErrorText>{t("board.backlogError")}</ErrorText>
   );
   if (!sprint) {

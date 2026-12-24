@@ -4,6 +4,7 @@ import { z } from "zod";
 import { purgeStorageGarbage } from "../attachments/garbage";
 import { fieldValue } from "../fields/routes";
 import { requireProject } from "../http/access";
+import { trackProject } from "../live/tracking";
 import { relationDto } from "../relations/routes";
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, searchTasks } from "./search";
 import {
@@ -31,6 +32,7 @@ export const taskDto = z.object({
   number: z.number().int(),
   title: z.string(),
   description: z.string().nullable(),
+  descriptionVersion: z.number().int(),
   columnId: z.string(),
   priority,
   assigneeId: z.string().nullable(),
@@ -161,19 +163,30 @@ export async function taskRoutes(root: FastifyInstance) {
       preHandler: requireProject(),
       schema: {
         params: taskParams,
-        body: z.object({
-          title: z.string().trim().min(1).optional(),
-          description: z.string().nullable().optional(),
-          priority: priority.optional(),
-          startDate: date.nullable().optional(),
-          dueDate: date.nullable().optional(),
-          assigneeId: z.string().nullable().optional(),
-        }),
+        body: z
+          .object({
+            title: z.string().trim().min(1).optional(),
+            description: z.string().nullable().optional(),
+            descriptionVersion: z.number().int().min(1).optional(),
+            priority: priority.optional(),
+            startDate: date.nullable().optional(),
+            dueDate: date.nullable().optional(),
+            assigneeId: z.string().nullable().optional(),
+          })
+          .refine((b) => b.description === undefined || b.descriptionVersion !== undefined, {
+            message: "descriptionVersion is required with description",
+            path: ["descriptionVersion"],
+          }),
         response: { 200: taskDto },
       },
     },
-    async (request) =>
-      updateTask(app.deps.db, request.membership, request.params.taskId, request.body),
+    async (request) => {
+      const { descriptionVersion, ...input } = request.body;
+      return updateTask(app.deps.db, request.membership, request.params.taskId, {
+        ...input,
+        expectedDescriptionVersion: descriptionVersion,
+      });
+    },
   );
 
   app.delete(
@@ -196,13 +209,19 @@ export async function taskRoutes(root: FastifyInstance) {
         response: { 200: taskDto },
       },
     },
-    async (request) =>
-      moveTaskToProject(
+    async (request) => {
+      // Le projet de destination est touché lui aussi (même espace : le service refuse le reste).
+      await trackProject(request, app.deps.db, {
+        id: request.body.projectId,
+        workspaceId: request.project.workspaceId,
+      });
+      return moveTaskToProject(
         app.deps.db,
         request.membership,
         request.params.taskId,
         request.body.projectId,
-      ),
+      );
+    },
   );
 
   const neighbours = {

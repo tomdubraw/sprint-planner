@@ -1,0 +1,1 @@
+ALTER TABLE "task" ADD COLUMN "description_version" integer DEFAULT 1 NOT NULL;

@@ -119,6 +119,7 @@ describe("task activity", () => {
     const t = await s.mkTask("T");
     await call(s.cookie, "PATCH", `/api/tasks/${t.id}`, {
       description: "secret text",
+      descriptionVersion: 1,
       assigneeId: s.user.id,
       dueDate: "2026-12-31",
     });

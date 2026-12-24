@@ -175,7 +175,10 @@ function OptionRow({
   function commit() {
     const trimmed = text.trim();
     if (trimmed === "") setText(label);
-    else if (trimmed !== label) onRename(trimmed);
+    else {
+      setText(trimmed);
+      if (trimmed !== label) onRename(trimmed);
+    }
   }
   return (
     <li className="flex items-center gap-2">
@@ -280,8 +283,11 @@ function FieldRow({
   function commitName() {
     const trimmed = name.trim();
     if (trimmed === "") setName(field.name);
-    else if (trimmed !== field.name)
-      patch.mutate({ name: trimmed }, { onError: (e) => setError(failureText(e)) });
+    else {
+      setName(trimmed);
+      if (trimmed !== field.name)
+        patch.mutate({ name: trimmed }, { onError: (e) => setError(failureText(e)) });
+    }
   }
   function move(position: number) {
     patch.mutate({ position }, { onError: (e) => setError(failureText(e)) });
@@ -568,7 +574,7 @@ export function FieldsSettings({ projectId }: { projectId: string }) {
         {t("fields.title")}
       </h2>
       {fields.isPending && <p>{t("common.loading")}</p>}
-      {fields.isError && <ErrorText>{t("fields.loadError")}</ErrorText>}
+      {fields.isLoadingError && <ErrorText>{t("fields.loadError")}</ErrorText>}
       {fields.isSuccess && ordered.length === 0 && (
         <p className="text-sm text-muted-foreground">{t("fields.empty")}</p>
       )}
