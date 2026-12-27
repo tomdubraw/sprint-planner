@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { recordActivity } from "../activity/service";
 import { notFound } from "../errors";
 import { assertCan, type Membership, superAdminIds } from "../http/access";
+import { lockTaskInScope } from "../tasks/locks";
 
 export const COMMENT_MAX_LENGTH = 20_000;
 
@@ -61,12 +62,7 @@ export async function createComment(
   assertCan(m, "comment.create");
   return db.transaction(async (tx) => {
     // Verrou partagé : la tâche ne peut pas être supprimée avant la fin de la transaction.
-    const [task] = await tx
-      .select({ id: schema.task.id })
-      .from(schema.task)
-      .where(eq(schema.task.id, taskId))
-      .for("share");
-    if (!task) throw notFound("Task not found");
+    await lockTaskInScope(tx, m, taskId, "share");
     const [row] = await tx
       .insert(schema.comment)
       .values({ id: createId(), taskId, authorId: m.userId, body })
@@ -102,6 +98,7 @@ export async function updateComment(
   body: string,
 ): Promise<CommentDto> {
   return db.transaction(async (tx) => {
+    await lockTaskInScope(tx, m, taskId, "share");
     const row = await loadComment(tx, taskId, commentId, "update");
     assertCan(m, "comment.update", row.authorId);
     // Même texte : rien ne change, `editedAt` non plus.
@@ -122,7 +119,10 @@ export async function deleteComment(
   taskId: string,
   commentId: string,
 ): Promise<void> {
-  const row = await loadComment(db, taskId, commentId);
-  assertCan(m, "comment.delete", row.authorId);
-  await db.delete(schema.comment).where(eq(schema.comment.id, commentId));
+  await db.transaction(async (tx) => {
+    await lockTaskInScope(tx, m, taskId, "share");
+    const row = await loadComment(tx, taskId, commentId);
+    assertCan(m, "comment.delete", row.authorId);
+    await tx.delete(schema.comment).where(eq(schema.comment.id, commentId));
+  });
 }

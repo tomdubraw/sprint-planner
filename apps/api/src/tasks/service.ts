@@ -10,7 +10,7 @@ import { assertCan, canSeeProject, loadMembership, type Membership } from "../ht
 import { labelIdsByTask } from "../labels/service";
 import { listTaskRelations, type RelationDto } from "../relations/service";
 import { isTaskDone, type Tx } from "./done";
-import { lockProjects, lockTaskProjects } from "./locks";
+import { lockProjects, lockTaskInScope, lockTaskProjects } from "./locks";
 import { rankAtEnd, rankBetween } from "./ranking";
 
 type TaskRow = typeof schema.task.$inferSelect;
@@ -85,6 +85,32 @@ async function lastBoardRank(tx: Tx, columnId: string) {
     .orderBy(sql`${schema.task.boardRank} COLLATE "C" DESC`)
     .limit(1);
   return r?.rank ?? null;
+}
+
+/**
+ * Comme `loadTask`, mais 404 si la tâche a quitté la portée de l'acteur depuis le contrôle de la
+ * route : elle a pu changer de projet entre les deux.
+ */
+async function loadVisibleTask(db: Pick<Db, "select">, m: Membership, taskId: string) {
+  const task = await loadTask(db, taskId);
+  if (!canSeeProject(m, task.projectId)) throw notFound("Task not found");
+  return task;
+}
+
+/**
+ * Fige les appartenances de l'espace pendant une assignation : un retrait de membre attend, puis
+ * désassigne aussi cette tâche. Partagé, et pris avant tout verrou de projet. Rend l'appartenance de
+ * l'acteur relue sous ce verrou : il a pu perdre ses droits pendant l'attente.
+ */
+async function lockMembers(tx: Tx, m: Membership): Promise<Membership> {
+  await tx
+    .select({ id: schema.workspace.id })
+    .from(schema.workspace)
+    .where(eq(schema.workspace.id, m.workspaceId))
+    .for("share");
+  const actor = await loadMembership(tx, m.userId, m.workspaceId);
+  if (!actor) throw notFound("Task not found");
+  return actor;
 }
 
 async function hasProjectAccess(
@@ -195,7 +221,7 @@ async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> 
 }
 
 export async function getTaskDetail(db: Db, m: Membership, taskId: string): Promise<TaskDetail> {
-  return toDetail(db, m, await loadTask(db, taskId));
+  return toDetail(db, m, await loadVisibleTask(db, m, taskId));
 }
 
 export async function getTaskDetailByNumber(
@@ -218,20 +244,19 @@ export async function createSubtask(
   parentId: string,
   input: { title: string; assigneeId?: string | null },
 ): Promise<TaskDto> {
-  const first = await loadTask(db, parentId);
   const assigneeId = input.assigneeId ?? null;
-  assertCan(m, first.sprintId ? "task.create_sprint" : "task.create_backlog");
-  if (assigneeId) {
-    assertCan(m, "task.assign");
-    await assertAssignable(db, assigneeId, m.workspaceId, first.projectId);
-  }
   return db.transaction(async (tx) => {
+    const actor = assigneeId ? await lockMembers(tx, m) : m;
+    const first = await loadVisibleTask(tx, actor, parentId);
+    assertCan(actor, first.sprintId ? "task.create_sprint" : "task.create_backlog");
+    if (assigneeId) assertCan(actor, "task.assign");
     await lockProjects(tx, [first.projectId]);
     const parent = await loadTask(tx, parentId);
     if (parent.projectId !== first.projectId) throw notFound("Task not found");
+    if (assigneeId) await assertAssignable(tx, assigneeId, m.workspaceId, parent.projectId);
     if (parent.parentId !== null) throw badRequest("A subtask cannot have subtasks");
     // Le sprint de la parente a pu changer depuis la première lecture.
-    assertCan(m, parent.sprintId ? "task.create_sprint" : "task.create_backlog");
+    assertCan(actor, parent.sprintId ? "task.create_sprint" : "task.create_backlog");
     await assertNotInClosedSprint(tx, [parent.sprintId]);
     const number = await nextNumber(tx, parent.projectId);
     const columnId = await firstOpenColumn(tx, parent.projectId);
@@ -290,15 +315,21 @@ export async function createTask(
   },
 ): Promise<TaskDto> {
   const sprintId = input.sprintId ?? null;
-  assertCan(m, sprintId ? "task.create_sprint" : "task.create_backlog");
   const assigneeId = input.assigneeId ?? null;
-  if (assigneeId) {
-    assertCan(m, "task.assign");
-    await assertAssignable(db, assigneeId, project.workspaceId, project.id);
-  }
+  const authorize = (actor: Membership) => {
+    assertCan(actor, sprintId ? "task.create_sprint" : "task.create_backlog");
+    if (assigneeId) assertCan(actor, "task.assign");
+  };
+  authorize(m);
 
   return db.transaction(async (tx) => {
+    if (assigneeId) {
+      const actor = await lockMembers(tx, m);
+      if (!canSeeProject(actor, project.id)) throw notFound("Project not found");
+      authorize(actor);
+    }
     await lockProjects(tx, [project.id]);
+    if (assigneeId) await assertAssignable(tx, assigneeId, project.workspaceId, project.id);
     if (sprintId) {
       const [sp] = await tx
         .select({ projectId: schema.sprint.projectId, status: schema.sprint.status })
@@ -347,36 +378,26 @@ export async function updateTask(
     expectedDescriptionVersion?: number;
   },
 ): Promise<TaskDto> {
-  const task = await loadTask(db, taskId);
+  const task = await loadVisibleTask(db, m, taskId);
   const { assigneeId, expectedDescriptionVersion, ...fields } = input;
   const hasFields = Object.values(fields).some((v) => v !== undefined);
-  if (hasFields) assertCan(m, "task.update", task.authorId);
-  if (assigneeId !== undefined) {
-    assertCan(m, "task.assign", task.authorId);
-    if (assigneeId !== null) {
-      const [p] = await db
-        .select({ workspaceId: schema.project.workspaceId })
-        .from(schema.project)
-        .where(eq(schema.project.id, task.projectId));
-      await assertAssignable(
-        db,
-        assigneeId,
-        (p as { workspaceId: string }).workspaceId,
-        task.projectId,
-        task.assigneeId,
-      );
-    }
-  }
+  const authorize = (actor: Membership) => {
+    if (hasFields) assertCan(actor, "task.update", task.authorId);
+    if (assigneeId !== undefined) assertCan(actor, "task.assign", task.authorId);
+  };
+  authorize(m);
   const set = { ...fields, ...(assigneeId !== undefined ? { assigneeId } : {}) };
   const defined = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
   if (Object.keys(defined).length === 0) return toDto(task, await projectKey(db, task.projectId));
   return db.transaction(async (tx) => {
-    const [before] = await tx
-      .select()
-      .from(schema.task)
-      .where(eq(schema.task.id, taskId))
-      .for("update");
-    if (!before) throw notFound("Task not found");
+    const actor = assigneeId ? await lockMembers(tx, m) : m;
+    const before = await lockTaskInScope(tx, actor, taskId, "update");
+    // La demande visait la tâche dans son projet d'avant l'attente.
+    if (before.projectId !== task.projectId) throw conflict("Task changed projects; retry");
+    if (assigneeId) {
+      authorize(actor);
+      await assertAssignable(tx, assigneeId, m.workspaceId, before.projectId, before.assigneeId);
+    }
     const descriptionChanged =
       fields.description !== undefined && fields.description !== before.description;
     if (descriptionChanged && expectedDescriptionVersion !== before.descriptionVersion) {
@@ -421,11 +442,11 @@ export async function updateTask(
  * l'acteur : en portée « les miennes », une sous-tâche d'un autre bloque la suppression.
  */
 export async function deleteTask(db: Db, m: Membership, taskId: string) {
-  const task = await loadTask(db, taskId);
+  const task = await loadVisibleTask(db, m, taskId);
   assertCan(m, "task.delete", task.authorId);
   await db.transaction(async (tx) => {
     // Sous le verrou du projet, aucune sous-tâche ne s'ajoute avant la suppression.
-    await lockTaskProjects(tx, [taskId]);
+    await lockTaskProjects(tx, m, [taskId]);
     // La tâche a pu changer de projet depuis le contrôle d'accès de la route (déplacements dans l'espace).
     // Le numéro change avec le projet : la clé de `subtask_removed` se lit ici, pas avant la transaction.
     const [locked] = await tx
@@ -469,7 +490,7 @@ export async function moveTaskToProject(
   taskId: string,
   targetProjectId: string,
 ): Promise<TaskDto> {
-  const task = await loadTask(db, taskId);
+  const task = await loadVisibleTask(db, m, taskId);
   assertCan(m, "task.move", task.authorId);
   if (task.parentId !== null) throw badRequest("A subtask moves with its parent");
 
@@ -496,6 +517,12 @@ export async function moveTaskToProject(
   };
 
   return db.transaction(async (tx) => {
+    const actor = await lockMembers(tx, m);
+    if (![task.projectId, target.id].every((id) => canSeeProject(actor, id))) {
+      throw notFound("Task not found");
+    }
+    assertCan(actor, "task.move", task.authorId);
+    assertCan(actor, "task.create_backlog");
     await lockProjects(tx, [task.projectId, target.id]);
     const current = await loadTask(tx, taskId);
     if (current.projectId !== task.projectId) throw notFound("Task not found");
@@ -613,7 +640,7 @@ async function placeRank(
 }
 
 async function lockedTask(tx: Tx, m: Membership, taskId: string) {
-  const first = await loadTask(tx, taskId);
+  const first = await loadVisibleTask(tx, m, taskId);
   await lockProjects(tx, [first.projectId]);
   const task = await loadTask(tx, taskId);
   if (task.projectId !== first.projectId) throw notFound("Task not found");

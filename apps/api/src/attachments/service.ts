@@ -173,7 +173,7 @@ async function insertRow(
   for (let attempt = 1; ; attempt++) {
     try {
       return await db.transaction(async (tx) => {
-        await lockTaskProjects(tx, [values.taskId]);
+        await lockTaskProjects(tx, m, [values.taskId]);
         const [locked] = await tx
           .select({ projectId: schema.task.projectId, authorId: schema.task.authorId })
           .from(schema.task)
@@ -259,7 +259,7 @@ export async function deleteAttachment(
   if (!found) throw notFound("Attachment not found");
   await db.transaction(async (tx) => {
     // Comme `deleteTask` : sous le verrou du projet, l'activité ne vise jamais une tâche en cours de suppression.
-    await lockTaskProjects(tx, [found.taskId]);
+    await lockTaskProjects(tx, m, [found.taskId]);
     const [row] = await tx
       .select({
         uploaderId: schema.attachment.uploaderId,

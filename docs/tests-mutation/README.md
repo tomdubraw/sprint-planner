@@ -76,6 +76,21 @@ Scores mesurés avec les seuls tests de chaque section : borne basse. Les mutant
 - `use-live-project.ts:80` et `:84` (3 mutants) survivent au lot « après », qui n'inclut pas `project-pages.test.tsx` ; ce fichier les détectait à la première mesure : comptés détectés.
 - Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 6.
 
+### Plan 7, lot A (recherche, Mes tâches, filtres)
+
+| Lot | Périmètre | Mutants | Détectés avant | Détectés après | Cible | Durée (avant / après) |
+|---|---|---|---|---|---|---|
+| `api-search` | `search/`, `filters/` (fichiers entiers) | 269 | 223 (82,9 %) | 237 (88,1 %) | 90 % | 19 / 13 min |
+| `api-verrous` | lignes modifiées des tâches, commentaires, labels, champs, relations, pièces jointes, accès, espaces | 121 | 102 (84,3 %) | 118 (97,5 %) | 90 % | 14 / 10 min |
+| | **Total API** | 390 | 325 (83,3 %) | 355 (91,0 %) | 90 % | |
+| `web-filtres` | comparaison et champs des filtres, requêtes, `use-debounced` (fichiers entiers) | 434 | 358 (82,5 %) | 426 (98,2 %) | 80 % | 27 / 9 min |
+
+- « Après » se déduit : seules les lignes qui avaient des survivants ont été remesurées, mutants appariés entre les rapports.
+- `api-search` reste sous 90 % : ses 32 survivants sont équivalents, sauf l'instantané unique de `search/service.ts:216` (voir ci-dessous).
+- Le lot `api-verrous` n'incluait pas les tests des pièces jointes : `attachments/service.ts:176` et `:262`, rejoués à la main, sont tués et comptés détectés.
+- **Trou connu** : `search/service.ts:216` (×2), le niveau `repeatable read` de « Mes tâches ». Le tester demanderait d'arrêter la requête entre ses deux lectures.
+- Autres survivants : tous dans [equivalents.md](equivalents.md), section plan 7.
+
 Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte ; D1 et D2 corrigés).
 
 ## Méthode

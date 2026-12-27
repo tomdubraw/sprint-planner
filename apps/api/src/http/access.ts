@@ -7,7 +7,7 @@ import {
   type Permission,
   validateGrants,
 } from "@sp/permissions";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import { badRequest, forbidden, notFound } from "../errors";
 import { SAFE_METHODS, trackProject } from "../live/tracking";
@@ -130,6 +130,34 @@ export function assertCoversGrants(actor: Membership, target: unknown) {
 export function canSeeProject(m: Membership, projectId: string): boolean {
   return m.projectAccess === "all" || m.projectAccess.projectIds.includes(projectId);
 }
+
+const isSuperAdmin = (userId: string) => sql`exists (
+  select 1 from ${schema.user}
+  where ${schema.user.id} = ${userId} and ${schema.user.isSuperAdmin}
+)`;
+
+/**
+ * Condition SQL sur `project` : visible, et `userId` est réellement membre de l'espace. Même règle
+ * que `loadMembership` + `canSeeProject` avec un `memberId`.
+ */
+export const memberProjects = (userId: string): SQL => sql`exists (
+  select 1 from ${schema.workspaceMember}
+  where ${schema.workspaceMember.workspaceId} = ${schema.project.workspaceId}
+    and ${schema.workspaceMember.userId} = ${userId}
+    and (
+      ${schema.workspaceMember.projectAccess} = 'all'
+      or exists (
+        select 1 from ${schema.workspaceMemberProject}
+        where ${schema.workspaceMemberProject.memberId} = ${schema.workspaceMember.id}
+          and ${schema.workspaceMemberProject.projectId} = ${schema.project.id}
+      )
+      or ${isSuperAdmin(userId)}
+    )
+)`;
+
+/** Condition SQL sur `project` : ce que `userId` peut lire, tout pour un super-admin même extérieur. */
+export const visibleProjects = (userId: string): SQL =>
+  sql`(${isSuperAdmin(userId)} or ${memberProjects(userId)})`;
 
 /**
  * preHandler : ouvre la session si besoin, charge `request.membership` depuis

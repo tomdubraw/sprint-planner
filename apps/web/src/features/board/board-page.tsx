@@ -32,12 +32,14 @@ import { CloseSprintDialog } from "../backlog/close-sprint-dialog";
 import { StartSprintDialog } from "../backlog/start-sprint-dialog";
 import { useCloseSprint } from "../backlog/use-close-sprint";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
+import { FilterBar } from "../filters/filter-bar";
+import { useTaskFilter, useTaskMatcher } from "../filters/filter-context";
 import { ListView } from "../list/list-view";
 import { usePauseLive } from "../live/use-live-project";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
 import { heldBackParents, useOpenSubtasksWarning } from "../tasks/subtasks";
-import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
+import { TaskFilters } from "../tasks/task-filters";
 import { useTaskParam } from "../tasks/use-task-param";
 import { boardCollision } from "./board-collision";
 import { BoardColumn } from "./board-column";
@@ -63,7 +65,8 @@ export function BoardPage({ projectId }: { projectId: string }) {
   const backlog = useQuery({ ...backlogQuery(projectId), enabled: needsSprints });
   const { openTask } = useTaskParam();
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState(emptyFilter);
+  const [filter, setFilter] = useTaskFilter();
+  const matches = useTaskMatcher(projectId, project.data?.key ?? "");
   const [starting, setStarting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -184,7 +187,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
   const flat = columns.flatMap((column) => column.tasks);
   const visible = (preview ?? columns).map((column) => ({
     ...column,
-    tasks: filterTasks(column.tasks, filter, project.data.key),
+    tasks: column.tasks.filter(matches),
   }));
   const dragged = activeId ? flat.find((task) => task.id === activeId) : undefined;
   const visibleTasks = visible.flatMap((column) => column.tasks);
@@ -292,6 +295,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
       />
       {backlogError}
       {error && <ErrorText>{error}</ErrorText>}
+      <FilterBar projectId={projectId} workspaceId={workspaceId} />
       {view === "board" ? (
         <DndContext
           sensors={sensors}
@@ -303,7 +307,7 @@ export function BoardPage({ projectId }: { projectId: string }) {
           accessibility={accessibility}
           onDragEnd={dragEnd}
         >
-          <div className="flex min-h-[calc(100dvh-16rem)] gap-3 overflow-x-auto pb-2">
+          <div className="flex min-h-[calc(100dvh-19rem)] gap-3 overflow-x-auto pb-2">
             {visible.map((column) => (
               <BoardColumn
                 key={column.id}

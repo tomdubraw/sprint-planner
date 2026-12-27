@@ -13,6 +13,7 @@ import { ErrorText } from "@/components/field";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
+import { TaskFilterProvider } from "../filters/filter-context";
 import { useLiveProject } from "../live/use-live-project";
 import { useCan } from "../permissions/use-can";
 import type { AnimatedIcon } from "../shell/sidebar-item";
@@ -161,7 +162,9 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
       </div>
       <div className="flex-1 px-6 py-4">
         <ProjectHeaderSlot.Provider value={slot}>
-          <Outlet />
+          <TaskFilterProvider key={projectId}>
+            <Outlet />
+          </TaskFilterProvider>
         </ProjectHeaderSlot.Provider>
       </div>
       {taskId && (

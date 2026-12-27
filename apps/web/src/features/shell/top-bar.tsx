@@ -39,6 +39,8 @@ function Crumbs() {
     });
   } else if (pathname === "/admin") {
     trail.push({ key: "admin", label: t("shell.administration") });
+  } else if (pathname === "/my-tasks") {
+    trail.push({ key: "my-tasks", label: t("myTasks.title") });
   } else if (!workspaceId) {
     trail.push({ key: "root", label: t("workspaces.title") });
   }

@@ -5,6 +5,7 @@ import { recordActivity } from "../activity/service";
 import { isUniqueViolation } from "../db-errors";
 import { badRequest, conflict, notFound } from "../errors";
 import { assertCan, type Membership } from "../http/access";
+import { lockTaskInScope } from "../tasks/locks";
 
 export const LABEL_COLORS = [
   "gray",
@@ -151,12 +152,7 @@ export async function setTaskLabels(
   if (!first) throw notFound("Task not found");
   assertCan(m, "task.update", first.authorId);
   return db.transaction(async (tx) => {
-    const [locked] = await tx
-      .select({ id: schema.task.id })
-      .from(schema.task)
-      .where(eq(schema.task.id, taskId))
-      .for("update");
-    if (!locked) throw notFound("Task not found");
+    await lockTaskInScope(tx, m, taskId, "update");
     // Verrou partagé : un label ne peut pas être supprimé avant la fin de la transaction.
     const found =
       wanted.length === 0

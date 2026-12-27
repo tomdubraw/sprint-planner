@@ -179,3 +179,25 @@ Survivants des mesures `after` ; numéros de ligne après suppression de la bran
 | `apps/web/src/features/tasks/use-description-draft.ts:154` | `draft.text !== saving` → `true` | La reprise ne trouve plus de brouillon à enregistrer |
 | `apps/web/src/features/tasks/use-description-draft.ts:183` (×5) | Gardes de `keepMine` | Le bouton est désactivé dans ces états |
 | `apps/web/src/features/tasks/use-description-draft.ts:211` | `onChange(md)` retiré | L'éditeur a déjà transmis le même texte |
+
+## Plan 7, lot A (recherche, Mes tâches, filtres), 2026-12-27
+
+Survivants des mesures `after`.
+
+| Mutant | Mutation | Pourquoi il est équivalent |
+|---|---|---|
+| `apps/api/src/filters/routes.ts:52` (×2), `:64`, `:72`, `apps/api/src/search/routes.ts:37`, `:56` | Schémas de réponse ou de paramètres → `{}` | Les services rendent exactement les champs du DTO ; seul le document OpenAPI change |
+| `apps/api/src/search/routes.ts:55` | `default("false")` → `""` | Seul `"true"` est comparé |
+| `apps/api/src/filters/service.ts:37`, `:44`, `apps/api/src/tasks/locks.ts:36`, `apps/api/src/tasks/service.ts:107` | `select({})` | Seuls le verrou et l'existence de la ligne servent |
+| `apps/api/src/filters/service.ts:58`, `apps/api/src/search/service.ts:81` | `?.` → `.` | Un agrégat ou un `select` sans table rend toujours une ligne |
+| `apps/api/src/search/service.ts:37`, `:122` | `[]` → `["Stryker was here"]` | Le premier élément est ignoré ; un ordre constant ne trie rien |
+| `apps/api/src/search/service.ts:81`, `:130` | `/\s+/` → `/\s/`, `filter(Boolean)` retiré | Les morceaux vides sont écartés, ou contenus dans tout texte |
+| `apps/api/src/search/service.ts:112` (×3), `:117` (×2), `:118` (×2), `:152` (×2) | Mots courts et longs cherchés par les deux chemins, listes vides comprises | Même condition posée deux fois : performance seulement |
+| `apps/api/src/search/service.ts:128` | `>= 4` → `> 4` | À 4 lettres, un mot du lexique n'atteint 0,5 qu'en contenant déjà le mot cherché |
+| `apps/api/src/search/service.ts:131` | `parts.filter(isLong)` → `parts` | Les autres mots restent exigés tels quels par `others` |
+| `apps/api/src/search/service.ts:132` (×4) | Sortie anticipée retirée | La seconde recherche a une limite nulle, ou ne trouve que des tâches déjà exclues |
+| `apps/api/src/tasks/service.ts:326` | `assigneeId` → `true` | Prend le verrou d'espace sans besoin et relit les mêmes droits |
+| `apps/web/src/features/filters/match.ts:88` (×4) | `from`, `to` définis → `true` | Une comparaison avec `undefined` est fausse |
+| `apps/web/src/features/filters/match.ts:120` (×2) | `text !== ""` | Tout texte contient la chaîne vide |
+| `apps/web/src/features/filters/use-condition-field.ts:56` | `[]` → `["Stryker was here"]` | Cet élément n'a pas d'identifiant et ne peut pas correspondre |
+| `apps/web/src/features/filters/use-condition-field.ts:134` | `?.` → `.` | L'API n'accepte que des dates valides |

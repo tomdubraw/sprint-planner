@@ -475,7 +475,17 @@
     "createTask": "Créer une tâche",
     "goBacklog": "Aller au backlog",
     "goBoard": "Aller au board",
-    "toggleTheme": "Changer de thème"
+    "toggleTheme": "Changer de thème",
+    "inWorkspace": "Recherche dans l'espace {{name}}",
+    "found_one": "{{count}} tâche trouvée",
+    "found_other": "{{count}} tâches trouvées"
+  },
+  "myTasks": {
+    "title": "Mes tâches",
+    "showDone": "Afficher les terminées",
+    "emptyTitle": "Aucune tâche à afficher",
+    "empty": "Les tâches qui vous sont assignées, dans tous vos projets, apparaissent ici.",
+    "project": "Projet"
   },
   "theme": {
     "label": "Thème",
@@ -502,7 +512,37 @@
   },
   "filters": {
     "search": "Filtrer les tâches",
-    "assignees": "Filtrer par assigné"
+    "assignees": "Filtrer par assigné",
+    "add": "Filtrer",
+    "active": "Filtres actifs",
+    "fieldSearch": "Rechercher un champ",
+    "fieldEmpty": "Aucun champ trouvé.",
+    "operator": "Opérateur",
+    "is": "est",
+    "isNot": "n'est pas",
+    "contains": "contient",
+    "containsNot": "ne contient pas",
+    "remove": "Retirer le filtre {{name}}",
+    "deletedValue": "valeur supprimée",
+    "valueSearch": "Rechercher une valeur",
+    "value": "Valeur",
+    "addValue": "Ajouter la valeur",
+    "overdue": "en retard",
+    "today": "aujourd'hui",
+    "next7": "7 prochains jours",
+    "period": "Période",
+    "saved": "Filtres enregistrés",
+    "savedEmpty": "Aucun filtre enregistré.",
+    "nothingToSave": "Ajoutez une condition ou un texte pour enregistrer un filtre.",
+    "name": "Nom du filtre",
+    "save": "Enregistrer",
+    "replace": "Remplacer",
+    "replaces": "Le filtre « {{name}} » sera remplacé.",
+    "savedToast": "Filtre « {{name}} » enregistré.",
+    "saveError": "Le filtre n'a pas pu être enregistré.",
+    "tooMany": "Un projet a 50 filtres enregistrés au plus.",
+    "delete": "Supprimer le filtre {{name}}",
+    "deleteError": "Le filtre n'a pas pu être supprimé."
   },
   "richText": {
     "toolbar": "Mise en forme",
@@ -680,7 +720,8 @@
     "noValue": "Aucune valeur",
     "emptyValue": "Vide",
     "chip": "{{name}} : {{value}}",
-    "yes": "Oui"
+    "yes": "Oui",
+    "no": "Non"
   },
   "labels": {
     "title": "Labels",

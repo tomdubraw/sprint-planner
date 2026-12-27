@@ -113,6 +113,20 @@
       "when": 1798100781311,
       "tag": "0015_normal_iron_monger",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798326056129,
+      "tag": "0016_organic_shocker",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798326869200,
+      "tag": "0017_futuristic_vivisector",
+      "breakpoints": true
     }
   ]
 }

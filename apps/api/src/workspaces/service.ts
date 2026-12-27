@@ -16,6 +16,7 @@ import {
 } from "../http/access";
 import { createInvitation, findRole } from "../invitations/service";
 import type { Tx } from "../tasks/done";
+import { lockProjects } from "../tasks/locks";
 import { lockWorkspaceAs } from "./lock";
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
@@ -202,10 +203,23 @@ async function unassignTasks(
           )
         : eq(schema.project.workspaceId, workspaceId),
     );
+  const assigned = and(
+    eq(schema.task.assigneeId, userId),
+    inArray(schema.task.projectId, projects),
+  );
+  // Projets d'abord, comme les écrivains du plan. Le verrou d'espace empêche une nouvelle assignation.
+  const locked = await tx
+    .selectDistinct({ id: schema.task.projectId })
+    .from(schema.task)
+    .where(assigned);
+  await lockProjects(
+    tx,
+    locked.map((p) => p.id),
+  );
   const unassigned = await tx
     .update(schema.task)
     .set({ assigneeId: null })
-    .where(and(eq(schema.task.assigneeId, userId), inArray(schema.task.projectId, projects)))
+    .where(assigned)
     .returning({ id: schema.task.id });
   await recordActivity(
     tx,

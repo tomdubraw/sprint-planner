@@ -65,6 +65,18 @@ export const sprint = pgTable(
   ],
 );
 
+type TaskText = { title: AnyPgColumn; description: AnyPgColumn };
+
+/** Texte cherché d'une tâche, sans accents ni casse. L'index ne sert que si la requête reprend cette expression. */
+export const taskSearchText = (t: TaskText) =>
+  sql<string>`search_text(${t.title} || ' ' || without_link_targets(coalesce(${t.description}, '')))`;
+
+/** Mots entiers d'une tâche, tels que le lexique les tient. */
+export const taskSearchWords = (t: TaskText) =>
+  sql<
+    string[]
+  >`search_words(${t.title} || ' ' || without_link_targets(coalesce(${t.description}, '')))`;
+
 export const task = pgTable(
   "task",
   {
@@ -103,8 +115,20 @@ export const task = pgTable(
     unique("task_project_number_unique").on(t.projectId, t.number),
     index("task_sprint_idx").on(t.sprintId),
     index("task_parent_idx").on(t.parentId),
+    index("task_assignee_idx").on(t.assigneeId),
+    index("task_search_text_idx").using("gin", sql`${taskSearchText(t)} gin_trgm_ops`),
+    index("task_search_words_idx").using("gin", taskSearchWords(t)),
   ],
 );
+
+/**
+ * Lexique : mots de 4 à 40 caractères déjà employés dans les tâches, rempli par un déclencheur de
+ * `task` (voir la migration). Il élargit la recherche aux mots ressemblants, sans être jamais montré.
+ */
+// shortcut: a word stays after its last task is gone, rebuild the table if it ever slows the search.
+export const searchWord = pgTable("search_word", { word: text("word").primaryKey() }, (t) => [
+  index("search_word_trgm_idx").using("gin", sql`${t.word} gin_trgm_ops`),
+]);
 
 export const sprintSnapshot = pgTable(
   "sprint_snapshot",

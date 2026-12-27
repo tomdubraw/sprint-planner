@@ -503,6 +503,34 @@ describe("board page", () => {
     expect(screen.getByText("Second card")).toBeInTheDocument();
   });
 
+  it("drops next to the hidden cards when a filter is on", async () => {
+    const payload = board(localDay(3));
+    payload.columns[0]?.tasks.splice(
+      0,
+      1,
+      task("t1", 1, "First", "c1", { assigneeId: "u1" }),
+      task("t2", 2, "Hidden", "c1"),
+      task("t3", 3, "Third", "c1", { assigneeId: "u1" }),
+      task("t4", 4, "Hidden too", "c1"),
+    );
+    setup(payload);
+    let body: unknown;
+    server.use(
+      http.post("/api/tasks/t1/move-board", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    await renderApp("/p/p1/board");
+    await userEvent.click(await screen.findByRole("button", { name: "Marie Curie" }));
+    await waitFor(() => expect(screen.queryByText("Hidden")).not.toBeInTheDocument());
+    act(() => dnd.onDragEnd?.({ active: { id: "t1" }, over: { id: "t3" } }));
+    // After the third card, and before the hidden one that follows it.
+    await waitFor(() =>
+      expect(body).toEqual({ columnId: "c1", afterTaskId: "t3", beforeTaskId: "t4" }),
+    );
+  });
+
   it("applies the same filter to the list view", async () => {
     localStorage.setItem("sp.view.p1", "list");
     const payload = board(localDay(3));

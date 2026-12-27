@@ -18,6 +18,7 @@ import { BacklogPage } from "./features/backlog/backlog-page";
 import { BoardPage } from "./features/board/board-page";
 import { LabelsPage } from "./features/labels/labels-page";
 import { MembersPage } from "./features/members/members-page";
+import { MyTasksPage } from "./features/my-tasks/my-tasks-page";
 import { ProjectLayout } from "./features/projects/project-layout";
 import { ProjectSettingsPage } from "./features/settings/project-settings-page";
 import { WorkspaceSettingsPage } from "./features/settings/workspace-settings-page";
@@ -113,6 +114,12 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     path: "/workspaces",
     validateSearch: flag("create") as (s: Record<string, unknown>) => { create?: true },
     component: WorkspaceListPage,
+  });
+
+  const myTasksRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/my-tasks",
+    component: MyTasksPage,
   });
 
   // The console is for super-admins; anyone else goes home before any /api/admin call is made.
@@ -219,6 +226,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     authedRoute.addChildren([
       indexRoute,
       workspacesRoute,
+      myTasksRoute,
       adminRoute,
       workspaceRoute,
       membersRoute,

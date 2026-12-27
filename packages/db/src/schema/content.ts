@@ -147,6 +147,34 @@ export const taskFieldValue = pgTable(
   ],
 );
 
+/** `empty` ajoute « aucune valeur » : pas une chaîne réservée, un champ texte peut contenir n'importe quoi. */
+export type Condition = { field: string; op: "is" | "isNot"; values: string[]; empty?: true };
+export type TaskFilter = { text: string; conditions: Condition[] };
+
+/** Filtre enregistré par une personne pour un projet. Ses références (label, membre…) peuvent avoir disparu. */
+export const savedFilter = pgTable(
+  "saved_filter",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => project.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    filter: jsonb("filter").$type<TaskFilter>().notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("saved_filter_user_project_name_unique").on(
+      t.userId,
+      t.projectId,
+      sql`lower(${t.name})`,
+    ),
+  ],
+);
+
 /** Commentaire d'une tâche, en Markdown. `seq` donne l'ordre d'écriture, même à la même milliseconde. */
 export const comment = pgTable(
   "comment",

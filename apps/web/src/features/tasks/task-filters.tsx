@@ -2,32 +2,10 @@ import { Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/user-avatar";
-import { normalizeText } from "@/lib/normalize-text";
 import { cn } from "@/lib/utils";
+import { MAX_VALUE_LENGTH } from "../filters/condition-editor";
+import { type Condition, isBlank, type TaskFilter, withValue } from "../filters/match";
 import { memberLabel } from "../members/member-label";
-
-export type TaskFilter = { text: string; assignees: Set<string | "none"> };
-
-export function emptyFilter(): TaskFilter {
-  return { text: "", assignees: new Set() };
-}
-
-/** Text matches `KEY-n` and the title, ignoring case and accents; no assignee selected = no assignee filter. */
-export function filterTasks<T extends { number: number; title: string; assigneeId: string | null }>(
-  tasks: T[],
-  filter: TaskFilter,
-  projectKey: string,
-): T[] {
-  const text = normalizeText(filter.text.trim());
-  return tasks.filter((task) => {
-    if (text !== "") {
-      const haystack = normalizeText(`${projectKey}-${task.number} ${task.title}`);
-      if (!haystack.includes(text)) return false;
-    }
-    if (filter.assignees.size === 0) return true;
-    return filter.assignees.has(task.assigneeId ?? "none");
-  });
-}
 
 export function TaskFilters({
   members,
@@ -40,22 +18,33 @@ export function TaskFilters({
 }) {
   const { t } = useTranslation();
 
-  function toggle(id: string | "none") {
-    const assignees = new Set(value.assignees);
-    if (!assignees.delete(id)) assignees.add(id);
-    onChange({ ...value, assignees });
-  }
+  // The avatars show and change the « Assignee is » condition.
+  const index = value.conditions.findIndex((c) => c.field === "assignee" && c.op === "is");
+  const condition: Condition = value.conditions[index] ?? {
+    field: "assignee",
+    op: "is",
+    values: [],
+  };
 
-  function assigneeButton(id: string | "none", label: string, name: string | null) {
-    const pressed = value.assignees.has(id);
+  /** `null` is the « unassigned » button. */
+  function assigneeButton(id: string | null, label: string, name: string | null) {
+    const pressed = id === null ? condition.empty === true : condition.values.includes(id);
+    function toggle() {
+      const next = withValue(condition, id, !pressed);
+      const conditions =
+        index === -1
+          ? [...value.conditions, next]
+          : value.conditions.map((c, i) => (i === index ? next : c));
+      onChange({ ...value, conditions: conditions.filter((c) => c !== next || !isBlank(c)) });
+    }
     return (
       <button
-        key={id}
+        key={id ?? "none"}
         type="button"
         aria-pressed={pressed}
         aria-label={label}
         title={label}
-        onClick={() => toggle(id)}
+        onClick={toggle}
         className={cn(
           "rounded-full ring-offset-background transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           pressed
@@ -77,6 +66,7 @@ export function TaskFilters({
           aria-label={t("filters.search")}
           placeholder={t("filters.search")}
           value={value.text}
+          maxLength={MAX_VALUE_LENGTH}
           onChange={(e) => onChange({ ...value, text: e.target.value })}
           className="h-8 w-full pl-8 md:w-44"
         />
@@ -86,7 +76,7 @@ export function TaskFilters({
         {members.map((member) =>
           assigneeButton(member.id, memberLabel(t, member.name, member.disabled), member.name),
         )}
-        {assigneeButton("none", t("task.unassigned"), null)}
+        {assigneeButton(null, t("task.unassigned"), null)}
       </fieldset>
     </div>
   );

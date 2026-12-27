@@ -201,8 +201,8 @@ export async function blockedTaskIds(
  * Verrouille les projets des deux tâches puis les deux tâches, toujours dans l'ordre des ids : même
  * ordre que les écrivains du plan (projet puis tâches), pas d'interblocage avec eux ni entre deux appels croisés.
  */
-async function lockTasks(tx: Tx, ids: string[]): Promise<number> {
-  await lockTaskProjects(tx, ids);
+async function lockTasks(tx: Tx, m: Membership, ids: string[]): Promise<number> {
+  await lockTaskProjects(tx, m, ids);
   let found = 0;
   for (const id of [...ids].sort()) {
     const rows = await tx
@@ -240,7 +240,7 @@ export async function createRelation(
   const stored = input.type === "blocked_by" ? "blocks" : input.type;
 
   return db.transaction(async (tx) => {
-    if ((await lockTasks(tx, [taskId, input.targetTaskId])) !== 2) {
+    if ((await lockTasks(tx, m, [taskId, input.targetTaskId])) !== 2) {
       throw notFound("Task not found");
     }
     // Sous verrou : une tâche a pu changer de projet depuis les lectures ci-dessus.
@@ -318,7 +318,7 @@ export async function deleteRelation(db: Db, m: Membership, taskId: string, rela
   assertCan(m, "task.update", first.authorId);
 
   await db.transaction(async (tx) => {
-    await lockTasks(tx, [taskId, otherId]);
+    await lockTasks(tx, m, [taskId, otherId]);
     const [self, other] = await Promise.all([loadRef(tx, taskId), loadRef(tx, otherId)]);
     if (!inScope(m, self) || !inScope(m, other)) throw notFound("Relation not found");
     const deleted = await tx.delete(r).where(eq(r.id, relationId)).returning({ id: r.id });

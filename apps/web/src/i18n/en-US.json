@@ -475,7 +475,17 @@
     "createTask": "Create a task",
     "goBacklog": "Go to the backlog",
     "goBoard": "Go to the board",
-    "toggleTheme": "Toggle theme"
+    "toggleTheme": "Toggle theme",
+    "inWorkspace": "Search in {{name}}",
+    "found_one": "{{count}} task found",
+    "found_other": "{{count}} tasks found"
+  },
+  "myTasks": {
+    "title": "My tasks",
+    "showDone": "Show done tasks",
+    "emptyTitle": "No task to show",
+    "empty": "The tasks assigned to you, in all your projects, appear here.",
+    "project": "Project"
   },
   "theme": {
     "label": "Theme",
@@ -502,7 +512,37 @@
   },
   "filters": {
     "search": "Filter tasks",
-    "assignees": "Filter by assignee"
+    "assignees": "Filter by assignee",
+    "add": "Filter",
+    "active": "Active filters",
+    "fieldSearch": "Search a field",
+    "fieldEmpty": "No field found.",
+    "operator": "Operator",
+    "is": "is",
+    "isNot": "is not",
+    "contains": "contains",
+    "containsNot": "does not contain",
+    "remove": "Remove filter {{name}}",
+    "deletedValue": "deleted value",
+    "valueSearch": "Search a value",
+    "value": "Value",
+    "addValue": "Add value",
+    "overdue": "overdue",
+    "today": "today",
+    "next7": "next 7 days",
+    "period": "Period",
+    "saved": "Saved filters",
+    "savedEmpty": "No saved filter.",
+    "nothingToSave": "Add a condition or a text to save a filter.",
+    "name": "Filter name",
+    "save": "Save",
+    "replace": "Replace",
+    "replaces": "The filter “{{name}}” will be replaced.",
+    "savedToast": "Filter “{{name}}” saved.",
+    "saveError": "The filter could not be saved.",
+    "tooMany": "A project has at most 50 saved filters.",
+    "delete": "Delete filter {{name}}",
+    "deleteError": "The filter could not be deleted."
   },
   "richText": {
     "toolbar": "Formatting",
@@ -680,7 +720,8 @@
     "noValue": "No value",
     "emptyValue": "Empty",
     "chip": "{{name}}: {{value}}",
-    "yes": "Yes"
+    "yes": "Yes",
+    "no": "No"
   },
   "labels": {
     "title": "Labels",

@@ -14,7 +14,7 @@ export type FoundTask = {
 };
 
 /** `%` et `_` du texte saisi sont des caractères, pas des jokers. */
-function escapeLike(text: string) {
+export function escapeLike(text: string) {
   return text.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 

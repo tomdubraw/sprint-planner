@@ -3,43 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import "../../i18n";
 import en from "../../i18n/en-US.json";
-import { emptyFilter, filterTasks, TaskFilters } from "./task-filters";
+import { type Condition, EMPTY_FILTER, type TaskFilter } from "../filters/match";
+import { TaskFilters } from "./task-filters";
 
-const tasks = [
-  { number: 1, title: "Formulaire contact", assigneeId: "u1" },
-  { number: 2, title: "Déploiement prod", assigneeId: null },
-  { number: 3, title: "Page mentions légales", assigneeId: "u2" },
-];
-const keys = (filter = emptyFilter()) => filterTasks(tasks, filter, "WEB").map((t) => t.number);
-
-describe("filterTasks", () => {
-  it("keeps everything for an empty filter", () => {
-    expect(keys()).toEqual([1, 2, 3]);
-  });
-
-  it("matches the title without case", () => {
-    expect(keys({ ...emptyFilter(), text: "CONTACT" })).toEqual([1]);
-  });
-
-  it("matches the KEY-n form without case", () => {
-    expect(keys({ ...emptyFilter(), text: "web-2" })).toEqual([2]);
-  });
-
-  it("ignores accents on both sides", () => {
-    expect(keys({ ...emptyFilter(), text: "deploiement" })).toEqual([2]);
-    expect(keys({ ...emptyFilter(), text: "légales" })).toEqual([3]);
-    expect(keys({ ...emptyFilter(), text: "legales" })).toEqual([3]);
-  });
-
-  it("filters by assignee, unassigned, and their union", () => {
-    expect(keys({ text: "", assignees: new Set(["u1"]) })).toEqual([1]);
-    expect(keys({ text: "", assignees: new Set(["none"]) })).toEqual([2]);
-    expect(keys({ text: "", assignees: new Set(["u1", "none"]) })).toEqual([1, 2]);
-  });
-
-  it("combines text and assignees", () => {
-    expect(keys({ text: "page", assignees: new Set(["u1"]) })).toEqual([]);
-  });
+const assignee = (condition: Omit<Condition, "field" | "op">): TaskFilter => ({
+  text: "",
+  conditions: [{ field: "assignee", op: "is", ...condition }],
 });
 
 describe("TaskFilters", () => {
@@ -52,7 +21,7 @@ describe("TaskFilters", () => {
     render(
       <TaskFilters
         members={[...members, { id: "u3", name: "Gaby", disabled: true }]}
-        value={emptyFilter()}
+        value={EMPTY_FILTER}
         onChange={() => {}}
       />,
     );
@@ -63,32 +32,28 @@ describe("TaskFilters", () => {
 
   it("emits the typed text", async () => {
     const onChange = vi.fn();
-    render(<TaskFilters members={members} value={emptyFilter()} onChange={onChange} />);
+    render(<TaskFilters members={members} value={EMPTY_FILTER} onChange={onChange} />);
     await userEvent.type(screen.getByRole("searchbox", { name: en.filters.search }), "a");
-    expect(onChange).toHaveBeenLastCalledWith({ text: "a", assignees: new Set() });
+    expect(onChange).toHaveBeenLastCalledWith({ text: "a", conditions: [] });
   });
 
   it("toggles an assignee and the unassigned bucket", async () => {
     const onChange = vi.fn();
     const { rerender } = render(
-      <TaskFilters members={members} value={emptyFilter()} onChange={onChange} />,
+      <TaskFilters members={members} value={EMPTY_FILTER} onChange={onChange} />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Olivia Owner" }));
-    expect(onChange).toHaveBeenLastCalledWith({ text: "", assignees: new Set(["u1"]) });
+    expect(onChange).toHaveBeenLastCalledWith(assignee({ values: ["u1"] }));
     rerender(
-      <TaskFilters
-        members={members}
-        value={{ text: "", assignees: new Set(["u1"]) }}
-        onChange={onChange}
-      />,
+      <TaskFilters members={members} value={assignee({ values: ["u1"] })} onChange={onChange} />,
     );
     expect(screen.getByRole("button", { name: "Olivia Owner" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
     await userEvent.click(screen.getByRole("button", { name: en.task.unassigned }));
-    expect(onChange).toHaveBeenLastCalledWith({ text: "", assignees: new Set(["u1", "none"]) });
+    expect(onChange).toHaveBeenLastCalledWith(assignee({ values: ["u1"], empty: true }));
     await userEvent.click(screen.getByRole("button", { name: "Olivia Owner" }));
-    expect(onChange).toHaveBeenLastCalledWith({ text: "", assignees: new Set() });
+    expect(onChange).toHaveBeenLastCalledWith(EMPTY_FILTER);
   });
 });

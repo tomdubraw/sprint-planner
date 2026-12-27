@@ -6,7 +6,7 @@ import { isUniqueViolation } from "../db-errors";
 import { badRequest, conflict, notFound } from "../errors";
 import { assertCan, type Membership } from "../http/access";
 import type { Tx } from "../tasks/done";
-import { lockProjects } from "../tasks/locks";
+import { lockProjects, lockTaskInScope } from "../tasks/locks";
 import { type FieldValue, validateValue } from "./values";
 
 const MAX_FIELDS_PER_PROJECT = 50;
@@ -259,12 +259,7 @@ export async function setFieldValue(
   assertCan(m, "task.update", first.authorId);
   return db.transaction(async (tx) => {
     // Verrou exclusif sur la tâche : un déplacement de projet ne passe pas entre la vérification et l'écriture.
-    const [task] = await tx
-      .select({ projectId: schema.task.projectId })
-      .from(schema.task)
-      .where(eq(schema.task.id, taskId))
-      .for("update");
-    if (!task) throw notFound("Task not found");
+    const task = await lockTaskInScope(tx, m, taskId, "update");
     const [field] = await tx
       .select()
       .from(schema.customField)

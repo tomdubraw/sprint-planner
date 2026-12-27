@@ -1,3 +1,4 @@
+import { ListTodoIcon } from "@animateicons/react/lucide/list-todo-icon";
 import { PlusIcon } from "@animateicons/react/lucide/plus-icon";
 import { SearchIcon } from "@animateicons/react/lucide/search-icon";
 import { SettingsIcon } from "@animateicons/react/lucide/settings-icon";
@@ -114,6 +115,7 @@ export function AppSidebar({
   const { t } = useTranslation();
   const can = useCan(workspaceId ?? "");
   const settings = useSettingsAccess(workspaceId ?? "");
+  const onMyTasks = useLocation({ select: (l) => l.pathname === "/my-tasks" });
   const onMembers = useLocation({ select: (l) => l.pathname.endsWith("/members") });
   const onLabels = useLocation({ select: (l) => l.pathname.endsWith("/labels") });
   const onSettings = useLocation({
@@ -128,6 +130,9 @@ export function AppSidebar({
         aria-label={t("shell.nav")}
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto"
       >
+        <SidebarLink to="/my-tasks" icon={ListTodoIcon} active={onMyTasks} onNavigate={onNavigate}>
+          {t("myTasks.title")}
+        </SidebarLink>
         {workspaceId && (
           <>
             <Projects workspaceId={workspaceId} onNavigate={onNavigate} />

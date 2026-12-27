@@ -50,3 +50,10 @@
 - Le script de lots n'est pas sur le serveur : Stryker lancé directement, un lot à la fois, avec les mêmes réglages.
 - Laissés par la première mesure : 30 conteneurs Postgres et 70 `stryker-setup-*.js`, supprimés.
 - Aucun bug suspecté.
+
+## 2026-12-27 (plan 7, lot A)
+
+- **Mesure `p7a`** (00:46 → 01:45) : API 325/390 (83,3 %), web 358/434 (82,5 %).
+- Web : `use-condition-field.ts` n'avait aucun test unitaire. API : surtout des messages d'erreur, et des droits perdus pendant l'attente d'un déplacement de projet.
+- **Remesures** des lignes survivantes (01:48 → 02:14, puis 02:16 → 02:21 pour l'API) : API 91,0 %, web 98,2 %.
+- Aucun bug suspecté.

@@ -42,10 +42,10 @@ export async function holdTx(db: Db, acquire: (tx: Tx) => Promise<unknown>) {
 }
 
 /**
- * Se règle dès qu'une session de la base de test attend un verrou. Échoue dès que `waiter` se
+ * Se règle dès que `count` sessions de la base de test attendent un verrou. Échoue dès que `waiter` se
  * règle d'abord (il n'a pas attendu) ou que le test se termine (délai dépassé) : pas d'attente sans fin.
  */
-export async function waitsForLock(db: Db, waiter: Promise<unknown>) {
+export async function waitsForLock(db: Db, waiter: Promise<unknown>, count = 1) {
   let settled = false;
   let ended = false;
   waiter.then(
@@ -61,10 +61,10 @@ export async function waitsForLock(db: Db, waiter: Promise<unknown>) {
   });
   for (;;) {
     const { rows } = await db.execute<{ n: number }>(
-      sql`select count(*)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid
+      sql`select count(distinct l.pid)::int as n from pg_locks l join pg_stat_activity a on a.pid = l.pid
           where not l.granted and a.datname = current_database()`,
     );
-    if ((rows[0]?.n ?? 0) > 0) return;
+    if ((rows[0]?.n ?? 0) >= count) return;
     if (settled) throw new Error("finished without waiting for the lock");
     if (ended) throw new Error("test ended while waiting for the lock");
     await new Promise((r) => setImmediate(r));

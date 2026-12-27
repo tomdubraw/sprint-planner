@@ -3,7 +3,7 @@ import { XIcon } from "@animateicons/react/lucide/x-icon";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import { type ComponentProps, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ComponentProps, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, api } from "@/api/client";
 import { activityQuery } from "@/api/queries/activity";
@@ -20,6 +20,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useDebounced } from "@/lib/use-debounced";
 import { useIconHover } from "@/lib/use-icon-hover";
 import { cn } from "@/lib/utils";
 import { useCan } from "../permissions/use-can";
@@ -40,15 +41,6 @@ const TYPES: { type: RelationType; label: "blocks" | "blockedBy" | "relates" }[]
 
 /** Project key of a task key (`WEB-12` → `WEB`). */
 const projectKeyOf = (taskKey: string) => taskKey.slice(0, taskKey.lastIndexOf("-"));
-
-function useDebounced<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
 
 /** « Add » button: its icon plays while the whole button is hovered or focused. */
 function AddButton(props: ComponentProps<typeof Button>) {

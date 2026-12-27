@@ -120,6 +120,11 @@ describe("live signals", () => {
     const mail = [...ctx.mailer.sent].reverse().find((m) => m.to === "invitee@example.com");
     const token = mail?.text.match(/\/invitations\/([A-Za-z0-9_-]+)/)?.[1] as string;
 
+    const filter = { text: "", conditions: [] };
+    const saved = (
+      await f.call(owner, "PUT", `/api/projects/${a}/filters`, { name: "Prep", filter })
+    ).json().id as string;
+
     const client = await f.live(owner, a);
     const taskSignal = { type: "task", taskId: t1 };
     await f.call(owner, "POST", `/api/tasks/${t1}/comments`, { body: "again" });
@@ -175,6 +180,8 @@ describe("live signals", () => {
       ["field patch", "PATCH", `/api/projects/${a}/fields/${field}`, { name: "Prep 2" }, project],
       ["task field", "PUT", `/api/tasks/${t1}/fields/${field}`, { value: "v" }, project],
       ["field delete", "DELETE", `/api/projects/${a}/fields/${field}`, undefined, project],
+      ["filter save", "PUT", `/api/projects/${a}/filters`, { name: "F", filter }, project],
+      ["filter delete", "DELETE", `/api/projects/${a}/filters/${saved}`, undefined, project],
       ["workspace rename", "PATCH", `/api/workspaces/${ws}`, { name: "Renamed WS" }, workspace],
       [
         "role patch",

@@ -27,6 +27,12 @@ const NO_VALUE = "__none__";
 const MAX_TEXT = 2000;
 const NUMBER = /^[+-]?(\d+[.,]?\d*|[.,]\d+)(e[+-]?\d+)?$/i;
 
+/** A decimal comma is accepted; anything else that is not a plain number is null. */
+export function parseNumber(text: string): number | null {
+  const number = NUMBER.test(text) ? Number(text.replace(",", ".")) : Number.NaN;
+  return Number.isFinite(number) ? number : null;
+}
+
 /** What an editor reports: a value to save (`null` clears it) or a refusal to show. */
 type Editor = {
   field: Field;
@@ -100,9 +106,9 @@ function TextEditor({
       if (text !== saved) onSave(text);
       return;
     }
-    // A decimal comma is accepted; anything else that is not a plain number is refused, not read as « empty ».
-    const number = NUMBER.test(text) ? Number(text.replace(",", ".")) : Number.NaN;
-    if (!Number.isFinite(number)) onReject(t("fields.invalidNumber"));
+    // What is not a number is refused, not read as « empty ».
+    const number = parseNumber(text);
+    if (number === null) onReject(t("fields.invalidNumber"));
     else {
       setDraft(String(number).replace(".", decimalSeparator(i18n.language)));
       if (number !== value) onSave(number);

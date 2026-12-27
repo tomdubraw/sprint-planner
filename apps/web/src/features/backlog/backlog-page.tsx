@@ -41,12 +41,14 @@ import { columnsQuery, projectQuery } from "../../api/queries/projects";
 import { ErrorText } from "../../components/field";
 import { hoveredBelow, projectedListDrop, projectListDrop } from "../../dnd/list-projection";
 import { useDndAccessibility } from "../dnd/use-dnd-accessibility";
+import { FilterBar } from "../filters/filter-bar";
+import { useTaskFilter, useTaskMatcher } from "../filters/filter-context";
 import { usePauseLive } from "../live/use-live-project";
 import { useCan, useCapabilitiesSettled } from "../permissions/use-can";
 import { ProjectHeaderActions } from "../projects/project-header-slot";
 import { useSearchFlag } from "../shell/use-search-flag";
 import { heldBackParents } from "../tasks/subtasks";
-import { emptyFilter, filterTasks, TaskFilters } from "../tasks/task-filters";
+import { TaskFilters } from "../tasks/task-filters";
 import { useTaskParam } from "../tasks/use-task-param";
 import { BacklogSection } from "./backlog-section";
 import { CloseSprintDialog } from "./close-sprint-dialog";
@@ -146,7 +148,8 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const settled = useCapabilitiesSettled(workspaceId);
   const backlog = useQuery(backlogQuery(projectId));
   const members = useQuery({ ...membersQuery(workspaceId), enabled: !!workspaceId });
-  const [filter, setFilter] = useState(emptyFilter);
+  const [filter, setFilter] = useTaskFilter();
+  const matches = useTaskMatcher(projectId, project.data?.key ?? "");
   const [activeId, setActiveId] = useState<string | null>(null);
   // A refetch mid-drag would make the dragged row jump.
   usePauseLive(activeId !== null);
@@ -286,7 +289,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const planned = sprints.filter((s) => s.status === "planned");
   const hasActive = sprints.some((s) => s.status === "active");
   const names = new Map((members.data ?? []).map((member) => [member.userId, member.name]));
-  const visible = (tasks: BacklogTask[]) => filterTasks(tasks, filter, project.data.key);
+  const visible = (tasks: BacklogTask[]) => tasks.filter(matches);
   // Only what is on screen counts: tasks hidden by a filter or a collapsed sprint are not moved.
   const visibleIds = new Set(
     [
@@ -394,6 +397,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
         )}
       </ProjectHeaderActions>
       <CreateTaskDialog projectId={projectId} open={creating} onOpenChange={setCreating} />
+      <FilterBar projectId={projectId} workspaceId={workspaceId} />
       {canMoveAny && selectedVisible.length > 0 && (
         <SelectionBar
           count={selectedVisible.length}

@@ -965,6 +965,29 @@ describe("backlog page", () => {
     await userEvent.click(await screen.findByRole("menuitem", { name: "Sprint 3" }));
     await waitFor(() => expect(body).toEqual({ taskIds: ["t3"], sprintId: "s3" }));
   });
+
+  it("leaves the selected tasks hidden by a condition out of a move", async () => {
+    let body: unknown;
+    setup("admin", true, [
+      http.post("/api/projects/p1/tasks/bulk-move-plan", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json([]);
+      }),
+    ]);
+    await renderApp("/p/p1/backlog");
+    for (const key of ["APP-2", "APP-3"])
+      await userEvent.click(
+        await screen.findByLabelText(en.backlog.select.replace("{{key}}", key)),
+      );
+    await userEvent.click(screen.getByRole("button", { name: en.filters.add }));
+    await userEvent.click(await screen.findByRole("option", { name: en.task.sprint }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Sprint 2" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: en.backlog.moveTo }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Sprint 3" }));
+    await waitFor(() => expect(body).toEqual({ taskIds: ["t2"], sprintId: "s3" }));
+  });
 });
 
 describe("backlog page, live", () => {
