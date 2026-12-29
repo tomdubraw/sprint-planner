@@ -57,3 +57,13 @@
 - Web : `use-condition-field.ts` n'avait aucun test unitaire. API : surtout des messages d'erreur, et des droits perdus pendant l'attente d'un déplacement de projet.
 - **Remesures** des lignes survivantes (01:48 → 02:14, puis 02:16 → 02:21 pour l'API) : API 91,0 %, web 98,2 %.
 - Aucun bug suspecté.
+
+## 2026-12-29 (plan 8, notifications)
+
+- **Mesure `p8`** (15:25 → 16:29) : web 141/170 (82,9 %), API 416/455 (91,4 %).
+- Un survivant a montré un test devenu creux : « deux instances » passait sans le verrou depuis que l'essai est noté avant l'envoi. Une seconde personne en attente le rend de nouveau utile.
+- Tests ajoutés : personne retirée de la file sans bloquer la suivante, relectures de `refreshQueries`, une seule lecture de la tâche à l'ouverture, redirections proches de `/login`.
+- **Remesure** des lignes visées (9 min), puis rejeu à la main des derniers : web 91,2 %, API 93,4 %.
+- **Correctifs de relecture**, lots `*-fixes` (17:40 → 17:58) : web 81/97, API 96/110 ; après cinq tests ajoutés ou complétés, 86/97 et 101/110.
+- Un survivant a montré un cas jamais testé : rendre à un membre l'accès à tous les projets doit lui laisser ses tâches.
+- Aucun bug suspecté.

@@ -45,8 +45,10 @@ document.elementFromPoint = () => null;
 // The default 1000 ms is too tight on a loaded machine or CI.
 configure({ asyncUtilTimeout: 3000 });
 
-// The app shell loads the workspace list and the sidebar projects on every authenticated screen.
+// The app shell loads the workspace list, the sidebar projects and the bell's count on every
+// authenticated screen.
 export const server = setupServer(
+  http.get("/api/notifications/unread-count", () => HttpResponse.json({ count: 0 })),
   http.get("/api/workspaces", () => HttpResponse.json([])),
   http.get("/api/workspaces/:workspaceId/projects", () => HttpResponse.json([])),
   // The role pickers of the members screens read the roles the caller may assign.

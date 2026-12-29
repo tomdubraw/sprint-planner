@@ -56,6 +56,7 @@ export const taskDetailDto = taskDto.extend({
   labelIds: z.array(z.string()),
   relations: z.array(relationDto),
   fieldValues: z.record(z.string(), fieldValue),
+  unreadUpTo: z.number().int().nullable(),
 });
 
 export async function taskRoutes(root: FastifyInstance) {

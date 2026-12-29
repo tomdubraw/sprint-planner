@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { ApiError, api } from "../client";
+import { ApiError, api, retryRead } from "../client";
 import type { paths } from "../schema";
 
 export type BoardData =
@@ -29,8 +29,7 @@ export const boardQuery = (projectId: string) =>
 export const taskQuery = (taskId: string) =>
   queryOptions({
     queryKey: ["tasks", taskId],
-    // A task that does not exist (or is out of reach) will not appear by retrying.
-    retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 3,
+    retry: retryRead,
     queryFn: async () => {
       const { data, response } = await api.GET("/api/tasks/{taskId}", {
         params: { path: { taskId } },

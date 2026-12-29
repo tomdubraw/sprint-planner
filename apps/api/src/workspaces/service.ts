@@ -208,14 +208,12 @@ async function unassignTasks(
     inArray(schema.task.projectId, projects),
   );
   // Projets d'abord, comme les écrivains du plan. Le verrou d'espace empêche une nouvelle assignation.
+  // Les projets gardés aussi : l'appelant y rattache ensuite le membre, ce qui les verrouille.
   const locked = await tx
     .selectDistinct({ id: schema.task.projectId })
     .from(schema.task)
     .where(assigned);
-  await lockProjects(
-    tx,
-    locked.map((p) => p.id),
-  );
+  await lockProjects(tx, [...locked.map((p) => p.id), ...(keepProjectIds ?? [])]);
   const unassigned = await tx
     .update(schema.task)
     .set({ assigneeId: null })
@@ -394,16 +392,15 @@ export async function updateMember(
         .update(schema.workspaceMember)
         .set({ projectAccess: projectIds ? "selected" : "all" })
         .where(eq(schema.workspaceMember.id, target.id));
+      // Verrouille les projets avant de toucher aux liens, comme la suppression d'un projet.
+      if (projectIds) await unassignTasks(tx, actor.userId, workspaceId, userId, projectIds);
       await tx
         .delete(schema.workspaceMemberProject)
         .where(eq(schema.workspaceMemberProject.memberId, target.id));
-      if (projectIds) {
-        if (projectIds.length > 0) {
-          await tx
-            .insert(schema.workspaceMemberProject)
-            .values(projectIds.map((projectId) => ({ memberId: target.id, projectId })));
-        }
-        await unassignTasks(tx, actor.userId, workspaceId, userId, projectIds);
+      if (projectIds?.length) {
+        await tx
+          .insert(schema.workspaceMemberProject)
+          .values(projectIds.map((projectId) => ({ memberId: target.id, projectId })));
       }
     }
   });

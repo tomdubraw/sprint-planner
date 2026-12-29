@@ -1,3 +1,4 @@
+import type { QueryClient } from "@tanstack/react-query";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
@@ -10,7 +11,83 @@ const me = { id: "u1", email: "a@b.c", name: "A", image: null, isSuperAdmin: fal
 const unauth = () =>
   HttpResponse.json({ error: { code: "UNAUTHENTICATED", message: "x" } }, { status: 401 });
 
+/** What the account signed in before left behind. */
+const previous = { workspaces: ["workspaces"], bell: ["notifications", "list"] };
+function visitedBefore(client: QueryClient) {
+  client.setQueryData(previous.workspaces, [{ id: "old", name: "Old", roleKey: "admin" }]);
+  client.setQueryData(previous.bell, { pages: [], pageParams: [] });
+}
+
 describe("accept invitation page", () => {
+  it("keeps nothing of the previous account after signing out", async () => {
+    let signedOut = false;
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "x@b.c", accountExists: true }),
+      ),
+      http.get("/api/me", () => (signedOut ? unauth() : HttpResponse.json(me))),
+      http.post("/api/auth/sign-out", () => {
+        signedOut = true;
+        return HttpResponse.json({ success: true });
+      }),
+    );
+    const { queryClient } = await renderApp("/invitations/tok");
+    visitedBefore(queryClient);
+    await userEvent.click(await screen.findByRole("button", { name: en.header.signOut }));
+    expect(await screen.findByLabelText(en.auth.login.password)).toBeInTheDocument();
+    expect(queryClient.getQueryData(previous.workspaces)).toBeUndefined();
+    expect(queryClient.getQueryData(previous.bell)).toBeUndefined();
+  });
+
+  it("reads everything again once accepted", async () => {
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "a@b.c", accountExists: true }),
+      ),
+      http.get("/api/me", () => HttpResponse.json(me)),
+      http.post("/api/invitations/tok/accept", () => HttpResponse.json({ ok: true })),
+      http.get("/api/workspaces", () =>
+        HttpResponse.json([{ id: "w1", name: "Acme", roleKey: "reader" }]),
+      ),
+      http.get("/api/workspaces/w1/capabilities", () =>
+        HttpResponse.json({ roleKey: "reader", grants: {} }),
+      ),
+    );
+    const { queryClient, router } = await renderApp("/invitations/tok");
+    visitedBefore(queryClient);
+    await userEvent.click(await screen.findByRole("button", { name: en.invitation.accept }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/w/w1"));
+    expect(queryClient.getQueryData(previous.bell)).toBeUndefined();
+  });
+
+  it("signed in but refused: says why, and keeps nothing of the previous account", async () => {
+    let signedIn = false;
+    server.use(
+      http.get("/api/invitations/tok", () =>
+        HttpResponse.json({ workspaceName: "Acme", email: "a@b.c", accountExists: true }),
+      ),
+      http.get("/api/me", () => (signedIn ? HttpResponse.json(me) : unauth())),
+      http.post("/api/auth/sign-in/email", () => {
+        signedIn = true;
+        return HttpResponse.json({ ok: true });
+      }),
+      http.post("/api/invitations/tok/accept", () =>
+        HttpResponse.json({ error: { code: "CONFLICT", message: "x" } }, { status: 409 }),
+      ),
+    );
+    const { queryClient } = await renderApp("/invitations/tok");
+    visitedBefore(queryClient);
+    await userEvent.type(
+      await screen.findByLabelText(en.auth.login.password),
+      "secret-password{Enter}",
+    );
+    expect(await screen.findByText(en.invitation.alreadyMember)).toBeInTheDocument();
+    expect(
+      await screen.findByText(en.invitation.signedInAs.replace("{{email}}", "a@b.c")),
+    ).toBeInTheDocument();
+    expect(queryClient.getQueryData(previous.workspaces)).toBeUndefined();
+    expect(queryClient.getQueryData(previous.bell)).toBeUndefined();
+  });
   it("asks for name and password when no account exists, then accepts", async () => {
     let body: unknown;
     server.use(

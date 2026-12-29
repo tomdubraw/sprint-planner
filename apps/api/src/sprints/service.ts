@@ -3,6 +3,7 @@ import { type Db, schema } from "@sp/db";
 import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
 import { recordActivity } from "../activity/service";
 import { AppError, badRequest, conflict, notFound } from "../errors";
+import { lockRecipients, notify } from "../notifications/notify";
 import { groupByParent, isTaskDone, type Tx } from "../tasks/done";
 import { lockProjects } from "../tasks/locks";
 import { rankAtEnd } from "../tasks/ranking";
@@ -229,24 +230,30 @@ export async function startSprint(
   db: Db,
   sprintId: string,
   input: { name?: string; goal?: string | null; startDate: string; endDate: string },
+  actorId: string,
 ): Promise<SprintDto> {
   assertDates(input.startDate, input.endDate);
-  await loadSprint(db, sprintId);
+  const { projectId } = await loadSprint(db, sprintId);
   try {
-    const [row] = await db
-      .update(schema.sprint)
-      .set({
-        status: "active",
-        startedAt: new Date(),
-        startDate: input.startDate,
-        endDate: input.endDate,
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.goal !== undefined ? { goal: input.goal } : {}),
-      })
-      .where(and(eq(schema.sprint.id, sprintId), eq(schema.sprint.status, "planned")))
-      .returning();
-    if (!row) throw conflict("Only a planned sprint can be started");
-    return toDto(row);
+    return await db.transaction(async (tx) => {
+      await lockProjects(tx, [projectId]);
+      const recipients = await lockRecipients(tx, { actorId, projectId, candidates: "members" });
+      const [row] = await tx
+        .update(schema.sprint)
+        .set({
+          status: "active",
+          startedAt: new Date(),
+          startDate: input.startDate,
+          endDate: input.endDate,
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.goal !== undefined ? { goal: input.goal } : {}),
+        })
+        .where(and(eq(schema.sprint.id, sprintId), eq(schema.sprint.status, "planned")))
+        .returning();
+      if (!row) throw conflict("Only a planned sprint can be started");
+      await notify(tx, { type: "sprint_started", actorId, projectId, sprintId }, recipients);
+      return toDto(row);
+    });
   } catch (err) {
     if (isOneActiveViolation(err)) throw conflict("Another sprint is already active");
     throw err;
@@ -300,6 +307,7 @@ export async function closeSprint(
     const isDone = (t: (typeof tasks)[number]) =>
       isTaskDone(t, columnsById, subtasksByParent.get(t.id));
 
+    const recipients = await lockRecipients(tx, { actorId, projectId, candidates: "members" });
     if (tasks.length > 0) {
       await tx.insert(schema.sprintSnapshot).values(
         tasks.map((t) => ({
@@ -359,6 +367,7 @@ export async function closeSprint(
       movedParents.map((t) => t.id),
       targetSprintId,
     );
+    await notify(tx, { type: "sprint_closed", actorId, projectId, sprintId }, recipients);
 
     return {
       closed: toDto(closedRow as SprintRow),

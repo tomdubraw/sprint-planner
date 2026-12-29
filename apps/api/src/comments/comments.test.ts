@@ -2,8 +2,10 @@ import { createId } from "@paralleldrive/cuid2";
 import { schema } from "@sp/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { loadMembership, type Membership } from "../http/access";
 import { createTestContext } from "../testing/context";
 import { addMember, createUser, signIn } from "../testing/factories";
+import { listComments } from "./service";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 type Task = { id: string; key: string; projectId: string; sprintId: string | null };
@@ -348,6 +350,18 @@ describe("task comments", () => {
     expect((await s.list(t.id))[0]?.body).toBe("moderated");
     // comment.delete was not granted.
     expect((await s.del(t.id, c.id, mod.cookie)).statusCode).toBe(403);
+  });
+
+  it("a task that moves to a hidden project before the read: 404, not its comments", async () => {
+    const s = await setup();
+    const t = await s.task();
+    const reader = await s.member("reader", [s.web.id]);
+    // What the route has checked just before.
+    const m = (await loadMembership(ctx.db, reader.user.id, s.ws)) as Membership;
+    expect(await listComments(ctx.db, m, t.id)).toEqual([]);
+    await ok(call(s.cookie, "POST", `/api/tasks/${t.id}/move-project`, { projectId: s.other.id }));
+    await s.mk(t.id, "said in the other project");
+    await expect(listComments(ctx.db, m, t.id)).rejects.toMatchObject({ status: 404 });
   });
 
   it("honours a custom role's scopes: create-only cannot edit even its own comment", async () => {

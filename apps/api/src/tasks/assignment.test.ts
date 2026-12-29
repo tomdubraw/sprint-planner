@@ -141,5 +141,45 @@ describe("assignment needs a membership", () => {
       });
       expect([created.statusCode, created.json().error.message]).toEqual(expected);
     });
+
+    it("a subtask in a closed sprint: the assignee without access is reported first", async () => {
+      const s = await setup();
+      const outsider = await s.member("editor", [s.int.id]);
+      const sprint = await s.mkSprint(s.web.id);
+      const task = await s.mkTask(s.web.id, "t", sprint.id);
+      const done = (await s.columns(s.web.id)).find((c) => c.isDone);
+      await s.start(sprint.id);
+      expect((await s.moveBoard(task.id, { columnId: done?.id })).statusCode).toBe(200);
+      expect((await s.close(sprint.id)).statusCode).toBe(200);
+      const add = (body: object) =>
+        call(s.cookie, "POST", `/api/tasks/${task.id}/subtasks`, { title: "sub", ...body });
+      const refused = await add({ assigneeId: outsider.user.id });
+      expect([refused.statusCode, refused.json().error.message]).toEqual([
+        400,
+        "Assignee has no access to this project",
+      ]);
+      expect((await add({})).statusCode).toBe(409);
+    });
+
+    it("the current assignee sent again must still have access", async () => {
+      const s = await setup();
+      const m = await s.member("editor");
+      const task = await s.mkTask(s.web.id, "t");
+      const patch = (title: string) =>
+        call(s.cookie, "PATCH", `/api/tasks/${task.id}`, { title, assigneeId: m.user.id });
+      expect((await patch("first")).statusCode).toBe(200);
+      // En base : l'API retirerait aussi l'assignation.
+      await ctx.db
+        .update(schema.workspaceMember)
+        .set({ projectAccess: "selected" })
+        .where(eq(schema.workspaceMember.userId, m.user.id));
+      const res = await patch("second");
+      expect([res.statusCode, res.json().error.message]).toEqual([
+        400,
+        "Assignee has no access to this project",
+      ]);
+      const [row] = await ctx.db.select().from(schema.task).where(eq(schema.task.id, task.id));
+      expect(row?.title).toBe("first");
+    });
   });
 });

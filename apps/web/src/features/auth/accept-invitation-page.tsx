@@ -56,7 +56,7 @@ export function AcceptInvitationPage({ token }: { token: string }) {
         setError(errorKey(response.status));
         return;
       }
-      queryClient.removeQueries({ queryKey: meQuery.queryKey });
+      queryClient.removeQueries();
       await navigate({ to: "/" });
     } catch {
       setError(t("common.error"));
@@ -69,11 +69,17 @@ export function AcceptInvitationPage({ token }: { token: string }) {
     setError(null);
     try {
       await signOut();
-      // Dropping the cached user and refetching `me` answers 401: the signed-out sign-in form shows.
-      await queryClient.resetQueries({ queryKey: meQuery.queryKey });
+      // Nothing of this account may stay. `me`, read again, answers 401: the sign-in form shows.
+      await queryClient.resetQueries();
     } catch {
       setError(t("common.error"));
     }
+  }
+
+  async function acceptSignedIn() {
+    // Before accepting: a refusal must not keep the previous account's data either.
+    await queryClient.resetQueries();
+    await accept({});
   }
 
   function submitNewAccount(event: FormEvent) {
@@ -143,7 +149,7 @@ export function AcceptInvitationPage({ token }: { token: string }) {
       {info.accountExists && me.isError && (
         <div className="flex flex-col gap-4">
           <p>{t("invitation.signInToAccept")}</p>
-          <SignInForm email={info.email} onSignedIn={() => accept({})} />
+          <SignInForm email={info.email} onSignedIn={acceptSignedIn} />
           {error && <ErrorText>{error}</ErrorText>}
         </div>
       )}

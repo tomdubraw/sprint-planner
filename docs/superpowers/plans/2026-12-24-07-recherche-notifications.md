@@ -99,47 +99,4 @@ Existing gap: access is checked before the transaction, then the task is locked 
 
 ## Lot B: notifications
 
-### Task 5: notifications written and read (API)
-
-**Files:** create `packages/db/src/schema/notification.ts`, `apps/api/src/notifications/notify.ts`, `service.ts`, `routes.ts`; modify `tasks/service.ts` (create, subtask, update, move-board), `comments/service.ts`, `sprints/service.ts` and `sprints/routes.ts` (start and close get the actor; start gets a transaction and `lockProjects`); tests beside each.
-
-**Interfaces:**
-- Table `notification`: `id`, `seq` identity, `user_id`, `type` (`assigned`, `commented`, `status_changed`, `sprint_started`, `sprint_closed`), `actor_id`, `project_id`, `task_id?`, `sprint_id?`, `comment_id?`, `data jsonb` (`{ from, to }` status names), `created_at`, `read_at?`, `emailed_at?`. Every reference except `actor_id` cascades; check: exactly one of `task_id`, `sprint_id`. Indexes: (`user_id`, `seq desc`), partial (`user_id`) where `read_at is null`.
-- `project_id` keeps its foreign key: a deleted workspace or project takes its notifications along, even for a task moved elsewhere since.
-- `lockRecipients(tx, event): Promise<string[]>`: computes recipients (not the actor, not disabled, `memberProjects`, distinct) and locks them with the actor in `id` order, before the first write; re-reads `disabled_at` under the lock. `notify(tx, event, recipients)`: one insert.
-- `readableNotifications(userId)`: condition shared by list, count, read and T7: `project_id` in `memberProjects`, and the task's current project too.
-- `GET /api/notifications?before=<seq>` → `{ items, nextBefore }`, 30 per page; `GET /api/notifications/unread-count` → `{ count }` with `requireSessionNoRefresh`; `POST /api/notifications/read` with exactly one of `{ ids }`, `{ taskId, commentIds }`, `{ upTo: seq }` → 204. `taskId` marks the task's notifications, except those of comments absent from `commentIds`. Accepted limit of `upTo`: a transaction that took a lower `seq` but commits after the list was read is marked read unseen; it stays in the list.
-
-- [ ] Failing table-driven tests: each event and its recipients; author who is also assignee gets one; own action none; reassigning to the same person none; dropping a card in its own column none; column deletion and sprint carry-over none; disabled, limited, removed member and outside super-admin none.
-- [ ] Failing tests: a rolled-back write leaves none; deleting the comment, task or project removes them; access withdrawn hides them from list and count; a task moved to a visible project from a hidden one stays hidden; another user's id is not marked read; `upTo` leaves later ones unread; pages neither skip nor repeat; the count does not extend the session.
-- [ ] Concurrency: assigning while an admin disables the assignee, and closing a sprint while members comment, a super-admin commenting while another disables a recipient: both transactions end. Two real connections held on `pg_locks`, no sleeps.
-
-### Task 6: bell and preferences (web, and preferences API)
-
-**Files:** create table `notification_settings(user_id, email, muted_types text[], muted_workspaces text[])`, `GET`/`PUT /api/me/notification-settings` in `apps/api/src/notifications` (`GET` lists only workspaces with a real membership); create `apps/web/src/features/notifications/bell.tsx`, `notification-item.tsx`, `settings-page.tsx`, `apps/web/src/api/queries/notifications.ts`; modify `top-bar.tsx`, `user-menu.tsx`, `router.tsx`, `login-page.tsx`, `backlog-page.tsx` (`?sprintId=` opens that closed sprint), `use-live-project.ts`, `task-panel.tsx`, both i18n files.
-
-**Interfaces:** consumes T5. Produces the settings row read by T7; no row means everything on; a workspace the user does not belong to is refused (400).
-
-- [ ] Failing tests, bell: count, "99+", accessible name with the count; list, more, empty, error; click marks read and navigates; mark all sends the newest `seq` shown; an open task marks its notifications when its comments are loaded and again when new ones arrive, only in a visible tab; comments that failed to load are not marked; refreshed by live signals and every 60 s, not in a hidden tab; cleared on sign-out.
-- [ ] Failing tests, sign-in: a guarded page sends to `/login?redirect=<path>` and comes back to it, search included; `//host`, `https://…`, `/\host` and `/login` are ignored and lead home.
-- [ ] Failing tests, preferences: defaults, each switch saved, a failed save restored and said; workspaces joined later are on.
-
-### Task 7: grouped e-mails (API)
-
-**Files:** create `apps/api/src/notifications/digest.ts`; modify `mailer.ts`, `mails.ts`, `config.ts`, `server.ts`, `.env.example`; columns `last_sent_at?`, `attempts`, `next_attempt_at?` on `notification_settings` (one row per person); most people have no row, so the worker upserts it, and the `PUT` of T6 never touches these columns; tests beside each.
-
-**Interfaces:**
-- `createDigests({ db, mailer, config, log }): { run(): Promise<void>; start(): void; stop(): Promise<void> }`. `server.ts` starts it and, on `SIGTERM`/`SIGINT`, runs `stop()` and `app.close()` together, so HTTP requests end without waiting for SMTP; a send killed by the host stays pending; `buildApp` never does.
-- `SmtpMailer.send` has a total deadline of 60 s that destroys the socket and rejects, for every e-mail; nodemailer's defaults (2 min to connect, 10 min of inactivity) would hold the whole queue and do not bound a slow but active server. Connection and greeting time out after 15 s.
-- Pending = `emailed_at` and `read_at` null, younger than 24 h, readable, not muted, e-mail on, account active. Due = oldest pending ≥ N minutes, last e-mail ≥ `max(N, 60 / NOTIFICATION_MAX_PER_HOUR)` minutes ago, `next_attempt_at` passed.
-- One pass at a time across instances: `run` takes `pg_try_advisory_lock` on a reserved connection for the whole pass, and does nothing if another holds it. PostgreSQL frees it when the process dies, so no lease. The lock is released in `finally` before the connection returns to the pool; if that fails, the connection is destroyed. Before each send, check that the connection still holds; lost, the pass ends. Test two passes in a row, and another worker right after. Accepted limit: a connection lost during a send frees the lock, and another instance may send the same digest before the first one ends.
-- For each due user, after the spacing wait (before the first send too, so a handover keeps the rate): re-check that the user is due, read pending rows and access again, send **outside any transaction**, then in one transaction mark exactly the rows sent and set `last_sent_at`. A connection failure is recorded for that person, then ends the pass. Failure: `attempts + 1`, next try after `min(2^attempts, 60)` minutes. Sends are spaced `60 000 / NOTIFICATION_MAIL_PER_MINUTE` ms. `run` never overlaps itself; `stop` waits for the send in progress.
-- `digestMail(locale, input): MailContent`. `run` also deletes notifications older than 90 days.
-
-- [ ] Failing tests, all from an account without a settings row unless the case needs one: one e-mail for many events; nothing before N; read, muted, withdrawn access, disabled account not sent; a notification arriving during the send waits for the next one; delay between two e-mails; hourly cap with N = 1; spacing; failure, backoff, recovery; one failing address does not block the others; a worker whose connection dies mid-pass is replaced at the next `run`; two workers with one recipient send one e-mail, with distinct recipients keep the total rate; access withdrawn while the queue waits; older than 24 h never sent.
-- [ ] Failing tests, deadline, against a local TCP server that accepts and stays silent, and one that sends a byte now and then: the socket is closed at the deadline (shortened by a constructor option), and a second worker sends nothing meanwhile. Lock connection killed during a blocked send: the old worker starts no further send, the new one takes over, at most one duplicate for that person.
-- [ ] Failing tests, content: both languages, escaped names and titles, no comment text, outside actor unnamed, 50 lines then the rest counted, links from `APP_URL`; logs carry neither address nor title.
-
-### Lot B verification
-
-- [ ] As lot A, with two accounts and Mailpit: each event, bell, digest in fr and en, preferences, SMTP stopped then restarted. Report `docs/e2e/2026-12-24-notifications.md`.
+Moved to `2026-12-27-08-notifications.md`, rewritten from the code of lot A.

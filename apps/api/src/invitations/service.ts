@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { AppDeps } from "../app";
 import type { Auth } from "../auth/auth";
 import { createCredentialUser, MIN_PASSWORD_LENGTH } from "../auth/auth";
@@ -338,6 +338,21 @@ async function joinWorkspace(tx: Tx, invitationId: string, userId: string) {
       ),
     );
   if (already) throw conflict("Already a member");
+  // Avant l'appartenance, qui verrouille le compte : un démarrage de sprint prend les projets, puis
+  // les comptes. Les projets supprimés depuis l'invitation n'ont plus de clé étrangère à honorer.
+  const projects = inv.projectIds?.length
+    ? await tx
+        .select({ id: schema.project.id })
+        .from(schema.project)
+        .where(
+          and(
+            eq(schema.project.workspaceId, inv.workspaceId),
+            inArray(schema.project.id, inv.projectIds),
+          ),
+        )
+        .orderBy(asc(schema.project.id))
+        .for("key share")
+    : [];
   const memberId = createId();
   await tx.insert(schema.workspaceMember).values({
     id: memberId,
@@ -346,22 +361,10 @@ async function joinWorkspace(tx: Tx, invitationId: string, userId: string) {
     roleId: inv.roleId,
     projectAccess: inv.projectIds ? "selected" : "all",
   });
-  if (inv.projectIds?.length) {
-    // Les projets supprimés depuis l'invitation n'ont plus de clé étrangère à honorer.
-    const existing = await tx
-      .select({ id: schema.project.id })
-      .from(schema.project)
-      .where(
-        and(
-          eq(schema.project.workspaceId, inv.workspaceId),
-          inArray(schema.project.id, inv.projectIds),
-        ),
-      );
-    if (existing.length > 0) {
-      await tx
-        .insert(schema.workspaceMemberProject)
-        .values(existing.map((p) => ({ memberId, projectId: p.id })));
-    }
+  if (projects.length > 0) {
+    await tx
+      .insert(schema.workspaceMemberProject)
+      .values(projects.map((p) => ({ memberId, projectId: p.id })));
   }
   await tx
     .update(schema.invitation)

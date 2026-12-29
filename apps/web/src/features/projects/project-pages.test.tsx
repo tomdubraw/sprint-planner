@@ -366,6 +366,63 @@ describe("task panel driven by ?taskId=", () => {
     expect(screen.queryByLabelText(en.task.title)).not.toBeInTheDocument();
   });
 
+  it("opens a moved task whose old project is still cached, and shows nothing until it is read", async () => {
+    setup();
+    const { router, queryClient } = await renderApp("/p/p1/backlog");
+    await screen.findByRole("heading", { name: /App/ });
+    queryClient.setQueryData(["tasks", "t1"], { ...task, projectId: "old", title: "Stale" });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    server.use(
+      http.get("/api/tasks/t1", async () => {
+        await held;
+        return HttpResponse.json(task);
+      }),
+    );
+    await act(() => router.navigate({ to: ".", search: { taskId: "t1" } }));
+    await waitFor(() =>
+      expect(queryClient.getQueryState(["tasks", "t1"])?.fetchStatus).toBe("fetching"),
+    );
+    expect(screen.queryByRole("dialog", { name: en.task.panel })).not.toBeInTheDocument();
+    answer();
+    expect(await screen.findByLabelText(en.task.title)).toHaveValue("Export PDF");
+    expect(screen.queryByText(en.task.gone)).not.toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ taskId: "t1" });
+  });
+
+  it("follows a task to its new project while its panel is open in the old one", async () => {
+    setup();
+    const moved = { ...project, id: "p2", key: "INT", name: "Interne" };
+    server.use(
+      http.get("/api/projects/p2", () => HttpResponse.json(moved)),
+      http.get("/api/projects/p2/backlog", () =>
+        HttpResponse.json({ sprints: [], backlog: { tasks: [] }, closedSprints: [] }),
+      ),
+      http.get("/api/projects/p2/columns", () => HttpResponse.json([])),
+    );
+    const { router, queryClient } = await renderApp("/p/p1/backlog?taskId=t1");
+    await screen.findByLabelText(en.task.title);
+    queryClient.setQueryData(["projects", "p2"], moved);
+    // Moved by someone else, and no signal has said so yet.
+    server.use(
+      http.get("/api/tasks/t1", () =>
+        HttpResponse.json({ ...task, projectId: "p2", title: "Moved" }),
+      ),
+    );
+    await act(() =>
+      router.navigate({
+        to: "/p/$projectId/backlog",
+        params: { projectId: "p2" },
+        search: { taskId: "t1" },
+      }),
+    );
+    await waitFor(() => expect(screen.getByLabelText(en.task.title)).toHaveValue("Moved"));
+    expect(screen.queryByText(en.task.gone)).not.toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ taskId: "t1" });
+  });
+
   it("closes the panel and drops taskId when the task is unknown", async () => {
     setup(404);
     const { router } = await renderApp("/p/p1/backlog?taskId=nope");

@@ -1,7 +1,8 @@
 import { type InvalidateQueryFilters, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ApiError } from "@/api/client";
+import { NOTIFICATIONS_KEY } from "@/api/queries/notifications";
+import { refreshQueries } from "@/api/refresh-queries";
 import { type LiveMessage, openLive } from "./live-connection";
 
 /** Signals refresh the screen at most this often. */
@@ -28,23 +29,30 @@ export function usePauseLive(active: boolean) {
 }
 
 function filtersFor(message: LiveMessage, projectId: string): InvalidateQueryFilters[] {
+  // Any change may notify the user, or withdraw what the bell shows.
+  const bell = { queryKey: NOTIFICATIONS_KEY };
   switch (message.type) {
     case "task":
-      return (["comments", "attachments", "activity"] as const).map((part) => ({
-        queryKey: ["tasks", message.taskId, part],
-      }));
+      return [
+        ...(["comments", "attachments", "activity"] as const).map((part) => ({
+          queryKey: ["tasks", message.taskId, part],
+        })),
+        bell,
+      ];
     case "workspace":
       return [
         { queryKey: ["workspaces"] },
         { queryKey: ["projects", projectId] },
         { queryKey: ["tasks"] },
         { queryKey: ["sprints"] },
+        bell,
       ];
     case "project":
       return [
         { queryKey: ["projects", projectId] },
         { queryKey: ["tasks"] },
         { queryKey: ["sprints"] },
+        bell,
       ];
   }
 }
@@ -64,7 +72,6 @@ export function useLiveProject(projectId: string, enabled = true) {
     const pending = new Map<string, InvalidateQueryFilters>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastFlush = Number.NEGATIVE_INFINITY;
-    let checkSession = false;
     let missing = false;
     let pollDue = false;
     let revoked = false;
@@ -83,22 +90,10 @@ export function useLiveProject(projectId: string, enabled = true) {
       lastFlush = Date.now();
       const filters = [...pending.values()];
       pending.clear();
-      const refreshes = filters.map((filter) => client.invalidateQueries(filter));
+      for (const filter of filters) void refreshQueries(client, filter);
       // A read slower than the interval must finish: a poll never cancels it, unlike a signal of a change.
-      if (pollDue) refreshes.push(client.invalidateQueries({}, { cancelRefetch: false }));
+      if (pollDue) void client.invalidateQueries({}, { cancelRefetch: false });
       pollDue = false;
-      if (!checkSession) return;
-      checkSession = false;
-      // A refused handshake may mean the session is gone: the read of it tells.
-      void Promise.all(refreshes).then(() => {
-        const error = client.getQueryState(["me"])?.error;
-        if (error instanceof ApiError && error.status === 401) endSession();
-      });
-    }
-    function endSession() {
-      // A failed read of the session alone would not move the router: reset it so the guard runs again.
-      void client.resetQueries({ queryKey: ["me"] });
-      void router?.invalidate();
     }
     function schedule() {
       timer ??= setTimeout(flush, Math.max(0, lastFlush + THROTTLE_MS - Date.now()));
@@ -112,7 +107,6 @@ export function useLiveProject(projectId: string, enabled = true) {
     }
 
     function poll() {
-      checkSession = true;
       pollDue = true;
       schedule();
     }
@@ -137,14 +131,18 @@ export function useLiveProject(projectId: string, enabled = true) {
         onRefused: () => {
           // The polls already read the session and the project.
           if (missing) return;
-          checkSession = true;
+          // The session may be gone: a 401 to this read brings the login page (see the router).
           add({ queryKey: ["projects", projectId] }, { queryKey: ["me"] });
         },
         onRevoked: (code) => {
           revoked = true;
-          void client.invalidateQueries({ queryKey: ["projects", projectId] });
-          void client.invalidateQueries({ queryKey: ["workspaces"] });
-          if (code === 4401) endSession();
+          void refreshQueries(client, { queryKey: ["projects", projectId] });
+          void refreshQueries(client, { queryKey: ["workspaces"] });
+          void refreshQueries(client, { queryKey: NOTIFICATIONS_KEY });
+          if (code !== 4401) return;
+          // Without the session the route guard runs again, and leads to the login page.
+          void client.resetQueries({ queryKey: ["me"] });
+          void router?.invalidate();
         },
         onDown,
       });

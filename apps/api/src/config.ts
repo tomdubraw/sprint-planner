@@ -12,6 +12,12 @@ const configSchema = z
     ATTACHMENT_MAX_BYTES: z.coerce.number().int().positive().default(26214400),
     // Durée maximale pour recevoir une requête entière : un envoi qui cesse d'émettre est coupé.
     REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
+    /** Âge de la plus ancienne notification en attente quand le récapitulatif part, en minutes. */
+    NOTIFICATION_DIGEST_MINUTES: z.coerce.number().int().min(1).max(720).default(15),
+    /** Récapitulatifs par personne et par heure, au plus. */
+    NOTIFICATION_MAX_PER_HOUR: z.coerce.number().int().min(1).max(60).default(4),
+    /** Débit total des récapitulatifs, par minute. */
+    NOTIFICATION_MAIL_PER_MINUTE: z.coerce.number().int().min(1).max(600).default(30),
     S3_ENDPOINT: z.string().min(1).optional(),
     S3_REGION: z.string().min(1).optional(),
     S3_BUCKET: z.string().min(1).optional(),

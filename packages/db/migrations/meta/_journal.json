@@ -127,6 +127,13 @@
       "when": 1798326869200,
       "tag": "0017_futuristic_vivisector",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798552973977,
+      "tag": "0018_loving_iron_patriot",
+      "breakpoints": true
     }
   ]
 }

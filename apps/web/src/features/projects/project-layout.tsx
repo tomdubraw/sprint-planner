@@ -93,10 +93,12 @@ function UrlTaskPanel({
   const { t } = useTranslation();
   const { closeTask } = useTaskParam();
   const task = useQuery(taskQuery(taskId));
-  // A task of another project is as unreachable from here as an unknown one.
+  // A task of another project is as unreachable from here as an unknown one, unless the cache is
+  // only late: the task may have moved here, which the read on its way will tell.
+  const elsewhere = task.data !== undefined && task.data.projectId !== projectId;
   const gone =
     (task.error instanceof ApiError && task.error.status === 404) ||
-    (task.data !== undefined && task.data.projectId !== projectId);
+    (elsewhere && task.fetchStatus === "idle");
   const notified = useRef(false);
   useEffect(() => {
     if (!gone || notified.current) return;
@@ -104,7 +106,7 @@ function UrlTaskPanel({
     toast.error(t("task.gone"));
     closeTask();
   }, [gone, closeTask, t]);
-  if (gone) return null;
+  if (gone || elsewhere) return null;
   return (
     <TaskPanel
       taskId={taskId}
@@ -169,7 +171,8 @@ export function ProjectLayout({ projectId }: { projectId: string }) {
       </div>
       {taskId && (
         <UrlTaskPanel
-          key={taskId}
+          // The project too: a task followed to its new project must be read again.
+          key={`${projectId}:${taskId}`}
           taskId={taskId}
           projectId={projectId}
           workspaceId={project.data.workspaceId}

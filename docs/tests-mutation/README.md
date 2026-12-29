@@ -91,6 +91,25 @@ Scores mesurés avec les seuls tests de chaque section : borne basse. Les mutant
 - **Trou connu** : `search/service.ts:216` (×2), le niveau `repeatable read` de « Mes tâches ». Le tester demanderait d'arrêter la requête entre ses deux lectures.
 - Autres survivants : tous dans [equivalents.md](equivalents.md), section plan 7.
 
+### Plan 8 (notifications)
+
+| Lot | Périmètre | Mutants | Détectés avant | Détectés après | Cible | Durée (avant / après) |
+|---|---|---|---|---|---|---|
+| `api-notifs` | `notifications/` hors e-mails (fichiers entiers), lignes modifiées des tâches, commentaires, sprints, invitations, accès | 279 | 254 (91,0 %) | 258 (92,5 %) | 90 % | 33 min / voir ci-dessous |
+| `api-digest` | `digest.ts` (fichier entier), lignes modifiées des e-mails, de l'envoi et de la configuration | 176 | 162 (92,0 %) | 167 (94,9 %) | 90 % | 16 min / voir ci-dessous |
+| | **Total API** | 455 | 416 (91,4 %) | 425 (93,4 %) | 90 % | |
+| `web-notifs` | requêtes, relecture après un changement, redirection après connexion, marquage par le panneau (fichiers entiers), lignes modifiées du temps réel et des noms de membres | 170 | 141 (82,9 %) | 155 (91,2 %) | 80 % | 14 min / voir ci-dessous |
+| `api-notifs-fixes` | lignes modifiées par les correctifs de relecture : e-mails, commentaires, accès d'un membre | 110 | 96 (87,3 %) | 101 (91,8 %) | 90 % | 11 min / rejeu à la main |
+| `web-notifs-fixes` | idem : session expirée, récapitulatif de sprint, temps réel, cloche | 97 | 81 (83,5 %) | 86 (88,7 %) | 80 % | 7 min / rejeu à la main |
+
+- Lots `*-fixes` : sept mutants rejoués à la main, tous détectés ; trois autres, sur les mêmes conditions (`router.tsx:268` ×2, `comments/service.ts:58`), en sont déduits. `comments/service.ts:58` était déjà couvert par les tests des notifications, absents du lot.
+- « Après » se déduit : seules les lignes visées par les tests ajoutés ont été remesurées (9 min pour les trois lots). `refresh-queries.ts:12` (×3) et `:16` (×2), `mails.ts:93` et `use-read-task-notifications.ts:39`, tués par des tests ajoutés après cette remesure, ont été rejoués à la main.
+- `api-notifs` n'incluait pas les tests de l'historique : `tasks/service.ts:823`, `:829` et `:833` (×2) sont tués par eux.
+- `web-notifs` n'incluait pas `use-member-name.test.tsx` : `use-member-name.ts:21` (×2) et `:23` sont tués par lui (rejoués à la main).
+- `redirect-target.ts:11` (origine) survit au lot « après », qui n'inclut pas toute la connexion ; la première mesure le détectait : compté détecté.
+- **Trous connus**, sans test : `digest.ts:120` (accès retiré entre deux lectures qui se suivent), le contenu des lignes de journal, et le retrait d'un écouteur côté web, sans effet visible (voir [equivalents.md](equivalents.md)).
+- Autres survivants : tous dans [equivalents.md](equivalents.md), section plan 8.
+
 Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte ; D1 et D2 corrigés).
 
 ## Méthode
@@ -111,4 +130,4 @@ Stryker mute les sources **en place** pendant une mesure. Ne jamais lancer `run-
 
 ## Reprise
 
-Plans 1, 3, 4, 5 et 6 terminés côté mutation. Pour une branche suivante : lots limités aux lignes modifiées (point 6 de la méthode), nouveau tag.
+Plans 1, 3, 4, 5, 6, 7 (lot A) et 8 terminés côté mutation. Pour une branche suivante : lots limités aux lignes modifiées (point 6 de la méthode), nouveau tag.

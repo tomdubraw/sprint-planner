@@ -3,7 +3,7 @@ import { LogOutIcon } from "@animateicons/react/lucide/log-out-icon";
 import { SunMoonIcon } from "@animateicons/react/lucide/sun-moon-icon";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ShieldIcon } from "lucide-react";
+import { BellIcon, ShieldIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import {
@@ -82,7 +82,7 @@ export function LanguageMenu() {
   );
 }
 
-export function UserMenu() {
+export function UserMenu({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -117,12 +117,18 @@ export function UserMenu() {
         <DropdownMenuSeparator />
         {me.data?.isSuperAdmin && (
           <DropdownMenuItem asChild>
-            <Link to="/admin">
+            <Link to="/admin" onClick={onNavigate}>
               <ShieldIcon size={16} />
               {t("shell.administration")}
             </Link>
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem asChild>
+          <Link to="/settings/notifications" onClick={onNavigate}>
+            <BellIcon size={16} />
+            {t("notifications.preferences")}
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void handleSignOut()} {...triggerProps}>
           <LogOutIcon ref={ref} size={16} />
           {t("header.signOut")}

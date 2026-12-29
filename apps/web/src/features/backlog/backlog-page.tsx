@@ -12,8 +12,9 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ChevronRight, CornerLeftUpIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -83,12 +84,37 @@ function nestSubtasks<T extends { taskId: string; parentTaskId: string | null }>
     ]);
 }
 
-function ClosedSprint({ id, name, projectKey }: { id: string; name: string; projectKey: string }) {
+function ClosedSprint({
+  id,
+  name,
+  projectKey,
+  requested,
+}: {
+  id: string;
+  name: string;
+  projectKey: string;
+  /** Named by `?sprintId=`: its recap opens. */
+  requested: boolean;
+}) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const navigate = useNavigate();
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!requested) return;
+    setOpen(true);
+    // The closed sprints are at the bottom of the page.
+    row.current?.scrollIntoView();
+    // Answered: asking again for the same sprint must change the URL to open it again.
+    void navigate({
+      to: ".",
+      replace: true,
+      search: (prev: object) => ({ ...prev, sprintId: undefined }),
+    });
+  }, [requested, navigate]);
   const detail = useQuery({ ...sprintQuery(id), enabled: open });
   return (
-    <li className="rounded-md border bg-card text-card-foreground">
+    <li ref={row} className="rounded-md border bg-card text-card-foreground">
       <button
         type="button"
         className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-sm font-medium"
@@ -173,6 +199,10 @@ export function BacklogPage({ projectId }: { projectId: string }) {
   const [creating, setCreating] = useState(false);
   const [newTask, setNewTask] = useSearchFlag("newTask");
   const [closedOpen, setClosedOpen] = useState(false);
+  const { sprintId } = useSearch({ strict: false });
+  useEffect(() => {
+    if (sprintId) setClosedOpen(true);
+  }, [sprintId]);
   const collapsed = useCollapsed(projectId);
   const { ref: sprintIconRef, triggerProps: sprintIconProps } = useIconHover();
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -500,7 +530,13 @@ export function BacklogPage({ projectId }: { projectId: string }) {
           {closedOpen && (
             <ul className="flex flex-col gap-2">
               {data.closedSprints.map((s) => (
-                <ClosedSprint key={s.id} id={s.id} name={s.name} projectKey={project.data.key} />
+                <ClosedSprint
+                  key={s.id}
+                  id={s.id}
+                  name={s.name}
+                  projectKey={project.data.key}
+                  requested={s.id === sprintId}
+                />
               ))}
             </ul>
           )}

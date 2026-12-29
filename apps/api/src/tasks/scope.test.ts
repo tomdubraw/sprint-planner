@@ -172,12 +172,15 @@ describe("task writes while the task changes projects", () => {
 
   it("lets two comments of one project proceed together", async () => {
     const s = await setup();
+    const { id: otherId } = (
+      await call(root, "POST", `/api/projects/${s.web.id}/tasks`, { title: "other" })
+    ).json() as Id;
     const hold = await holdTx(ctx.db, (tx) =>
       tx.select().from(schema.project).where(eq(schema.project.id, s.web.id)).for("key share"),
     );
-    // Le verrou partagé d'un autre commentaire (projet, puis tâche) n'arrête pas celui-ci.
+    // Un commentaire en cours sur une autre tâche du projet (projet, puis tâche) n'arrête pas celui-ci.
     const other = await holdTx(ctx.db, (tx) =>
-      tx.select().from(schema.task).where(eq(schema.task.id, s.task.id)).for("share"),
+      tx.select().from(schema.task).where(eq(schema.task.id, otherId)).for("update"),
     );
     const res = await call(s.cookie, "POST", `/api/tasks/${s.task.id}/comments`, { body: "two" });
     expect(res.statusCode).toBe(201);

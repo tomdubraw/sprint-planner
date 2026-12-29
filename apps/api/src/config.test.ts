@@ -9,6 +9,22 @@ const base = {
   AUTH_SECRET: "x".repeat(32),
 };
 
+describe("notification configuration", () => {
+  it.each([
+    ["NOTIFICATION_DIGEST_MINUTES", 15, 720],
+    ["NOTIFICATION_MAX_PER_HOUR", 4, 60],
+    ["NOTIFICATION_MAIL_PER_MINUTE", 30, 600],
+  ] as const)("%s is %i by default, an integer from 1 to %i", (key, byDefault, max) => {
+    expect(loadConfig(base)[key]).toBe(byDefault);
+    for (const value of [1, max]) {
+      expect(loadConfig({ ...base, [key]: String(value) })[key]).toBe(value);
+    }
+    for (const value of ["0", String(max + 1), "-1", "2.5", "", "abc"]) {
+      expect(() => loadConfig({ ...base, [key]: value })).toThrow(new RegExp(key));
+    }
+  });
+});
+
 describe("storage configuration", () => {
   it("defaults to the disk driver", () => {
     const config = loadConfig(base);

@@ -1612,6 +1612,7 @@ export interface paths {
                             fieldValues: {
                                 [key: string]: string | number | boolean | string[];
                             };
+                            unreadUpTo: number | null;
                         };
                     };
                 };
@@ -1713,6 +1714,7 @@ export interface paths {
                             fieldValues: {
                                 [key: string]: string | number | boolean | string[];
                             };
+                            unreadUpTo: number | null;
                         };
                     };
                 };
@@ -2948,6 +2950,7 @@ export interface paths {
                             body: string;
                             createdAt: string;
                             editedAt: string | null;
+                            unread: boolean;
                         }[];
                     };
                 };
@@ -3752,6 +3755,248 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    before?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            items: {
+                                id: number;
+                                /** @enum {string} */
+                                type: "assigned" | "commented" | "status_changed" | "sprint_started" | "sprint_closed";
+                                createdAt: string;
+                                read: boolean;
+                                actor: {
+                                    name: string | null;
+                                    isSuperAdmin: boolean;
+                                };
+                                workspaceId: string;
+                                workspaceName: string;
+                                projectId: string;
+                                projectName: string;
+                                task: {
+                                    id: string;
+                                    key: string;
+                                    title: string;
+                                    projectId: string;
+                                } | null;
+                                sprint: {
+                                    id: string;
+                                    name: string;
+                                } | null;
+                                data: {
+                                    from?: string;
+                                    to?: string;
+                                };
+                            }[];
+                            nextBefore: number | null;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            count: number;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        id: number;
+                    } | {
+                        upTo: number;
+                    } | {
+                        taskId: string;
+                        upTo: number;
+                    } | {
+                        taskId: string;
+                        commentIds: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            email: boolean;
+                            types: {
+                                assigned: boolean;
+                                commented: boolean;
+                                status_changed: boolean;
+                                sprint_started: boolean;
+                                sprint_closed: boolean;
+                            };
+                            workspaces: {
+                                id: string;
+                                name: string;
+                                enabled: boolean;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        email: boolean;
+                        mutedTypes: ("assigned" | "commented" | "status_changed" | "sprint_started" | "sprint_closed")[];
+                        mutedWorkspaces: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            email: boolean;
+                            types: {
+                                assigned: boolean;
+                                commented: boolean;
+                                status_changed: boolean;
+                                sprint_started: boolean;
+                                sprint_closed: boolean;
+                            };
+                            workspaces: {
+                                id: string;
+                                name: string;
+                                enabled: boolean;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;

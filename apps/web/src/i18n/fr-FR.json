@@ -14,6 +14,38 @@
     "signOut": "Se déconnecter",
     "languageNotSaved": "Langue modifiée ici, mais non enregistrée dans votre profil."
   },
+  "notifications": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread_one": "Notifications, {{count}} non lue",
+    "bellUnread_other": "Notifications, {{count}} non lues",
+    "bellMany": "Notifications, plus de 99 non lues",
+    "markAll": "Tout marquer comme lu",
+    "markError": "Les notifications n'ont pas pu être marquées comme lues.",
+    "empty": "Aucune notification.",
+    "more": "Voir plus",
+    "preferences": "Préférences de notification",
+    "unread": "Non lue",
+    "assigned": "{{actor}} vous a assigné une tâche",
+    "commented": "{{actor}} a commenté une tâche",
+    "status_changed": "{{actor}} a changé le statut : {{from}} → {{to}}",
+    "sprint_started": "{{actor}} a démarré {{sprint}}",
+    "sprint_closed": "{{actor}} a terminé {{sprint}}",
+    "settings": {
+      "intro": "Ces réglages ne concernent que les e-mails : la cloche montre toujours tout.",
+      "email": "Recevoir les e-mails récapitulatifs",
+      "events": "Événements",
+      "types": {
+        "assigned": "Une tâche m'est assignée",
+        "commented": "Un commentaire sur une tâche que j'ai créée, commentée ou qui m'est assignée",
+        "status_changed": "Un nouveau statut pour une tâche que j'ai créée ou qui m'est assignée",
+        "sprint_started": "Un sprint démarre",
+        "sprint_closed": "Un sprint est terminé"
+      },
+      "workspaces": "Espaces",
+      "saveError": "Ce réglage n'a pas pu être enregistré. Il a été rétabli."
+    }
+  },
   "languages": {
     "fr-FR": "Français",
     "en-US": "English"

@@ -14,6 +14,38 @@
     "signOut": "Sign out",
     "languageNotSaved": "Language changed here, but not saved to your profile."
   },
+  "notifications": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread_one": "Notifications, {{count}} unread",
+    "bellUnread_other": "Notifications, {{count}} unread",
+    "bellMany": "Notifications, more than 99 unread",
+    "markAll": "Mark all as read",
+    "markError": "The notifications could not be marked as read.",
+    "empty": "No notifications.",
+    "more": "Show more",
+    "preferences": "Notification settings",
+    "unread": "Unread",
+    "assigned": "{{actor}} assigned a task to you",
+    "commented": "{{actor}} commented on a task",
+    "status_changed": "{{actor}} changed the status: {{from}} → {{to}}",
+    "sprint_started": "{{actor}} started {{sprint}}",
+    "sprint_closed": "{{actor}} completed {{sprint}}",
+    "settings": {
+      "intro": "These settings only concern e-mails: the bell always shows everything.",
+      "email": "Receive summary e-mails",
+      "events": "Events",
+      "types": {
+        "assigned": "A task is assigned to me",
+        "commented": "A comment on a task I created, commented on or am assigned to",
+        "status_changed": "A new status for a task I created or am assigned to",
+        "sprint_started": "A sprint starts",
+        "sprint_closed": "A sprint is completed"
+      },
+      "workspaces": "Workspaces",
+      "saveError": "This setting could not be saved. It has been restored."
+    }
+  },
   "languages": {
     "fr-FR": "Français",
     "en-US": "English"

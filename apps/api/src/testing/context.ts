@@ -4,22 +4,18 @@ import { join } from "node:path";
 import { getTestDb } from "@sp/db/testing";
 import { type AppDeps, buildApp } from "../app";
 import type { Storage } from "../attachments/storage";
-import type { Config } from "../config";
+import { type Config, loadConfig } from "../config";
 import { type Mailer, MemoryMailer } from "../mailer";
 
 export function testConfig(databaseUrl: string, storageDir = "./data/attachments"): Config {
-  return {
+  return loadConfig({
     DATABASE_URL: databaseUrl,
     APP_URL: "http://localhost:5173",
     API_URL: "http://localhost:3000",
     SMTP_URL: "smtp://localhost:1025",
     AUTH_SECRET: "test-secret-test-secret-test-secret",
-    STORAGE_DRIVER: "disk",
     STORAGE_DIR: storageDir,
-    ATTACHMENT_MAX_BYTES: 26214400,
-    REQUEST_TIMEOUT_MS: 600_000,
-    S3_FORCE_PATH_STYLE: false,
-  };
+  });
 }
 
 export type TestContext = Awaited<ReturnType<typeof createTestContext>>;

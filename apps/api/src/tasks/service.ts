@@ -8,6 +8,8 @@ import { badRequest, conflict, forbidden, notFound } from "../errors";
 import { type FieldValues, fieldValuesByTask } from "../fields/service";
 import { assertCan, canSeeProject, loadMembership, type Membership } from "../http/access";
 import { labelIdsByTask } from "../labels/service";
+import { lockRecipients, notify } from "../notifications/notify";
+import { unreadUpTo } from "../notifications/service";
 import { listTaskRelations, type RelationDto } from "../relations/service";
 import { isTaskDone, type Tx } from "./done";
 import { lockProjects, lockTaskInScope, lockTaskProjects } from "./locks";
@@ -190,9 +192,14 @@ export type TaskDetail = TaskDto & {
   labelIds: string[];
   relations: RelationDto[];
   fieldValues: FieldValues;
+  /** Plus récente notification non lue de l'appelant sur cette tâche, hors commentaires. */
+  unreadUpTo: number | null;
 };
 
-async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> {
+export async function getTaskDetail(db: Db, m: Membership, taskId: string): Promise<TaskDetail> {
+  // Avant la tâche : tout changement que cet id annonce figure alors dans la réponse.
+  const upTo = await unreadUpTo(db, m.userId, taskId);
+  const t = await loadVisibleTask(db, m, taskId);
   const key = await projectKey(db, t.projectId);
   const [parent, subtasks, columns, labels, relations, fieldValues] = await Promise.all([
     t.parentId === null ? null : loadTask(db, t.parentId),
@@ -217,11 +224,8 @@ async function toDetail(db: Db, m: Membership, t: TaskRow): Promise<TaskDetail> 
     labelIds: labels.get(t.id) ?? [],
     relations,
     fieldValues: fieldValues.get(t.id) ?? {},
+    unreadUpTo: upTo,
   };
-}
-
-export async function getTaskDetail(db: Db, m: Membership, taskId: string): Promise<TaskDetail> {
-  return toDetail(db, m, await loadVisibleTask(db, m, taskId));
 }
 
 export async function getTaskDetailByNumber(
@@ -231,11 +235,11 @@ export async function getTaskDetailByNumber(
   number: number,
 ): Promise<TaskDetail> {
   const [t] = await db
-    .select()
+    .select({ id: schema.task.id })
     .from(schema.task)
     .where(and(eq(schema.task.projectId, projectId), eq(schema.task.number, number)));
   if (!t) throw notFound("Task not found");
-  return toDetail(db, m, t);
+  return getTaskDetail(db, m, t.id);
 }
 
 export async function createSubtask(
@@ -253,7 +257,15 @@ export async function createSubtask(
     await lockProjects(tx, [first.projectId]);
     const parent = await loadTask(tx, parentId);
     if (parent.projectId !== first.projectId) throw notFound("Task not found");
-    if (assigneeId) await assertAssignable(tx, assigneeId, m.workspaceId, parent.projectId);
+    let recipients: string[] = [];
+    if (assigneeId) {
+      recipients = await lockRecipients(tx, {
+        actorId: m.userId,
+        projectId: parent.projectId,
+        candidates: [assigneeId],
+      });
+      await assertAssignable(tx, assigneeId, m.workspaceId, parent.projectId);
+    }
     if (parent.parentId !== null) throw badRequest("A subtask cannot have subtasks");
     // Le sprint de la parente a pu changer depuis la première lecture.
     assertCan(actor, parent.sprintId ? "task.create_sprint" : "task.create_backlog");
@@ -288,6 +300,11 @@ export async function createSubtask(
         data: { id: row.id, key: `${key}-${number}` },
       },
     ]);
+    await notify(
+      tx,
+      { type: "assigned", actorId: m.userId, projectId: row.projectId, taskId: row.id },
+      recipients,
+    );
     return toDto(row, key);
   });
 }
@@ -329,7 +346,15 @@ export async function createTask(
       authorize(actor);
     }
     await lockProjects(tx, [project.id]);
-    if (assigneeId) await assertAssignable(tx, assigneeId, project.workspaceId, project.id);
+    let recipients: string[] = [];
+    if (assigneeId) {
+      recipients = await lockRecipients(tx, {
+        actorId: m.userId,
+        projectId: project.id,
+        candidates: [assigneeId],
+      });
+      await assertAssignable(tx, assigneeId, project.workspaceId, project.id);
+    }
     if (sprintId) {
       const [sp] = await tx
         .select({ projectId: schema.sprint.projectId, status: schema.sprint.status })
@@ -359,6 +384,11 @@ export async function createTask(
       .returning();
     const row = created as TaskRow;
     await recordActivity(tx, [{ taskId: row.id, actorId: m.userId, type: "created", data: {} }]);
+    await notify(
+      tx,
+      { type: "assigned", actorId: m.userId, projectId: project.id, taskId: row.id },
+      recipients,
+    );
     return toDto(row, await projectKey(tx, project.id));
   });
 }
@@ -394,8 +424,16 @@ export async function updateTask(
     const before = await lockTaskInScope(tx, actor, taskId, "update");
     // La demande visait la tâche dans son projet d'avant l'attente.
     if (before.projectId !== task.projectId) throw conflict("Task changed projects; retry");
+    let recipients: string[] = [];
     if (assigneeId) {
       authorize(actor);
+      if (assigneeId !== before.assigneeId) {
+        recipients = await lockRecipients(tx, {
+          actorId: m.userId,
+          projectId: before.projectId,
+          candidates: [assigneeId],
+        });
+      }
       await assertAssignable(tx, assigneeId, m.workspaceId, before.projectId, before.assigneeId);
     }
     const descriptionChanged =
@@ -433,6 +471,11 @@ export async function updateTask(
       push({ field: "assignee", from: before.assigneeId, to: after.assigneeId });
     }
     await recordActivity(tx, changes);
+    await notify(
+      tx,
+      { type: "assigned", actorId: m.userId, projectId: after.projectId, taskId },
+      recipients,
+    );
     return toDto(after, await projectKey(tx, after.projectId));
   });
 }
@@ -759,6 +802,15 @@ export async function moveTaskBoard(
     const others = column.filter((t) => t.id !== taskId);
     // Le board n'affiche que les tâches du sprint de la tâche déplacée.
     const visible = others.filter((t) => t.sprintId === task.sprintId);
+    const statusChanged = task.columnId !== input.columnId;
+    // Avant `placeRank`, qui peut réécrire des rangs.
+    const recipients = statusChanged
+      ? await lockRecipients(tx, {
+          actorId: m.userId,
+          projectId: task.projectId,
+          candidates: [task.authorId, task.assigneeId].filter((id) => id !== null),
+        })
+      : [];
     const { rank, noop } = await placeRank(
       others,
       visible,
@@ -768,24 +820,29 @@ export async function moveTaskBoard(
       (id, r) => tx.update(schema.task).set({ boardRank: r }).where(eq(schema.task.id, id)),
     );
     const key = await projectKey(tx, task.projectId);
-    if (task.columnId === input.columnId && noop) return toDto(task, key);
+    if (!statusChanged && noop) return toDto(task, key);
     const [row] = await tx
       .update(schema.task)
       .set({ columnId: input.columnId, boardRank: rank })
       .where(eq(schema.task.id, taskId))
       .returning();
-    if (task.columnId !== input.columnId) {
+    if (statusChanged) {
+      const from = await columnRef(tx, task.columnId);
+      const to = await columnRef(tx, input.columnId);
       await recordActivity(tx, [
-        {
-          taskId,
-          actorId: m.userId,
-          type: "status_changed",
-          data: {
-            from: await columnRef(tx, task.columnId),
-            to: await columnRef(tx, input.columnId),
-          },
-        },
+        { taskId, actorId: m.userId, type: "status_changed", data: { from, to } },
       ]);
+      await notify(
+        tx,
+        {
+          type: "status_changed",
+          actorId: m.userId,
+          projectId: task.projectId,
+          taskId,
+          data: { from: from.name, to: to.name },
+        },
+        recipients,
+      );
     }
     return toDto(row as TaskRow, key);
   });

@@ -1,3 +1,5 @@
+import type { NotificationDto } from "./notifications/service";
+
 export const LOCALES = ["fr-FR", "en-US"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "fr-FR";
@@ -34,6 +36,78 @@ export function invitationMail(
     text: `Vous êtes invité(e) à rejoindre l'espace « ${ws} ».\n\nAccepter l'invitation : ${link}\n\nCe lien est valable 7 jours.`,
     html: `<p>Vous êtes invité(e) à rejoindre l'espace « ${escapeHtml(ws)} ».</p><p><a href="${link}">Accepter l'invitation</a></p><p>Ce lien est valable 7 jours.</p>`,
   };
+}
+
+const DIGEST_LINES = 50;
+
+const DIGEST_TEXTS = {
+  "fr-FR": {
+    subject: (n: number) => `Vos notifications Sprint Planner (${n})`,
+    member: "Un membre",
+    superAdmin: "Un administrateur",
+    assigned: "vous a assigné une tâche",
+    commented: "a commenté une tâche",
+    status_changed: "a changé le statut d'une tâche",
+    sprint_started: "a démarré un sprint",
+    sprint_closed: "a terminé un sprint",
+    colon: " : ",
+    more: (n: number) => (n === 1 ? "Et 1 autre." : `Et ${n} autres.`),
+    preferences: "Gérer mes préférences de notification",
+  },
+  "en-US": {
+    subject: (n: number) => `Your Sprint Planner notifications (${n})`,
+    member: "A member",
+    superAdmin: "An administrator",
+    assigned: "assigned you a task",
+    commented: "commented on a task",
+    status_changed: "changed the status of a task",
+    sprint_started: "started a sprint",
+    sprint_closed: "completed a sprint",
+    colon: ": ",
+    more: (n: number) => `And ${n} more.`,
+    preferences: "Manage my notification preferences",
+  },
+};
+
+/** Même destination que dans la cloche ; une tâche s'ouvre dans son projet actuel. */
+function notificationPath({ type, projectId, task, sprint }: NotificationDto) {
+  if (task) return `/p/${task.projectId}/backlog?taskId=${task.id}`;
+  if (type === "sprint_started") return `/p/${projectId}/board`;
+  return `/p/${projectId}/backlog?sprintId=${sprint?.id}`;
+}
+
+/** Récapitulatif groupé par projet, dans l'ordre reçu. Ne cite jamais le texte d'un commentaire. */
+export function digestMail(
+  locale: Locale,
+  { appUrl, items }: { appUrl: string; items: NotificationDto[] },
+): MailContent {
+  const t = DIGEST_TEXTS[locale];
+  const projects = new Map<string, { name: string; text: string[]; html: string[] }>();
+  for (const item of items.slice(0, DIGEST_LINES)) {
+    const { type, actor, data, task, sprint } = item;
+    const who = actor.name ?? (actor.isSuperAdmin ? t.superAdmin : t.member);
+    const change = type === "status_changed" ? ` (${data.from} → ${data.to})` : "";
+    const what = `${who} ${t[type]}${change}${t.colon}`;
+    const subject = task ? `${task.key} ${task.title}` : `${sprint?.name}`;
+    const link = `${appUrl}${notificationPath(item)}`;
+    const project = projects.get(item.projectId) ?? { name: item.projectName, text: [], html: [] };
+    projects.set(item.projectId, project);
+    project.text.push(`- ${what}${subject}\n  ${link}`);
+    project.html.push(`<li>${escapeHtml(what)}<a href="${link}">${escapeHtml(subject)}</a></li>`);
+  }
+  const text = [...projects.values()].map((p) => [p.name, ...p.text].join("\n"));
+  const html = [...projects.values()].map(
+    (p) => `<h2>${escapeHtml(p.name)}</h2><ul>${p.html.join("")}</ul>`,
+  );
+  if (items.length > DIGEST_LINES) {
+    const more = t.more(items.length - DIGEST_LINES);
+    text.push(more);
+    html.push(`<p>${more}</p>`);
+  }
+  const preferences = `${appUrl}/settings/notifications`;
+  text.push(`${t.preferences}${t.colon}${preferences}`);
+  html.push(`<p><a href="${preferences}">${t.preferences}</a></p>`);
+  return { subject: t.subject(items.length), text: text.join("\n\n"), html: html.join("") };
 }
 
 export function passwordResetMail(

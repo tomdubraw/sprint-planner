@@ -27,6 +27,7 @@ import { labelRoutes } from "./labels/routes";
 import { registerLive } from "./live/hooks";
 import { liveRoutes } from "./live/routes";
 import type { Mailer } from "./mailer";
+import { notificationRoutes } from "./notifications/routes";
 import { projectRoutes } from "./projects/routes";
 import { relationRoutes } from "./relations/routes";
 import { roleRoutes } from "./roles/routes";
@@ -176,6 +177,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(attachmentRoutes);
   await app.register(sprintRoutes);
   await app.register(viewRoutes);
+  await app.register(notificationRoutes);
   await app.register(liveRoutes);
 
   return app;

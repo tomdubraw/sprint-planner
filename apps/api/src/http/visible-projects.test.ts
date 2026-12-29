@@ -123,5 +123,22 @@ describe("visibleProjects and memberProjects", () => {
       ).map((r) => r.name);
     expect(await names(visibleProjects(userId))).toEqual(visible);
     expect(await names(memberProjects(userId))).toEqual(member);
+
+    // Même réponse pour une colonne de la requête : la condition lit aussi ces deux tables.
+    const { project, user, workspaceMember } = schema;
+    const byUser = await ctx.db
+      .select({ name: project.name })
+      .from(project)
+      .innerJoin(user, eq(user.id, userId))
+      .where(memberProjects(user.id))
+      .orderBy(project.name);
+    expect(byUser.map((r) => r.name)).toEqual(member);
+    const byMember = await ctx.db
+      .select({ name: project.name })
+      .from(project)
+      .innerJoin(workspaceMember, eq(workspaceMember.userId, userId))
+      .where(memberProjects(workspaceMember.userId))
+      .orderBy(project.name);
+    expect(byMember.map((r) => r.name)).toEqual(member);
   });
 });

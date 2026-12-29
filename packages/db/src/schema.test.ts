@@ -86,6 +86,43 @@ describe("schéma", () => {
     await expect(setActive(s2.id)).resolves.toBeDefined();
   });
 
+  it("refuse une notification sans tâche ni sprint, ou avec les deux", async () => {
+    const p = await seedProject("EEE");
+    const sprint = await seedSprint(p.id, 1);
+    const userId = createId();
+    await t.db
+      .insert(schema.user)
+      .values({ id: userId, name: "U", email: `${userId}@example.com` });
+    const [col] = await t.db
+      .insert(schema.column)
+      .values({ id: createId(), projectId: p.id, name: "Todo", position: 0 })
+      .returning();
+    const [task] = await t.db
+      .insert(schema.task)
+      .values({
+        id: createId(),
+        projectId: p.id,
+        number: 1,
+        title: "t",
+        columnId: must(col).id,
+        authorId: userId,
+        planRank: "a0",
+        boardRank: "a0",
+      })
+      .returning();
+    const add = (subject: { taskId?: string; sprintId?: string }) =>
+      t.db
+        .insert(schema.notification)
+        .values({ userId, actorId: userId, projectId: p.id, type: "assigned", ...subject });
+    const CHECK_VIOLATION = { cause: { code: "23514" } };
+    await expect(add({})).rejects.toMatchObject(CHECK_VIOLATION);
+    await expect(add({ taskId: must(task).id, sprintId: sprint.id })).rejects.toMatchObject(
+      CHECK_VIOLATION,
+    );
+    await expect(add({ taskId: must(task).id })).resolves.toBeDefined();
+    await expect(add({ sprintId: sprint.id })).resolves.toBeDefined();
+  });
+
   it("donne à un rôle sans grants un objet vide, pas un tableau", async () => {
     const [ws] = await t.db
       .insert(schema.workspace)

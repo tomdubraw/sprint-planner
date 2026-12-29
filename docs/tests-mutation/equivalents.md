@@ -201,3 +201,48 @@ Survivants des mesures `after`.
 | `apps/web/src/features/filters/match.ts:120` (×2) | `text !== ""` | Tout texte contient la chaîne vide |
 | `apps/web/src/features/filters/use-condition-field.ts:56` | `[]` → `["Stryker was here"]` | Cet élément n'a pas d'identifiant et ne peut pas correspondre |
 | `apps/web/src/features/filters/use-condition-field.ts:134` | `?.` → `.` | L'API n'accepte que des dates valides |
+
+## Plan 8 (notifications), 2026-12-29
+
+Survivants des mesures `p8`, après les tests ajoutés.
+
+| Mutant | Mutation | Pourquoi il est équivalent |
+|---|---|---|
+| `apps/api/src/notifications/routes.ts:51`, `:53`, `:65` (×2), `:91` (×2), `:105`, `apps/api/src/comments/routes.ts:34`, `:36` | Schémas de réponse → `{}` | Les services rendent exactement les champs du DTO ; seul le document OpenAPI change |
+| `apps/api/src/comments/service.ts:86`, `:87`, `apps/api/src/tasks/service.ts:811` (×2) | `filter((id) => id !== null)` retiré | `null` dans une liste `in (…)` ne désigne personne |
+| `apps/api/src/tasks/service.ts:813` | `[]` → `["Stryker was here"]` | Les destinataires ne servent que si le statut change |
+| `apps/api/src/notifications/service.ts:119`, `:142`, `digest.ts:169` | `?.` → `.` | Une page pleine a un dernier élément ; un agrégat et le verrou rendent toujours une ligne |
+| `apps/api/src/notifications/service.ts:125` | `select({})` | Seul le nombre de lignes est lu |
+| `apps/api/src/notifications/service.ts:168` | Sortie anticipée retirée | Une mise à jour sur une liste vide n'écrit rien |
+| `apps/api/src/notifications/settings.ts:49` | Texte de l'erreur → `""` | Texte technique, l'interface lit le code |
+| `apps/api/src/sprints/service.ts:248`, `:249` | `!== undefined` → `true` | Drizzle ignore les champs `undefined` |
+| `apps/api/src/notifications/digest.ts:59` | Relecture d'une personne → de toutes | Le contenu est relu pour la personne visée ; sans rien pour elle, rien ne part |
+| `apps/api/src/notifications/digest.ts:139` | `code === "EENVELOPE"` → `true` | Un refus à `RCPT TO` porte toujours ce code |
+| `apps/api/src/mails.ts:76`, `:91` | `?.` → `.` | Un événement sans tâche a toujours un sprint |
+| `apps/web/src/api/queries/notifications.ts:33` (×2), `:71` (×2) | Erreur non levée | Une lecture qui rend `undefined` est déjà une erreur pour React Query |
+| `apps/web/src/api/queries/notifications.ts:29`, `:40`, `:68` (×3) | Clés de requête | Elles restent distinctes et sous le même préfixe |
+| `apps/web/src/api/refresh-queries.ts:12` (×2), `:18` | `fetchStatus === "idle"`, `?.` | La relecture en trop est partagée avec celle en cours ; une requête en lecture a toujours une promesse |
+| `apps/web/src/features/notifications/use-read-task-notifications.ts:27` | `[]` → `["Stryker was here"]` | Cet élément n'est pas non lu |
+
+Correctifs de relecture (lots `*-fixes`, numéros de ligne après ces correctifs) :
+
+| Mutant | Mutation | Pourquoi il est équivalent |
+|---|---|---|
+| `apps/api/src/notifications/digest.ts:96` | `select({})` | Drizzle sélectionne toutes les colonnes |
+| `apps/api/src/notifications/digest.ts:117` (×2) | `?.` → `.`, `??` → `&&` | La ligne vient d'être créée ; l'ancienne date, déjà hors délai, ne retient rien |
+| `apps/api/src/notifications/digest.ts:137` | Code par défaut `""` → autre texte | Aucun des deux n'est dans la liste |
+| `apps/api/src/notifications/digest.ts:167` | `code === "EENVELOPE"` → `true` | Un refus à `RCPT TO` porte toujours ce code |
+| `apps/api/src/workspaces/service.ts:216` | `[]` → `["Stryker was here"]` | Verrouiller un projet inexistant ne verrouille rien |
+| `apps/web/src/router.tsx:266` | `type !== "error"` → `false` | Les autres actions n'ont pas d'erreur `ApiError` |
+| `apps/web/src/router.tsx:271` (×2) | `resetQueries` élargi | Le garde efface toutes les données juste après |
+| `apps/web/src/features/backlog/backlog-page.tsx:107` | `?.` → `.` | La ligne est montée quand l'effet s'exécute |
+
+Pas équivalents, laissés sans test : `digest.ts:109` et `:158` (déjà connus, ci-dessous) ; `router.tsx:270` (×3), une session relue pour rien depuis une page publique ; `backlog-page.tsx:109`, `:110`, `:112` (×2), la perte d'un autre paramètre d'adresse à l'ouverture d'un récapitulatif.
+
+Pas équivalents, laissés sans test :
+
+| Mutant | Mutation | Conséquence |
+|---|---|---|
+| `apps/api/src/notifications/digest.ts:120` | Garde retirée | Un e-mail vide si l'accès est retiré entre deux lectures qui se suivent |
+| `apps/api/src/notifications/digest.ts:133`, `:175` (×2) | Contenu du journal | Diagnostic moins précis |
+| `apps/web/src/features/notifications/use-read-task-notifications.ts:12` (×2) | Écouteur non retiré | Aucun effet visible après la fermeture du panneau |

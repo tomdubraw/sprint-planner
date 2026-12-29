@@ -117,7 +117,8 @@ export async function sprintRoutes(root: FastifyInstance) {
         response: { 200: sprintDto },
       },
     },
-    async (request) => startSprint(app.deps.db, request.params.sprintId, request.body),
+    async (request) =>
+      startSprint(app.deps.db, request.params.sprintId, request.body, request.user.id),
   );
 
   app.post(

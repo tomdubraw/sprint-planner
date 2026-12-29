@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useReadTaskNotifications } from "../notifications/use-read-task-notifications";
 import { ActivityList } from "./activity-list";
 import { Comments } from "./comments";
 
@@ -11,6 +12,7 @@ import { Comments } from "./comments";
 export function ActivityTabs({ taskId, workspaceId }: { taskId: string; workspaceId: string }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState("comments");
+  useReadTaskNotifications(taskId, tab === "comments");
   return (
     <Tabs value={tab} onValueChange={setTab} className="px-2">
       <TabsList aria-label={t("taskTabs.label")}>

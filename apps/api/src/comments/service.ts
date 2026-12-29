@@ -3,7 +3,9 @@ import { type Db, schema } from "@sp/db";
 import { and, asc, eq } from "drizzle-orm";
 import { recordActivity } from "../activity/service";
 import { notFound } from "../errors";
-import { assertCan, type Membership, superAdminIds } from "../http/access";
+import { assertCan, canSeeProject, type Membership, superAdminIds } from "../http/access";
+import { lockRecipients, notify } from "../notifications/notify";
+import { unreadComment } from "../notifications/service";
 import { lockTaskInScope } from "../tasks/locks";
 
 export const COMMENT_MAX_LENGTH = 20_000;
@@ -30,18 +32,36 @@ function toDto(row: typeof schema.comment.$inferSelect, superAdmins: Set<string>
   };
 }
 
-/** Du plus ancien au plus récent ; `seq` départage deux commentaires de la même milliseconde. */
-export async function listComments(db: Db, taskId: string): Promise<CommentDto[]> {
+/**
+ * Du plus ancien au plus récent ; `seq` départage deux commentaires de la même milliseconde.
+ * `unread` : l'appelant en est notifié et ne l'a pas encore lu. Le projet de la tâche est lu dans la
+ * même requête : elle a pu en changer depuis le contrôle de la route.
+ */
+export async function listComments(
+  db: Db,
+  m: Membership,
+  taskId: string,
+): Promise<(CommentDto & { unread: boolean })[]> {
   const rows = await db
-    .select()
-    .from(schema.comment)
-    .where(eq(schema.comment.taskId, taskId))
+    .select({
+      projectId: schema.task.projectId,
+      comment: schema.comment,
+      notificationId: schema.notification.id,
+    })
+    .from(schema.task)
+    .leftJoin(schema.comment, eq(schema.comment.taskId, schema.task.id))
+    .leftJoin(schema.notification, unreadComment(m.userId))
+    .where(eq(schema.task.id, taskId))
     .orderBy(asc(schema.comment.createdAt), asc(schema.comment.seq));
+  if (!rows[0] || !canSeeProject(m, rows[0].projectId)) throw notFound("Task not found");
+  const comments = rows.flatMap(({ comment, notificationId }) =>
+    comment ? [{ comment, unread: notificationId !== null }] : [],
+  );
   const superAdmins = await superAdminIds(
     db,
-    rows.map((r) => r.authorId),
+    comments.map((c) => c.comment.authorId),
   );
-  return rows.map((row) => toDto(row, superAdmins));
+  return comments.map(({ comment, unread }) => ({ ...toDto(comment, superAdmins), unread }));
 }
 
 /** Vue d'un seul commentaire. */
@@ -61,14 +81,36 @@ export async function createComment(
 ): Promise<CommentDto> {
   assertCan(m, "comment.create");
   return db.transaction(async (tx) => {
-    // Verrou partagé : la tâche ne peut pas être supprimée avant la fin de la transaction.
-    await lockTaskInScope(tx, m, taskId, "share");
+    // Exclusif : de deux premiers commentaires simultanés, le second doit voir l'auteur du premier.
+    const task = await lockTaskInScope(tx, m, taskId, "update");
+    const commenters = await tx
+      .selectDistinct({ id: schema.comment.authorId })
+      .from(schema.comment)
+      .where(eq(schema.comment.taskId, taskId));
+    const recipients = await lockRecipients(tx, {
+      actorId: m.userId,
+      projectId: task.projectId,
+      candidates: [task.authorId, task.assigneeId, ...commenters.map((c) => c.id)].filter(
+        (id) => id !== null,
+      ),
+    });
     const [row] = await tx
       .insert(schema.comment)
       .values({ id: createId(), taskId, authorId: m.userId, body })
       .returning();
     if (!row) throw new Error("comment insert returned no row");
     await recordActivity(tx, [{ taskId, actorId: m.userId, type: "comment_added", data: {} }]);
+    await notify(
+      tx,
+      {
+        type: "commented",
+        actorId: m.userId,
+        projectId: task.projectId,
+        taskId,
+        commentId: row.id,
+      },
+      recipients,
+    );
     return oneDto(tx, row);
   });
 }

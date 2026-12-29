@@ -376,6 +376,83 @@ describe("workspaces: members, ownership and messages", () => {
       expect(await linksOf(m?.id as string)).toStrictEqual([s.p1]);
     });
 
+    it("restricting access takes its project locks in the order of the ids, like task writers", async () => {
+      const s = await setup();
+      const [first, second] = [s.p1, s.p2].sort() as [string, string];
+      const columnId = createId();
+      await ctx.db
+        .insert(schema.column)
+        .values({ id: columnId, projectId: first, name: "c", position: 0 });
+      await ctx.db.insert(schema.task).values({
+        id: createId(),
+        projectId: first,
+        number: 1,
+        title: "t",
+        columnId,
+        authorId: s.users.owner.id,
+        assigneeId: s.users.reader.id,
+        planRank: "a",
+        boardRank: "a",
+      });
+      const hold = await holdTx(ctx.db, (tx) =>
+        tx.select().from(schema.project).where(eq(schema.project.id, first)).for("update"),
+      );
+      const pending = call(
+        s.cookies.admin,
+        "PATCH",
+        `/api/workspaces/${s.id}/members/${s.users.reader.id}`,
+        { projectAccess: { projectIds: [second] } },
+      );
+      await waitsForLock(ctx.db, pending);
+      // Holding `second` while waiting for `first` would deadlock with a relation between the two.
+      const free = await ctx.db
+        .select()
+        .from(schema.project)
+        .where(eq(schema.project.id, second))
+        .for("update", { skipLocked: true });
+      expect(free).toHaveLength(1);
+      // Nor the member's links: the deletion of a project takes the project, then its links.
+      const links = await ctx.db
+        .select()
+        .from(schema.workspaceMemberProject)
+        .where(eq(schema.workspaceMemberProject.projectId, s.p1))
+        .for("update", { skipLocked: true });
+      expect(links).toHaveLength(1);
+      await hold.finish();
+      expect((await pending).statusCode).toBe(204);
+      const m = await memberRow(s.id, s.users.reader.id);
+      expect(await linksOf(m?.id as string)).toStrictEqual([second]);
+    });
+
+    it("opening every project to a member leaves their tasks assigned", async () => {
+      const s = await setup();
+      const columnId = createId();
+      const taskId = createId();
+      await ctx.db
+        .insert(schema.column)
+        .values({ id: columnId, projectId: s.p1, name: "c", position: 0 });
+      await ctx.db.insert(schema.task).values({
+        id: taskId,
+        projectId: s.p1,
+        number: 1,
+        title: "t",
+        columnId,
+        authorId: s.users.owner.id,
+        assigneeId: s.users.reader.id,
+        planRank: "a",
+        boardRank: "a",
+      });
+      const res = await call(
+        s.cookies.admin,
+        "PATCH",
+        `/api/workspaces/${s.id}/members/${s.users.reader.id}`,
+        { projectAccess: "all" },
+      );
+      expect(res.statusCode).toBe(204);
+      const [task] = await ctx.db.select().from(schema.task).where(eq(schema.task.id, taskId));
+      expect(task?.assigneeId).toBe(s.users.reader.id);
+    });
+
     it("refuses a transfer whose actor stopped being the owner while it waited", async () => {
       const s = await setup();
       const hold = await holdTx(ctx.db, lockOf(s.id));

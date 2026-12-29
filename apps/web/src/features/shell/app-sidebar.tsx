@@ -181,7 +181,7 @@ export function AppSidebar({
           </SidebarLink>
         )}
         <div className="flex items-center gap-1">
-          <UserMenu />
+          <UserMenu onNavigate={onNavigate} />
           <ThemeMenu />
           <LanguageMenu />
         </div>

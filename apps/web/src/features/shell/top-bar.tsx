@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/breadcrumb";
 import { Button } from "@/components/ui/button";
 import { useIconHover } from "@/lib/use-icon-hover";
+import { Bell } from "../notifications/bell";
 import { workspacesQuery } from "../workspaces/queries";
 import { useCurrentWorkspaceId } from "./use-current-workspace";
 
@@ -41,6 +42,8 @@ function Crumbs() {
     trail.push({ key: "admin", label: t("shell.administration") });
   } else if (pathname === "/my-tasks") {
     trail.push({ key: "my-tasks", label: t("myTasks.title") });
+  } else if (pathname === "/settings/notifications") {
+    trail.push({ key: "notifications", label: t("notifications.preferences") });
   } else if (!workspaceId) {
     trail.push({ key: "root", label: t("workspaces.title") });
   }
@@ -61,16 +64,19 @@ function Crumbs() {
   }
 
   return (
-    <Breadcrumb>
+    // Long names are cut: they must not push the bell out of a small screen.
+    <Breadcrumb className="min-w-0">
       <BreadcrumbList className="flex-nowrap text-sm">
         {trail.map((item, index) => (
           <Fragment key={item.key}>
             {index > 0 && <BreadcrumbSeparator />}
-            <BreadcrumbItem>
+            <BreadcrumbItem className="min-w-0">
               {index === trail.length - 1 ? (
                 <BreadcrumbPage className="truncate">{item.label}</BreadcrumbPage>
               ) : (
-                <BreadcrumbLink asChild>{item.to}</BreadcrumbLink>
+                <BreadcrumbLink asChild className="truncate">
+                  {item.to}
+                </BreadcrumbLink>
               )}
             </BreadcrumbItem>
           </Fragment>
@@ -96,6 +102,7 @@ export function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         <PanelLeftIcon ref={ref} size={16} />
       </Button>
       <Crumbs />
+      <Bell />
     </header>
   );
 }

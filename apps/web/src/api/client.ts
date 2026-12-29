@@ -19,6 +19,12 @@ export class ApiError extends Error {
   }
 }
 
+/** `retry` of the reads: an ended session (401) or something out of reach (404) will not come back. */
+export function retryRead(count: number, error: Error): boolean {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 404)) return false;
+  return count < 3;
+}
+
 /** Reads `error.message` from the API's single error body shape. */
 export function errorDetail(body: unknown): string | undefined {
   const message = (body as { error?: { message?: unknown } } | undefined)?.error?.message;

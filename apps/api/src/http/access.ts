@@ -8,6 +8,7 @@ import {
   validateGrants,
 } from "@sp/permissions";
 import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
+import { type AnyPgColumn, alias } from "drizzle-orm/pg-core";
 import type { FastifyRequest } from "fastify";
 import { badRequest, forbidden, notFound } from "../errors";
 import { SAFE_METHODS, trackProject } from "../live/tracking";
@@ -131,25 +132,32 @@ export function canSeeProject(m: Membership, projectId: string): boolean {
   return m.projectAccess === "all" || m.projectAccess.projectIds.includes(projectId);
 }
 
-const isSuperAdmin = (userId: string) => sql`exists (
-  select 1 from ${schema.user}
-  where ${schema.user.id} = ${userId} and ${schema.user.isSuperAdmin}
+// Sans alias, ces tables masqueraient celle d'une colonne passée en `userId`, comparée alors à
+// elle-même : vrai pour tout le monde. `${table} ${alias}` : l'alias seul s'écrit sans sa table.
+const su = alias(schema.user, "su");
+const wm = alias(schema.workspaceMember, "wm");
+const wmp = alias(schema.workspaceMemberProject, "wmp");
+
+const isSuperAdmin = (userId: string | AnyPgColumn) => sql`exists (
+  select 1 from ${schema.user} ${su}
+  where ${su.id} = ${userId} and ${su.isSuperAdmin}
 )`;
 
 /**
  * Condition SQL sur `project` : visible, et `userId` est réellement membre de l'espace. Même règle
- * que `loadMembership` + `canSeeProject` avec un `memberId`.
+ * que `loadMembership` + `canSeeProject` avec un `memberId`. `project` est la table de la requête ;
+ * `userId`, une valeur ou une colonne de cette requête.
  */
-export const memberProjects = (userId: string): SQL => sql`exists (
-  select 1 from ${schema.workspaceMember}
-  where ${schema.workspaceMember.workspaceId} = ${schema.project.workspaceId}
-    and ${schema.workspaceMember.userId} = ${userId}
+export const memberProjects = (userId: string | AnyPgColumn): SQL => sql`exists (
+  select 1 from ${schema.workspaceMember} ${wm}
+  where ${wm.workspaceId} = ${schema.project.workspaceId}
+    and ${wm.userId} = ${userId}
     and (
-      ${schema.workspaceMember.projectAccess} = 'all'
+      ${wm.projectAccess} = 'all'
       or exists (
-        select 1 from ${schema.workspaceMemberProject}
-        where ${schema.workspaceMemberProject.memberId} = ${schema.workspaceMember.id}
-          and ${schema.workspaceMemberProject.projectId} = ${schema.project.id}
+        select 1 from ${schema.workspaceMemberProject} ${wmp}
+        where ${wmp.memberId} = ${wm.id}
+          and ${wmp.projectId} = ${schema.project.id}
       )
       or ${isSuperAdmin(userId)}
     )

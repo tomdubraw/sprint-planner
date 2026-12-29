@@ -319,6 +319,61 @@ describe("backlog page", () => {
     );
   });
 
+  it("opens the recap of ?sprintId=, on arrival and each time it is asked for", async () => {
+    setup("reader", true, [
+      http.get("/api/sprints/s0", () =>
+        HttpResponse.json({ ...sprint("s0", 0, "planned"), status: "closed", snapshot: [] }),
+      ),
+    ]);
+    const { router } = await renderApp("/p/p1/backlog?sprintId=s0");
+    expect(await screen.findByText(en.backlog.snapshotEmpty)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Sprint 0/ }));
+    await userEvent.click(
+      screen.getByRole("button", { name: en.backlog.closedSprints.replace("{{count}}", "1") }),
+    );
+    expect(screen.queryByText(en.backlog.snapshotEmpty)).not.toBeInTheDocument();
+    const ask = () =>
+      act(() =>
+        router.navigate({
+          to: "/p/$projectId/backlog",
+          params: { projectId: "p1" },
+          search: { sprintId: "s0" },
+        }),
+      );
+    await ask();
+    expect(await screen.findByText(en.backlog.snapshotEmpty)).toBeInTheDocument();
+    // One entry for the visit: with a second one, going back would open the recap again.
+    await waitFor(() => expect(router.state.location.search).toEqual({}));
+    expect(router.history.length).toBe(2);
+    await userEvent.click(screen.getByRole("button", { name: /Sprint 0/ }));
+    expect(screen.queryByText(en.backlog.snapshotEmpty)).not.toBeInTheDocument();
+    await ask();
+    expect(await screen.findByText(en.backlog.snapshotEmpty)).toBeInTheDocument();
+  });
+
+  it("opens the recap of ?sprintId= while the closed list is already open", async () => {
+    setup("reader", true, [
+      http.get("/api/sprints/s0", () =>
+        HttpResponse.json({ ...sprint("s0", 0, "planned"), status: "closed", snapshot: [] }),
+      ),
+    ]);
+    const { router } = await renderApp("/p/p1/backlog");
+    await userEvent.click(
+      await screen.findByRole("button", {
+        name: en.backlog.closedSprints.replace("{{count}}", "1"),
+      }),
+    );
+    expect(screen.queryByText(en.backlog.snapshotEmpty)).not.toBeInTheDocument();
+    await act(() =>
+      router.navigate({
+        to: "/p/$projectId/backlog",
+        params: { projectId: "p1" },
+        search: { sprintId: "s0" },
+      }),
+    );
+    expect(await screen.findByText(en.backlog.snapshotEmpty)).toBeInTheDocument();
+  });
+
   it("expands a closed sprint and shows its snapshot", async () => {
     setup("reader", true, [
       http.get("/api/sprints/s0", () =>

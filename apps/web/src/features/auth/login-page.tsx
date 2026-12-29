@@ -2,9 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { AuthCard } from "./auth-card";
+import { redirectTarget } from "./redirect-target";
 import { SignInForm } from "./sign-in-form";
 
-export function LoginPage({ reset = false }: { reset?: boolean }) {
+export function LoginPage({ reset = false, redirect }: { reset?: boolean; redirect?: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -20,7 +21,8 @@ export function LoginPage({ reset = false }: { reset?: boolean }) {
         forgotPasswordLink
         onSignedIn={async () => {
           queryClient.removeQueries();
-          await navigate({ to: "/" });
+          // `href`, not `to`: `to` would take the search as part of the path.
+          await navigate({ href: redirectTarget(redirect) });
         }}
       />
     </AuthCard>

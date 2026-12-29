@@ -26,6 +26,7 @@ const keys = {
   workspaces: ["workspaces"],
   members: ["workspaces", "w1", "members"],
   sidebarProjects: ["workspaces", "w1", "projects"],
+  notifications: ["notifications", "count"],
   me: ["me"],
 };
 const invalidated = () =>
@@ -52,18 +53,6 @@ function mount(active = false, strict = false, enabled = true) {
 }
 const signal = (message: unknown) => act(() => FakeWebSocket.last.receive(message));
 const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-/** The read of the session fails with a 401. */
-const sessionExpired = () =>
-  act(async () => {
-    await client
-      .fetchQuery({
-        queryKey: ["me"],
-        queryFn: () => Promise.reject(new ApiError(401)),
-        retry: false,
-      })
-      .catch(() => {});
-  });
-const sessionError = () => client.getQueryState(["me"])?.error;
 /** A write in flight, finished by the returned function. */
 function startWrite() {
   let finish = () => {};
@@ -99,14 +88,15 @@ describe("useLiveProject", () => {
       "activity",
       "otherComments",
       "sprint",
+      "notifications",
     ]);
   });
 
-  it("a task signal refreshes only that task's comments, attachments and activity", async () => {
+  it("a task signal refreshes only that task's comments, attachments and activity, and the bell", async () => {
     mount();
     await signal({ type: "task", taskId: "t1" });
     await tick(0);
-    expect(invalidated()).toEqual(["comments", "attachments", "activity"]);
+    expect(invalidated()).toEqual(["comments", "attachments", "activity", "notifications"]);
   });
 
   it("a workspace signal refreshes the workspaces, the project and the tasks", async () => {
@@ -124,6 +114,7 @@ describe("useLiveProject", () => {
       "workspaces",
       "members",
       "sidebarProjects",
+      "notifications",
     ]);
   });
 
@@ -140,8 +131,8 @@ describe("useLiveProject", () => {
     mount();
     for (let i = 0; i < 10; i++) await signal({ type: "project" });
     await tick(2000);
-    // The project's queries, the tasks and the sprints, once each.
-    expect(spy).toHaveBeenCalledTimes(3);
+    // The project's queries, the tasks, the sprints and the notifications, once each.
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 
   it("refreshes at most every 500 ms yet never starves under a steady flow of signals", async () => {
@@ -152,7 +143,7 @@ describe("useLiveProject", () => {
       await signal({ type: "project" });
       await tick(100);
     }
-    const flushes = spy.mock.calls.length / 3;
+    const flushes = spy.mock.calls.length / 4;
     expect(flushes).toBeGreaterThanOrEqual(3);
     expect(flushes).toBeLessThanOrEqual(5);
   });
@@ -166,9 +157,9 @@ describe("useLiveProject", () => {
     expect(spy).not.toHaveBeenCalled();
     await finish();
     await tick(0);
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
     await tick(5000);
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 
   it("holds the refresh during a drag, and the drop's write keeps holding it", async () => {
@@ -185,7 +176,7 @@ describe("useLiveProject", () => {
     expect(spy).not.toHaveBeenCalled();
     await finish();
     await tick(0);
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 
   it("holds the refresh while the tab is hidden, keeps the socket, and runs it once the tab shows again", async () => {
@@ -199,9 +190,9 @@ describe("useLiveProject", () => {
     visibility.mockReturnValue("visible");
     await act(async () => document.dispatchEvent(new Event("visibilitychange")));
     await tick(0);
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
     await tick(5000);
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
     visibility.mockRestore();
   });
 
@@ -227,10 +218,16 @@ describe("useLiveProject", () => {
     expect(invalidated()).toEqual(Object.keys(keys));
   });
 
-  it("on 4404 refreshes the project and workspaces at once and never retries", async () => {
+  it("on 4404 refreshes the project, workspaces and bell at once and never retries", async () => {
     mount();
     act(() => FakeWebSocket.last.drop(4404));
-    expect(invalidated()).toEqual(["board", "workspaces", "members", "sidebarProjects"]);
+    expect(invalidated()).toEqual([
+      "board",
+      "workspaces",
+      "members",
+      "sidebarProjects",
+      "notifications",
+    ]);
     // Only a lost session (4401) reloads the session.
     expect(client.getQueryData(keys.me)).toBe("data");
     await tick(120_000);
@@ -241,7 +238,13 @@ describe("useLiveProject", () => {
     mount();
     act(() => FakeWebSocket.last.drop(4401));
     expect(client.getQueryData(keys.me)).toBeUndefined();
-    expect(invalidated()).toEqual(["board", "workspaces", "members", "sidebarProjects"]);
+    expect(invalidated()).toEqual([
+      "board",
+      "workspaces",
+      "members",
+      "sidebarProjects",
+      "notifications",
+    ]);
   });
 
   it("leaving the page closes the socket, stops the retries and drops what was waiting", async () => {
@@ -394,29 +397,69 @@ describe("useLiveProject", () => {
     mount();
     await signal({ type: "project" });
     await tick(0);
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
     await signal({ type: "task", taskId: "t1" });
     await tick(1000);
-    expect(spy).toHaveBeenCalledTimes(6);
+    expect(spy).toHaveBeenCalledTimes(8);
   });
 
-  it("looks at the session after a refused attempt only, once", async () => {
+  /** Watches the comments of t1, whose reads each last `ms`; `reads.failing` makes them fail. */
+  function slowComments(ms: number) {
+    client.removeQueries({ queryKey: keys.comments });
+    const reads = { count: 0, failing: false };
+    const observer = new QueryObserver(client, {
+      queryKey: keys.comments,
+      retry: false,
+      staleTime: Number.POSITIVE_INFINITY,
+      queryFn: async () => {
+        const read = ++reads.count;
+        await new Promise((resolve) => setTimeout(resolve, ms));
+        if (reads.failing) throw new Error("down");
+        return `read ${read}`;
+      },
+    });
+    return { reads, stop: observer.subscribe(() => {}) };
+  }
+  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  it("signals received during the first load of a query have it read once more", async () => {
+    const { reads, stop } = slowComments(3_000);
     mount();
-    await sessionExpired();
-    // A plain signal does not read the session.
+    act(() => FakeWebSocket.last.open());
+    await signal({ type: "task", taskId: "t1" });
+    await later(1_000);
     await signal({ type: "project" });
-    await tick(1000);
-    expect(sessionError()).toBeInstanceOf(ApiError);
-    // A refused attempt does, once: the session is fine here.
-    await act(async () => client.resetQueries({ queryKey: keys.me }));
-    client.setQueryData(keys.me, "data");
-    act(() => FakeWebSocket.last.drop(1006));
-    await tick(0);
-    await act(async () => {});
-    await sessionExpired();
-    await signal({ type: "project" });
-    await tick(1000);
-    expect(sessionError()).toBeInstanceOf(ApiError);
+    await later(1_000);
+    // The first read is left to finish: it may have been answered before the change.
+    expect(reads.count).toBe(1);
+    await later(1_000);
+    expect(client.getQueryData(keys.comments)).toBe("read 1");
+    await later(3_000);
+    expect(client.getQueryData(keys.comments)).toBe("read 2");
+    await later(10_000);
+    expect(reads.count).toBe(2);
+    stop();
+  });
+
+  it("a first load that fails after a signal is tried once more, no more", async () => {
+    const { reads, stop } = slowComments(1_000);
+    reads.failing = true;
+    mount();
+    act(() => FakeWebSocket.last.open());
+    await signal({ type: "task", taskId: "t1" });
+    await later(20_000);
+    expect(reads.count).toBe(2);
+    stop();
+  });
+
+  it("a first load no signal concerns is read once", async () => {
+    const { reads, stop } = slowComments(1_000);
+    mount();
+    act(() => FakeWebSocket.last.open());
+    await signal({ type: "task", taskId: "t2" });
+    await later(20_000);
+    expect(reads.count).toBe(1);
+    stop();
   });
 
   it("a refused attempt does not need the session to have been read before", async () => {

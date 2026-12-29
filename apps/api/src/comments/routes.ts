@@ -31,9 +31,12 @@ export async function commentRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/comments",
     {
       preHandler: requireProject(),
-      schema: { params: taskParams, response: { 200: z.array(commentDto) } },
+      schema: {
+        params: taskParams,
+        response: { 200: z.array(commentDto.extend({ unread: z.boolean() })) },
+      },
     },
-    async (request) => listComments(app.deps.db, request.params.taskId),
+    async (request) => listComments(app.deps.db, request.membership, request.params.taskId),
   );
 
   app.post(
