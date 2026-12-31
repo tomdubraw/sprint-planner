@@ -51,10 +51,12 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
   const forgotPasswordRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/forgot-password",
-    validateSearch: (search: Record<string, unknown>): { email?: string } =>
-      typeof search.email === "string" && search.email !== "" ? { email: search.email } : {},
+    validateSearch: (search: Record<string, unknown>): { email?: string; redirect?: string } => ({
+      email: typeof search.email === "string" ? search.email : undefined,
+      redirect: typeof search.redirect === "string" ? search.redirect : undefined,
+    }),
     component: function ForgotPasswordRoute() {
-      return <ForgotPasswordPage email={forgotPasswordRoute.useSearch().email} />;
+      return <ForgotPasswordPage {...forgotPasswordRoute.useSearch()} />;
     },
   });
 

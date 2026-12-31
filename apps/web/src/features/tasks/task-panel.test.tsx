@@ -18,6 +18,51 @@ function caretAtEnd(box: HTMLElement) {
 const open = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
 
 describe("task panel", () => {
+  it("gives access to the notifications without closing the task", async () => {
+    setup("admin", [
+      http.get("/api/notifications", () => HttpResponse.json({ items: [], nextBefore: null })),
+    ]);
+    const { router } = await renderApp("/p/p1/backlog?taskId=t1");
+    await screen.findByLabelText(en.task.title);
+    // By role: the bell of the top bar, behind the panel, is hidden from it.
+    await userEvent.click(screen.getByRole("button", { name: en.notifications.bell }));
+    const list = await screen.findByRole("dialog", { name: en.notifications.title });
+    expect(await within(list).findByText(en.notifications.empty)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(list).not.toBeInTheDocument());
+    expect(screen.getByLabelText(en.task.title)).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ taskId: "t1" });
+  });
+
+  it("does not count the unread notifications again for its own bell", async () => {
+    setup("admin");
+    let counts = 0;
+    server.use(
+      http.get("/api/notifications/unread-count", () => {
+        counts += 1;
+        return HttpResponse.json({ count: 2 });
+      }),
+    );
+    const { router } = await renderApp("/p/p1/backlog");
+    const name = en.notifications.bellUnread_other.replace("{{count}}", "2");
+    await screen.findByRole("button", { name });
+    await router.navigate({ to: ".", search: { taskId: "t1" } });
+    const panel = within(await screen.findByRole("dialog", { name: en.task.panel }));
+    expect(await panel.findByRole("button", { name })).toBeInTheDocument();
+    // Long enough for a request sent on mount to arrive.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(counts).toBe(1);
+  });
+
+  it("has no bell while the task loads: its list would close once the task is there", async () => {
+    setup("admin");
+    server.use(http.get("/api/tasks/t1", () => new Promise<never>(() => {})));
+    await renderApp("/p/p1/backlog?taskId=t1");
+    const panel = within(await screen.findByRole("dialog", { name: en.task.panel }));
+    expect(await panel.findByText(en.common.loading)).toBeInTheDocument();
+    expect(panel.queryByRole("button", { name: en.notifications.bell })).not.toBeInTheDocument();
+  });
+
   it("shows the labels property with the task's labels in the sidebar", async () => {
     setup(
       "admin",

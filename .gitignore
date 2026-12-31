@@ -3,6 +3,8 @@ node_modules
 dist
 .env
 coverage
+apps/e2e/test-results/
+apps/e2e/playwright-report/
 .stryker-tmp*
 stryker.batch-*
 vitest.batch-*

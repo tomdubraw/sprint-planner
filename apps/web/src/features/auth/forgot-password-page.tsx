@@ -4,8 +4,15 @@ import { useTranslation } from "react-i18next";
 import { ErrorText, Field, SubmitButton } from "../../components/field";
 import { AuthCard } from "./auth-card";
 import { requestPasswordReset } from "./auth-client";
+import { keepResetRedirect } from "./redirect-target";
 
-export function ForgotPasswordPage({ email: initialEmail = "" }: { email?: string }) {
+export function ForgotPasswordPage({
+  email: initialEmail = "",
+  redirect,
+}: {
+  email?: string;
+  redirect?: string;
+}) {
   const { t } = useTranslation();
   const [email, setEmail] = useState(initialEmail);
   const [sent, setSent] = useState(false);
@@ -22,8 +29,11 @@ export function ForgotPasswordPage({ email: initialEmail = "" }: { email?: strin
     setError(null);
     try {
       const result = await requestPasswordReset(email.trim());
-      if (result === "sent") setSent(true);
-      else setError(t("auth.forgot.invalidEmail"));
+      if (result === "sent") {
+        // First: the e-mail has left, even if the storage is full.
+        setSent(true);
+        if (redirect) keepResetRedirect(email, redirect);
+      } else setError(t("auth.forgot.invalidEmail"));
     } catch {
       setError(t("common.error"));
     } finally {
@@ -54,6 +64,7 @@ export function ForgotPasswordPage({ email: initialEmail = "" }: { email?: strin
       )}
       <Link
         to="/login"
+        search={{ redirect }}
         className="self-center text-sm text-muted-foreground underline-offset-4 hover:underline"
       >
         {t("auth.forgot.back")}

@@ -397,10 +397,17 @@ export async function updateMember(
       await tx
         .delete(schema.workspaceMemberProject)
         .where(eq(schema.workspaceMemberProject.memberId, target.id));
-      if (projectIds?.length) {
+      // Relus sous leur verrou : un projet supprimé depuis n'a plus de lien à recevoir.
+      const projects = projectIds?.length
+        ? await tx
+            .select({ id: schema.project.id })
+            .from(schema.project)
+            .where(inArray(schema.project.id, projectIds))
+        : [];
+      if (projects.length > 0) {
         await tx
           .insert(schema.workspaceMemberProject)
-          .values(projectIds.map((projectId) => ({ memberId: target.id, projectId })));
+          .values(projects.map((p) => ({ memberId: target.id, projectId: p.id })));
       }
     }
   });

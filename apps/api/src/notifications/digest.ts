@@ -36,19 +36,27 @@ export type DigestDeps = {
 const minutesAgo = (minutes: number) => sql`now() - make_interval(secs => ${minutes * 60})`;
 
 /**
- * Personnes à qui écrire maintenant, la plus ancienne attente d'abord, avec les ids de tout ce qui
- * attend : ni lu, ni envoyé, moins de 24 h, encore lisible, et voulu par e-mail. `userId` : elle seule.
+ * Personnes à qui écrire maintenant, la plus ancienne attente d'abord : quelque chose attend, ni lu,
+ * ni envoyé, moins de 24 h, encore lisible, et voulu par e-mail. `userId` : elle seule, avec les ids
+ * de tout ce qui attend, et dans `due` ceux qui attendent depuis assez longtemps pour déclencher
+ * l'envoi. Sans lui ces listes sont vides : il peut y avoir des dizaines de milliers d'ids.
  */
 function duePeople(db: Pick<DbConnection, "select">, config: DigestConfig, userId?: string) {
   const digestMinutes = config.NOTIFICATION_DIGEST_MINUTES;
   const restMinutes = Math.max(digestMinutes, 60 / config.NOTIFICATION_MAX_PER_HOUR);
   const oldest = sql`min(${notification.createdAt})`;
+  const oldEnough = lte(notification.createdAt, minutesAgo(digestMinutes));
+  const none = sql<number[]>`'[]'::json`;
   return db
     .select({
       id: user.id,
       email: user.email,
       locale: user.locale,
-      waiting: sql<number[]>`json_agg(${notification.id})`,
+      waiting: userId === undefined ? none : sql<number[]>`json_agg(${notification.id})`,
+      due:
+        userId === undefined
+          ? none
+          : sql<number[]>`json_agg(${notification.id}) filter (where ${oldEnough})`,
     })
     .from(notification)
     .innerJoin(user, eq(user.id, notification.userId))
@@ -100,13 +108,15 @@ async function claimDigest(db: DbConnection, config: DigestConfig, userId: strin
     const [person] = await duePeople(tx, config, userId);
     if (!person) return null;
     const { waiting } = person;
+    const due = new Set(person.due);
     const items = await describeNotifications(
       tx,
       userId,
       and(notificationIn(waiting), isNull(notification.readAt)),
       waiting.length,
     );
-    if (items.length === 0) return null;
+    // Lues entre les deux requêtes, celles qui déclenchaient l'envoi laissent attendre les autres.
+    if (!items.some((item) => due.has(item.id))) return null;
     // La fin de l'envoi au plus tard : si rien ne peut plus la noter, le délai part de là. L'heure
     // réelle, `now()` datant d'avant l'attente du verrou.
     const sendEnd = sql`clock_timestamp() + make_interval(secs => ${SEND_DEADLINE_MS / 1000})`;

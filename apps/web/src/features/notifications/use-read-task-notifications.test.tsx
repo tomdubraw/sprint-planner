@@ -106,7 +106,9 @@ describe("notifications of the task shown", () => {
     expect(api.marks).toContainEqual({ taskId: "t1", upTo: 5 });
     expect(api.marks).toContainEqual({ taskId: "t1", commentIds: ["c1"] });
     expect(
-      await screen.findByLabelText(en.notifications.bellUnread_one.replace("{{count}}", "1")),
+      await screen.findByRole("button", {
+        name: en.notifications.bellUnread_one.replace("{{count}}", "1"),
+      }),
     ).toBeInTheDocument();
   });
 
@@ -150,7 +152,9 @@ describe("notifications of the task shown", () => {
     );
     await signal(api);
     expect(
-      await screen.findByLabelText(en.notifications.bellUnread_one.replace("{{count}}", "1")),
+      await screen.findByRole("button", {
+        name: en.notifications.bellUnread_one.replace("{{count}}", "1"),
+      }),
     ).toBeInTheDocument();
     expect(api.marks).toEqual([]);
   });

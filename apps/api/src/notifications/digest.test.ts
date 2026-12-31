@@ -2,6 +2,7 @@ import { schema } from "@sp/db";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestContext, type TestContext } from "../testing/context";
+import { holdTx, waitsForLock } from "../testing/tx-hold";
 import { digestHarness, recordingMailer } from "./digest-helpers";
 import {
   type NotificationFixtures,
@@ -69,6 +70,30 @@ describe("notification digests", () => {
     expect(others).toEqual([]);
     expect(mail?.text).toContain("Ancienne");
     expect(mail?.text).toContain("Récente");
+  });
+
+  it("does not send the recent ones early when the oldest is read while the e-mail is prepared", async () => {
+    const old = await assign(f.ann, "Ancienne");
+    await d.elapse(14);
+    await assign(f.ann, "Récente");
+    await d.elapse(1);
+    // Le contenu lit les sprints, le choix des personnes non : la passe attend entre les deux.
+    const hold = await holdTx(ctx.db, (tx) =>
+      tx.execute(sql`lock table sprint in access exclusive mode`),
+    );
+    const pending = d.pass();
+    await waitsForLock(ctx.db, pending);
+    await hold.finish((tx) =>
+      tx
+        .update(schema.notification)
+        .set({ readAt: sql`now()` })
+        .where(eq(schema.notification.taskId, old.id)),
+    );
+    expect(await pending).toEqual([]);
+    await d.elapse(14);
+    const [mail] = await d.pass();
+    expect(mail?.text).toContain("Récente");
+    expect(mail?.text).not.toContain("Ancienne");
   });
 
   it.each<[string, () => Promise<unknown>]>([

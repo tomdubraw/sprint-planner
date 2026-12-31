@@ -96,11 +96,12 @@ function NotificationPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Notifications of every workspace, in the top bar. */
+/** Notifications of every workspace, in the top bar and in the task panel that covers it. */
 export function Bell() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const count = useQuery(notificationCountQuery).data ?? 0;
+  // Read once for both bells: the one of the task panel shows what the top bar keeps fresh.
+  const count = useQuery({ ...notificationCountQuery, refetchOnMount: false }).data ?? 0;
   const { ref, triggerProps } = useIconHover();
   const label =
     count > 99
@@ -114,7 +115,7 @@ export function Bell() {
         <Button
           variant="ghost"
           size="icon"
-          className="relative ml-auto size-8"
+          className="relative size-8"
           aria-label={label}
           {...triggerProps}
         >

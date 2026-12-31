@@ -102,7 +102,9 @@ export function TopBar({ onToggleSidebar }: { onToggleSidebar: () => void }) {
         <PanelLeftIcon ref={ref} size={16} />
       </Button>
       <Crumbs />
-      <Bell />
+      <div className="ml-auto">
+        <Bell />
+      </div>
     </header>
   );
 }

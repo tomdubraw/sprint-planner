@@ -14,7 +14,7 @@ const app = await buildApp({
 });
 // Le port d'API_URL, sauf PORT explicite : un seul réglage suffit pour changer de port (le proxy du web le lit aussi).
 const port = Number(process.env.PORT ?? (new URL(config.API_URL).port || 3000));
-await app.listen({ port, host: "0.0.0.0" });
+await app.listen({ port, host: process.env.LISTEN_HOST ?? "0.0.0.0" });
 // Fichiers laissés par une suppression dont la purge n'a pas abouti (arrêt, stockage indisponible).
 // Sans l'attendre : un stockage muet retiendrait les récapitulatifs. Ne rejette jamais.
 void purgeStorageGarbage(app.deps.db, app.deps.storage, app.log);

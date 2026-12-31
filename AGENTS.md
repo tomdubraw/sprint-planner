@@ -8,6 +8,7 @@ Monorepo pnpm :
 
 - `apps/api` : API Fastify. Chaque domaine (`workspaces/`, `invitations/`, `projects/`, `tasks/`, `sprints/`, `views/`) sépare `routes.ts` (validation Zod, HTTP) et `service.ts` (règles métier). Les contrôles d'accès communs sont dans `http/access.ts`.
 - `apps/web` : React + Vite, TanStack Router/Query, client typé `openapi-fetch` généré depuis l'API (`src/api/openapi.json`, `src/api/schema.d.ts`).
+- `apps/e2e` : tests Playwright de bout en bout. `stack.ts` démarre base, Mailpit, API et front ; `app.ts` porte les fixtures (`space` : un espace neuf par test) et les textes attendus, lus dans l'i18n du front.
 - `packages/db` : schéma Drizzle, migrations, harnais Testcontainers.
 - `packages/permissions` : rôles, permissions et `can()`, partagés entre l'API et le front.
 
@@ -22,6 +23,8 @@ Monorepo pnpm :
 | Lint                                                   | `pnpm run lint` (Biome)                                                                             |
 | Typecheck                                              | `pnpm typecheck`                                                                                    |
 | Tests                                                  | `pnpm -r test` (Docker requis : les tests d'API tournent sur un vrai PostgreSQL via Testcontainers) |
+| Tests e2e (Playwright)                                 | `pnpm --filter @sp/e2e e2e` (Docker requis ; pile neuve et jetable sur des ports à part)            |
+| Navigateur des tests e2e, une fois par poste           | `pnpm --filter @sp/e2e exec playwright install --with-deps chromium`                                |
 | Types du front après un changement de schéma de route  | `pnpm api:types`                                                                                    |
 
 ## Règles

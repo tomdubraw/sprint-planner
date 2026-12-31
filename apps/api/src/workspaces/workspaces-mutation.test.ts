@@ -424,6 +424,25 @@ describe("workspaces: members, ownership and messages", () => {
       expect(await linksOf(m?.id as string)).toStrictEqual([second]);
     });
 
+    it("gives access to the projects left when one is deleted meanwhile", async () => {
+      const s = await setup();
+      const hold = await holdTx(ctx.db, (tx) =>
+        tx.delete(schema.project).where(eq(schema.project.id, s.p2)),
+      );
+      const pending = call(
+        s.cookies.admin,
+        "PATCH",
+        `/api/workspaces/${s.id}/members/${s.users.reader.id}`,
+        { projectAccess: { projectIds: [s.p1, s.p2] } },
+      );
+      await waitsForLock(ctx.db, pending);
+      await hold.finish();
+      expect((await pending).statusCode).toBe(204);
+      const m = await memberRow(s.id, s.users.reader.id);
+      expect(m?.projectAccess).toBe("selected");
+      expect(await linksOf(m?.id as string)).toStrictEqual([s.p1]);
+    });
+
     it("opening every project to a member leaves their tasks assigned", async () => {
       const s = await setup();
       const columnId = createId();

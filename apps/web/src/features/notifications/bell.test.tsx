@@ -132,6 +132,16 @@ describe("bell", () => {
     expect(await bell(en.notifications.bellMany)).toHaveTextContent("99+");
   });
 
+  it("counts again on opening: what has just arrived can be marked as read", async () => {
+    const { api, open } = serve([item(1)]);
+    await open();
+    await bell(unread(1));
+    api.items = [item(2), item(1)];
+    const list = await openPanel(unread(1));
+    expect(await list.findByRole("button", { name: en.notifications.markAll })).toBeVisible();
+    expect(await bell(unread(2))).toHaveTextContent("2");
+  });
+
   it("says who did what, where and when, and what is unread", async () => {
     await serve([
       item(5, { type: "assigned" }),

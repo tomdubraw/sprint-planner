@@ -1,6 +1,5 @@
 import { PlusIcon } from "@animateicons/react/lucide/plus-icon";
 import {
-  closestCorners,
   DndContext,
   type DragEndEvent,
   type DragMoveEvent,
@@ -51,6 +50,7 @@ import { useSearchFlag } from "../shell/use-search-flag";
 import { heldBackParents } from "../tasks/subtasks";
 import { TaskFilters } from "../tasks/task-filters";
 import { useTaskParam } from "../tasks/use-task-param";
+import { createBacklogCollision } from "./backlog-collision";
 import { BacklogSection } from "./backlog-section";
 import { CloseSprintDialog } from "./close-sprint-dialog";
 import { resolveDrop, sectionDropId } from "./drop-target";
@@ -183,6 +183,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
     null,
   );
   const [targetId, setTargetId] = useState<string | null | undefined>(undefined);
+  const [collision] = useState(createBacklogCollision);
   // The dragged row is gone (task moved or deleted elsewhere): no drag end will come.
   const draggedGone =
     activeId !== null &&
@@ -439,7 +440,7 @@ export function BacklogPage({ projectId }: { projectId: string }) {
       )}
       <DndContext
         sensors={sensors}
-        collisionDetection={closestCorners}
+        collisionDetection={collision}
         accessibility={accessibility}
         onDragStart={(event) => setActiveId(String(event.active.id))}
         onDragCancel={clearDrag}

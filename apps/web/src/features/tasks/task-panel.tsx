@@ -45,6 +45,7 @@ import { AttachmentsProvider, AttachmentsSource } from "../attachments/attachmen
 import { AttachmentsSection } from "../attachments/attachments-section";
 import { meQuery } from "../auth/me";
 import { memberLabel } from "../members/member-label";
+import { Bell } from "../notifications/bell";
 import { useCan } from "../permissions/use-can";
 import { ActivityTabs } from "./activity-tabs";
 import { DescriptionConflict } from "./description-conflict";
@@ -498,6 +499,8 @@ function TaskBody({
           <>
             <CopyLinkButton />
             {canDelete && <MoreMenu onDelete={() => setConfirmDelete(true)} />}
+            {/* The panel covers the one of the top bar. */}
+            <Bell />
           </>
         }
       />
