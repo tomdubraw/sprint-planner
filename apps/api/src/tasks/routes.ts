@@ -59,6 +59,38 @@ export const taskDetailDto = taskDto.extend({
   unreadUpTo: z.number().int().nullable(),
 });
 
+export const createTaskBody = z.object({
+  title: z.string().trim().min(1),
+  description: z.string().nullish(),
+  priority: priority.optional(),
+  assigneeId: z.string().nullish(),
+  sprintId: z.string().nullish(),
+});
+export const updateTaskBody = z
+  .object({
+    title: z.string().trim().min(1).optional(),
+    description: z.string().nullable().optional(),
+    descriptionVersion: z.number().int().min(1).optional(),
+    priority: priority.optional(),
+    startDate: date.nullable().optional(),
+    dueDate: date.nullable().optional(),
+    assigneeId: z.string().nullable().optional(),
+  })
+  .refine((b) => b.description === undefined || b.descriptionVersion !== undefined, {
+    message: "descriptionVersion is required with description",
+    path: ["descriptionVersion"],
+  });
+const neighbours = {
+  beforeTaskId: z.string().optional(),
+  afterTaskId: z.string().optional(),
+};
+export const movePlanBody = z.object({ sprintId: z.string().nullable(), ...neighbours });
+export const moveBoardBody = z.object({ columnId: z.string(), ...neighbours });
+export const bulkMovePlanBody = z.object({
+  taskIds: z.array(z.string()).min(1).max(500),
+  sprintId: z.string().nullable(),
+});
+
 export async function taskRoutes(root: FastifyInstance) {
   const app = root.withTypeProvider<ZodTypeProvider>();
 
@@ -68,14 +100,9 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Create a task, in the backlog or in a sprint",
         params: projectParams,
-        body: z.object({
-          title: z.string().trim().min(1),
-          description: z.string().nullish(),
-          priority: priority.optional(),
-          assigneeId: z.string().nullish(),
-          sprintId: z.string().nullish(),
-        }),
+        body: createTaskBody,
         response: { 201: taskDto },
       },
     },
@@ -91,6 +118,7 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Search the tasks of a project by key or title",
         params: projectParams,
         querystring: z.object({
           q: z.string().max(100).default(""),
@@ -118,6 +146,7 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Get a task by its number in the project",
         params: projectParams.extend({ number: z.coerce.number().int().min(1) }),
         response: { 200: taskDetailDto },
       },
@@ -135,7 +164,11 @@ export async function taskRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId",
     {
       preHandler: requireProject(),
-      schema: { params: taskParams, response: { 200: taskDetailDto } },
+      schema: {
+        summary: "Get a task with its subtasks, labels, relations and field values",
+        params: taskParams,
+        response: { 200: taskDetailDto },
+      },
     },
     async (request) => getTaskDetail(app.deps.db, request.membership, request.params.taskId),
   );
@@ -145,6 +178,7 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Add a subtask to a task",
         params: taskParams,
         body: z.object({ title: z.string().trim().min(1), assigneeId: z.string().nullish() }),
         response: { 201: taskDto },
@@ -163,21 +197,9 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Change the content of a task: title, description, priority, dates or assignee",
         params: taskParams,
-        body: z
-          .object({
-            title: z.string().trim().min(1).optional(),
-            description: z.string().nullable().optional(),
-            descriptionVersion: z.number().int().min(1).optional(),
-            priority: priority.optional(),
-            startDate: date.nullable().optional(),
-            dueDate: date.nullable().optional(),
-            assigneeId: z.string().nullable().optional(),
-          })
-          .refine((b) => b.description === undefined || b.descriptionVersion !== undefined, {
-            message: "descriptionVersion is required with description",
-            path: ["descriptionVersion"],
-          }),
+        body: updateTaskBody,
         response: { 200: taskDto },
       },
     },
@@ -192,7 +214,10 @@ export async function taskRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/tasks/:taskId",
-    { preHandler: requireProject(), schema: { params: taskParams } },
+    {
+      preHandler: requireProject(),
+      schema: { summary: "Delete a task and its subtasks", params: taskParams },
+    },
     async (request, reply) => {
       await deleteTask(app.deps.db, request.membership, request.params.taskId);
       await purgeStorageGarbage(app.deps.db, app.deps.storage, request.log);
@@ -205,6 +230,7 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Move a task to another project of the workspace",
         params: taskParams,
         body: z.object({ projectId: z.string() }),
         response: { 200: taskDto },
@@ -225,18 +251,14 @@ export async function taskRoutes(root: FastifyInstance) {
     },
   );
 
-  const neighbours = {
-    beforeTaskId: z.string().optional(),
-    afterTaskId: z.string().optional(),
-  };
-
   app.post(
     "/api/tasks/:taskId/move-plan",
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Move a task in the backlog view: sprint, order or both",
         params: taskParams,
-        body: z.object({ sprintId: z.string().nullable(), ...neighbours }),
+        body: movePlanBody,
         response: { 200: taskDto },
       },
     },
@@ -249,8 +271,9 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Move a task on the board: status, order or both",
         params: taskParams,
-        body: z.object({ columnId: z.string(), ...neighbours }),
+        body: moveBoardBody,
         response: { 200: taskDto },
       },
     },
@@ -263,11 +286,9 @@ export async function taskRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Move several tasks to a sprint or to the backlog",
         params: projectParams,
-        body: z.object({
-          taskIds: z.array(z.string()).min(1).max(500),
-          sprintId: z.string().nullable(),
-        }),
+        body: bulkMovePlanBody,
         response: { 200: z.array(taskDto) },
       },
     },

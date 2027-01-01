@@ -6,7 +6,7 @@ Outil de gestion de projet en sprints. Spec : `docs/superpowers/specs/`, plans d
 
 Monorepo pnpm :
 
-- `apps/api` : API Fastify. Chaque domaine (`workspaces/`, `invitations/`, `projects/`, `tasks/`, `sprints/`, `views/`) sépare `routes.ts` (validation Zod, HTTP) et `service.ts` (règles métier). Les contrôles d'accès communs sont dans `http/access.ts`.
+- `apps/api` : API Fastify. Chaque domaine (`workspaces/`, `invitations/`, `projects/`, `tasks/`, `sprints/`, `views/`, `api-keys/`) sépare `routes.ts` (validation Zod, HTTP) et `service.ts` (règles métier). Les contrôles d'accès communs sont dans `http/access.ts`. `mcp/` porte le serveur MCP (`/api/mcp`) : chaque outil rejoue une route REST avec la clé d'API reçue, sans règle métier à lui.
 - `apps/web` : React + Vite, TanStack Router/Query, client typé `openapi-fetch` généré depuis l'API (`src/api/openapi.json`, `src/api/schema.d.ts`).
 - `apps/e2e` : tests Playwright de bout en bout. `stack.ts` démarre base, Mailpit, API et front ; `app.ts` porte les fixtures (`space` : un espace neuf par test) et les textes attendus, lus dans l'i18n du front.
 - `packages/db` : schéma Drizzle, migrations, harnais Testcontainers.
@@ -32,6 +32,7 @@ Monorepo pnpm :
 - **TDD** : un test qui échoue avant tout code de production.
 - **Tests d'API sur une vraie base**, jamais de base mockée. Vérifier le statut, le corps et l'état en base.
 - **Accès** : chaque route vérifie session, appartenance à l'espace, accès au projet, permission. Ressource hors de portée → **404** ; action non permise sur une ressource visible → **403**.
+- **Nouvelle route** : elle porte un `summary` (anglais, une phrase courte à l'impératif), repris dans `/api/openapi.json`. Une route qui donnerait un accès survivant à la révocation d'une clé d'API porte `refuseApiKeys` et `security: [{ session: [] }]`.
 - **Corps d'erreur unique** : `{ "error": { "code", "message" } }` (sauf `/api/auth/*`, géré par better-auth).
 - **Inscription sur invitation uniquement** : `createCredentialUser` est le seul chemin de création de compte.
 - **Membres limités** : un acteur limité à certains projets n'accorde, ne modifie, ne retire ou ne révoque rien au-delà de son propre périmètre.

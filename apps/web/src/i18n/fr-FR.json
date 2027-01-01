@@ -861,5 +861,49 @@
       "mailFailed": "L'e-mail n'a pas pu être envoyé. Vérifiez le serveur de messagerie, puis réessayez.",
       "changedMeanwhile": "Ce compte a changé entre-temps. La liste a été rechargée."
     }
+  },
+  "apiKeys": {
+    "title": "Clés d'API",
+    "intro": "Une clé laisse un script ou un agent IA agir à votre place, avec exactement vos droits.",
+    "resetNotice": "Réinitialiser votre mot de passe supprime toutes vos clés.",
+    "new": "Nouvelle clé",
+    "name": "Nom",
+    "create": "Créer",
+    "createdKey": "Clé « {{name}} »",
+    "shownOnce": "Copiez cette clé maintenant : elle ne sera plus jamais affichée.",
+    "copy": "Copier",
+    "copyKey": "Copier la clé",
+    "copied": "Copié",
+    "copyError": "La copie a échoué. Sélectionnez le texte pour le copier vous-même.",
+    "list": "Vos clés",
+    "empty": "Aucune clé pour l'instant.",
+    "createdAt": "Créée",
+    "lastUsedAt": "Dernière utilisation",
+    "neverUsed": "Jamais utilisée",
+    "rotate": "Régénérer",
+    "rotateFor": "Régénérer {{name}}",
+    "rotateTitle": "Régénérer « {{name}} » ?",
+    "rotateDescription": "Une nouvelle clé prend la place de {{start}}…, sous le même nom. L'ancienne cesse aussitôt de fonctionner : remplacez-la partout où elle sert.",
+    "rotateError": "La régénération a échoué, ou sa réponse s'est perdue : cette clé ne fonctionne peut-être plus. Régénérez-la de nouveau pour en obtenir une autre.",
+    "revoke": "Révoquer",
+    "revokeFor": "Révoquer {{name}}",
+    "revokeTitle": "Révoquer « {{name}} » ?",
+    "revokeDescription": "La clé {{start}}… cesse aussitôt de fonctionner. Cette action est irréversible.",
+    "cancel": "Annuler",
+    "claude": {
+      "title": "Connecter Claude Code",
+      "read": "Lancez d'abord cette commande : elle demande la clé sans l'afficher. Collez la clé, puis appuyez sur Entrée.",
+      "copyRead": "Copier la première commande",
+      "add": "Lancez ensuite celle-ci : elle ajoute le serveur, sans enregistrer la clé.",
+      "copyAdd": "Copier la seconde commande",
+      "variable": "La variable SPRINT_PLANNER_KEY doit exister à chaque démarrage de Claude Code : relancez la première commande dans chaque nouveau terminal."
+    },
+    "others": {
+      "title": "Autres clients",
+      "address": "Adresse du serveur MCP",
+      "copyAddress": "Copier l'adresse",
+      "header": "Le client envoie la clé dans l'en-tête « Authorization: Bearer ».",
+      "openapi": "Document OpenAPI de l'API REST"
+    }
   }
 }

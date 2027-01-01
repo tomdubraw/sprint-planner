@@ -1,0 +1,6 @@
+# Plan 9, API and MCP: new files whole, elsewhere only the changed lines. api-* from apps/api, web-* from apps/web.
+api-keys | src/api-keys/routes.ts,src/api-keys/service.ts,src/openapi.ts,src/http/auth-hooks.ts:18-18,src/http/auth-hooks.ts:48-155,src/auth/auth.ts:23-31,src/auth/auth.ts:39-39,src/auth/auth.ts:80-94,src/live/routes.ts:14-14 | src/api-keys/*.test.ts src/openapi.test.ts src/auth/*.test.ts src/live/*.test.ts src/mcp/*.test.ts
+api-mcp | src/mcp/routes.ts,src/mcp/tools.ts,src/sprints/routes.ts:40-60,src/tasks/routes.ts:62-93,src/comments/routes.ts:15-17 | src/mcp/*.test.ts src/sprints/*.test.ts src/tasks/*.test.ts src/comments/*.test.ts
+web-keys | src/api/queries/api-keys.ts | src/features/api-keys/*.test.tsx
+# After the added tests: only the lines those tests aim at.
+api-p9-after | src/openapi.ts:6-14,src/http/auth-hooks.ts:53-53,src/mcp/tools.ts:95-95,src/mcp/tools.ts:210-210,src/tasks/routes.ts:71-71,src/sprints/routes.ts:41-41,src/sprints/routes.ts:47-47 | src/openapi.test.ts src/api-keys/api-keys.test.ts src/mcp/mcp.test.ts

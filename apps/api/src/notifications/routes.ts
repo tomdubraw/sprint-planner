@@ -49,6 +49,7 @@ export async function notificationRoutes(root: FastifyInstance) {
     {
       preHandler: requireSessionNoRefresh,
       schema: {
+        summary: "List your notifications, newest first",
         querystring: z.object({ before: z.coerce.number().int().positive().optional() }),
         response: {
           200: z.object({ items: z.array(notificationDto), nextBefore: id.nullable() }),
@@ -62,7 +63,10 @@ export async function notificationRoutes(root: FastifyInstance) {
     "/api/notifications/unread-count",
     {
       preHandler: requireSessionNoRefresh,
-      schema: { response: { 200: z.object({ count: z.number().int() }) } },
+      schema: {
+        summary: "Count your unread notifications",
+        response: { 200: z.object({ count: z.number().int() }) },
+      },
     },
     async (request) => ({ count: await countUnread(app.deps.db, request.user.id) }),
   );
@@ -72,6 +76,7 @@ export async function notificationRoutes(root: FastifyInstance) {
     {
       preHandler: requireSessionNoRefresh,
       schema: {
+        summary: "Mark notifications as read",
         body: z.union([
           z.strictObject({ id }),
           z.strictObject({ upTo: id }),
@@ -88,7 +93,10 @@ export async function notificationRoutes(root: FastifyInstance) {
 
   app.get(
     "/api/me/notification-settings",
-    { preHandler: requireSession, schema: { response: { 200: settingsDto } } },
+    {
+      preHandler: requireSession,
+      schema: { summary: "Get your notification settings", response: { 200: settingsDto } },
+    },
     async (request) => getSettings(app.deps.db, request.user.id),
   );
 
@@ -97,6 +105,7 @@ export async function notificationRoutes(root: FastifyInstance) {
     {
       preHandler: requireSession,
       schema: {
+        summary: "Replace your notification settings",
         body: z.object({
           email: z.boolean(),
           mutedTypes: z.array(z.enum(schema.NOTIFICATION_TYPES)),

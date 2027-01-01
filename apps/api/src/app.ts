@@ -4,7 +4,6 @@ import type { Db } from "@sp/db";
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import {
   hasZodFastifySchemaValidationErrors,
-  jsonSchemaTransform,
   serializerCompiler,
   validatorCompiler,
   type ZodTypeProvider,
@@ -12,6 +11,7 @@ import {
 import { z } from "zod";
 import { activityRoutes } from "./activity/routes";
 import { adminRoutes } from "./admin/routes";
+import { apiKeyRoutes } from "./api-keys/routes";
 import { attachmentRoutes } from "./attachments/routes";
 import { createStorage, type Storage } from "./attachments/storage";
 import { type Auth, createAuth } from "./auth/auth";
@@ -27,7 +27,9 @@ import { labelRoutes } from "./labels/routes";
 import { registerLive } from "./live/hooks";
 import { liveRoutes } from "./live/routes";
 import type { Mailer } from "./mailer";
+import { mcpRoutes } from "./mcp/routes";
 import { notificationRoutes } from "./notifications/routes";
+import { openapiOptions } from "./openapi";
 import { projectRoutes } from "./projects/routes";
 import { relationRoutes } from "./relations/routes";
 import { roleRoutes } from "./roles/routes";
@@ -138,10 +140,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     }),
   );
 
-  await app.register(swagger, {
-    openapi: { info: { title: "Sprint Planner API", version: "0.0.0" } },
-    transform: jsonSchemaTransform,
-  });
+  await app.register(swagger, await openapiOptions(app));
 
   await app.register(multipart, {
     limits: { fileSize: deps.config.ATTACHMENT_MAX_BYTES, files: 1 },
@@ -149,38 +148,56 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get("/api/openapi.json", { schema: { hide: true } }, async () => app.swagger());
 
-  app
-    .withTypeProvider<ZodTypeProvider>()
-    .get(
-      "/api/health",
-      { schema: { response: { 200: z.object({ ok: z.literal(true) }) } } },
-      async () => ({ ok: true as const }),
-    );
-
   // Avant les routes : le plugin WebSocket doit voir chaque route déclarée avec `websocket: true`.
   await registerLive(app, deps.liveHeartbeatMs ?? 30_000);
 
-  await app.register(authRoutes);
-  await app.register(workspaceRoutes);
-  await app.register(invitationRoutes);
-  await app.register(roleRoutes);
-  await app.register(adminRoutes);
-  await app.register(projectRoutes);
-  await app.register(taskRoutes);
-  await app.register(activityRoutes);
-  await app.register(labelRoutes);
-  await app.register(relationRoutes);
-  await app.register(fieldRoutes);
-  await app.register(filterRoutes);
-  await app.register(searchRoutes);
-  await app.register(commentRoutes);
-  await app.register(attachmentRoutes);
-  await app.register(sprintRoutes);
-  await app.register(viewRoutes);
-  await app.register(notificationRoutes);
-  await app.register(liveRoutes);
+  /** Enregistre un domaine sous son nom dans le document OpenAPI. */
+  const tagged = (tag: string, routes: (scope: FastifyInstance) => Promise<void>) =>
+    app.register(async (scope) => {
+      scope.addHook("onRoute", (route) => {
+        route.schema = { ...route.schema, tags: [tag] };
+      });
+      await routes(scope);
+    });
+
+  await tagged("health", healthRoutes);
+  await tagged("account", authRoutes);
+  await tagged("api-keys", apiKeyRoutes);
+  await tagged("workspaces", workspaceRoutes);
+  await tagged("invitations", invitationRoutes);
+  await tagged("roles", roleRoutes);
+  await tagged("admin", adminRoutes);
+  await tagged("projects", projectRoutes);
+  await tagged("tasks", taskRoutes);
+  await tagged("activity", activityRoutes);
+  await tagged("labels", labelRoutes);
+  await tagged("relations", relationRoutes);
+  await tagged("fields", fieldRoutes);
+  await tagged("filters", filterRoutes);
+  await tagged("search", searchRoutes);
+  await tagged("comments", commentRoutes);
+  await tagged("attachments", attachmentRoutes);
+  await tagged("sprints", sprintRoutes);
+  await tagged("views", viewRoutes);
+  await tagged("notifications", notificationRoutes);
+  await tagged("live", liveRoutes);
+  await tagged("mcp", mcpRoutes);
 
   return app;
+}
+
+async function healthRoutes(app: FastifyInstance) {
+  app.withTypeProvider<ZodTypeProvider>().get(
+    "/api/health",
+    {
+      schema: {
+        summary: "Check that the API answers",
+        security: [],
+        response: { 200: z.object({ ok: z.literal(true) }) },
+      },
+    },
+    async () => ({ ok: true as const }),
+  );
 }
 
 declare module "fastify" {

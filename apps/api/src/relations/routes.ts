@@ -24,6 +24,7 @@ export async function relationRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Link a task to another one",
         params: taskParams,
         body: z.object({ targetTaskId: z.string(), type: relationType }),
         response: { 201: relationDto },
@@ -46,7 +47,10 @@ export async function relationRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/relations/:relationId",
     {
       preHandler: requireProject(),
-      schema: { params: taskParams.extend({ relationId: z.string() }) },
+      schema: {
+        summary: "Remove a link between two tasks",
+        params: taskParams.extend({ relationId: z.string() }),
+      },
     },
     async (request, reply) => {
       await deleteRelation(

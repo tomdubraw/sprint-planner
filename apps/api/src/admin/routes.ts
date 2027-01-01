@@ -33,13 +33,27 @@ export async function adminRoutes(root: FastifyInstance) {
 
   app.get(
     "/api/admin/workspaces",
-    { preHandler: requireSuperAdmin, schema: { response: { 200: z.array(workspaceDto) } } },
+    {
+      preHandler: requireSuperAdmin,
+      schema: {
+        summary: "List every workspace of the instance",
+        security: [{ session: [] }],
+        response: { 200: z.array(workspaceDto) },
+      },
+    },
     async () => listAdminWorkspaces(app.deps.db),
   );
 
   app.get(
     "/api/admin/users",
-    { preHandler: requireSuperAdmin, schema: { response: { 200: z.array(userDto) } } },
+    {
+      preHandler: requireSuperAdmin,
+      schema: {
+        summary: "List every account of the instance",
+        security: [{ session: [] }],
+        response: { 200: z.array(userDto) },
+      },
+    },
     async () => listAdminUsers(app.deps.db),
   );
 
@@ -47,7 +61,11 @@ export async function adminRoutes(root: FastifyInstance) {
     "/api/admin/users/:userId/password-reset",
     {
       preHandler: requireSuperAdmin,
-      schema: { params: z.object({ userId: z.string() }) },
+      schema: {
+        summary: "Send a password reset email to a user",
+        security: [{ session: [] }],
+        params: z.object({ userId: z.string() }),
+      },
     },
     async (request, reply) => {
       await app.passwordReset.sendFromConsole(request.params.userId);
@@ -60,6 +78,8 @@ export async function adminRoutes(root: FastifyInstance) {
     {
       preHandler: requireSuperAdmin,
       schema: {
+        summary: "Disable or enable an account, or change its super-admin right",
+        security: [{ session: [] }],
         params: z.object({ userId: z.string() }),
         body: z
           .object({ disabled: z.boolean().optional(), isSuperAdmin: z.boolean().optional() })

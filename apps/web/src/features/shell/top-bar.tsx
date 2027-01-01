@@ -44,6 +44,8 @@ function Crumbs() {
     trail.push({ key: "my-tasks", label: t("myTasks.title") });
   } else if (pathname === "/settings/notifications") {
     trail.push({ key: "notifications", label: t("notifications.preferences") });
+  } else if (pathname === "/settings/api-keys") {
+    trail.push({ key: "api-keys", label: t("apiKeys.title") });
   } else if (!workspaceId) {
     trail.push({ key: "root", label: t("workspaces.title") });
   }

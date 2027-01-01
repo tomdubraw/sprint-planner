@@ -37,6 +37,27 @@ const snapshotRow = z.object({
   parentTaskId: z.string().nullable(),
 });
 
+export const createSprintBody = z.object({
+  name: z.string().trim().min(1).optional(),
+  goal: z.string().nullish(),
+  startDate: date.optional(),
+  endDate: date.optional(),
+});
+export const startSprintBody = z.object({
+  name: z.string().trim().min(1).optional(),
+  goal: z.string().nullish(),
+  startDate: date,
+  endDate: date,
+});
+export const closeSprintBody = z.object({
+  // Stricte : `{ type: "backlog", sprintId }` clôturerait vers le backlog sans rien dire.
+  destination: z.discriminatedUnion("type", [
+    z.strictObject({ type: z.literal("backlog") }),
+    z.strictObject({ type: z.literal("sprint"), sprintId: z.string() }),
+    z.strictObject({ type: z.literal("new-sprint") }),
+  ]),
+});
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 export async function sprintRoutes(root: FastifyInstance) {
@@ -47,13 +68,9 @@ export async function sprintRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("sprint.manage"),
       schema: {
+        summary: "Create a planned sprint",
         params: projectParams,
-        body: z.object({
-          name: z.string().trim().min(1).optional(),
-          goal: z.string().nullish(),
-          startDate: date.optional(),
-          endDate: date.optional(),
-        }),
+        body: createSprintBody,
         response: { 201: sprintDto },
       },
     },
@@ -68,6 +85,7 @@ export async function sprintRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Get a sprint, with the snapshot of its tasks once closed",
         params: sprintParams,
         response: { 200: sprintDto.extend({ snapshot: z.array(snapshotRow).optional() }) },
       },
@@ -80,6 +98,7 @@ export async function sprintRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("sprint.manage"),
       schema: {
+        summary: "Change the name, the goal or the dates of a sprint",
         params: sprintParams,
         body: z.object({
           name: z.string().trim().min(1).optional(),
@@ -95,7 +114,13 @@ export async function sprintRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/sprints/:sprintId",
-    { preHandler: requireProject("sprint.delete"), schema: { params: sprintParams } },
+    {
+      preHandler: requireProject("sprint.delete"),
+      schema: {
+        summary: "Delete a planned sprint, moving its tasks to the backlog",
+        params: sprintParams,
+      },
+    },
     async (request, reply) => {
       await deleteSprint(app.deps.db, request.params.sprintId, request.user.id);
       return reply.status(204).send();
@@ -107,13 +132,9 @@ export async function sprintRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("sprint.start"),
       schema: {
+        summary: "Start a planned sprint",
         params: sprintParams,
-        body: z.object({
-          name: z.string().trim().min(1).optional(),
-          goal: z.string().nullish(),
-          startDate: date,
-          endDate: date,
-        }),
+        body: startSprintBody,
         response: { 200: sprintDto },
       },
     },
@@ -126,14 +147,9 @@ export async function sprintRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("sprint.close"),
       schema: {
+        summary: "Close the active sprint, moving its unfinished tasks",
         params: sprintParams,
-        body: z.object({
-          destination: z.discriminatedUnion("type", [
-            z.object({ type: z.literal("backlog") }),
-            z.object({ type: z.literal("sprint"), sprintId: z.string() }),
-            z.object({ type: z.literal("new-sprint") }),
-          ]),
-        }),
+        body: closeSprintBody,
         response: {
           200: z.object({
             closed: sprintDto,

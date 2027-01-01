@@ -246,3 +246,28 @@ Pas équivalents, laissés sans test :
 | `apps/api/src/notifications/digest.ts:120` | Garde retirée | Un e-mail vide si l'accès est retiré entre deux lectures qui se suivent |
 | `apps/api/src/notifications/digest.ts:133`, `:175` (×2) | Contenu du journal | Diagnostic moins précis |
 | `apps/web/src/features/notifications/use-read-task-notifications.ts:12` (×2) | Écouteur non retiré | Aucun effet visible après la fermeture du panneau |
+
+## Plan 9 (API et MCP)
+
+| Mutant | Mutation | Pourquoi il est équivalent |
+|---|---|---|
+| `apps/api/src/api-keys/service.ts:45`, `:51` | `select({})` | Drizzle sélectionne toutes les colonnes |
+| `apps/api/src/api-keys/service.ts:49` | Compte non vérifié → `false` | Une désactivation supprime aussi les sessions : la vérification suivante refuse |
+| `apps/api/src/auth/auth.ts:30`, `:83` (×2), `:84` (×3) | `?.` → `.`, conditions → `true` | Une session naît toujours d'une connexion par mot de passe, avec son contexte et un compte |
+| `apps/api/src/auth/auth.ts:39` | `provider: "pg"` → `""` | Ligne non modifiée par ce plan |
+| `apps/api/src/http/auth-hooks.ts:53` (×2), `:54` | `$` retiré, valeurs par défaut | Un en-tête tient sur une ligne ; un texte quelconque est refusé comme un texte vide |
+| `apps/api/src/http/auth-hooks.ts:146` (×3) | `err.status === 401` → `true` | Seul un 401 est levé là, hors panne |
+| `apps/api/src/openapi.ts:21` (×3) | Route sans schéma | Chaque route en a un |
+| `apps/api/src/mcp/routes.ts:8`, `:11` (×2) | Adresse de la requête, `?.`, `??` | Le SDK ne lit pas le chemin ; la clé est exigée avant |
+| `apps/api/src/mcp/tools.ts:50` | `destructiveHint: true` → `{}` | Valeur par défaut du protocole |
+| `apps/api/src/mcp/tools.ts:151` | Vue par défaut `"backlog"` → `""` | Tout ce qui n'est pas `board` est le backlog |
+| `apps/web/src/api/queries/api-keys.ts:12` (×2), `:15` (×2) | Clé de requête, erreur non levée | La clé reste distincte ; une lecture qui rend `undefined` est déjà une erreur pour React Query |
+
+Pas équivalents, laissés sans test :
+
+| Mutant | Mutation | Conséquence |
+|---|---|---|
+| `apps/api/src/mcp/routes.ts:12`, `:13`, `:16` | Options du SDK, `onerror` | Réponse en flux au lieu de JSON pour les clients récents, diagnostics sur la console |
+| `apps/api/src/mcp/routes.ts:19` | `handler.close()` retiré | Aucun abonnement n'est ouvert : rien à fermer aujourd'hui |
+| `apps/api/src/openapi.ts:46` (×3), `:50`, `:55` ; `mcp/tools.ts:55` (×2), `:272` | Titre, version, descriptions | Textes du document et des outils |
+| `apps/api/src/api-keys/service.ts:77`, `http/auth-hooks.ts:155` | Message d'erreur | Texte seul, le code est vérifié |

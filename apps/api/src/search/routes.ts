@@ -23,6 +23,7 @@ export async function searchRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace(),
       schema: {
+        summary: "Search the tasks of every project you can see in a workspace",
         params: z.object({ workspaceId: z.string() }),
         querystring: z.object({
           // PostgreSQL refuse le caractère nul : 400 plutôt qu'une erreur 500.
@@ -52,6 +53,7 @@ export async function searchRoutes(root: FastifyInstance) {
     {
       preHandler: requireSession,
       schema: {
+        summary: "List the tasks assigned to you, in every workspace",
         querystring: z.object({ includeDone: z.enum(["true", "false"]).default("false") }),
         response: {
           200: z.array(

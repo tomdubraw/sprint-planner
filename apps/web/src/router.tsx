@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-router";
 import { ApiError } from "./api/client";
 import { AdminPage } from "./features/admin/admin-page";
+import { ApiKeysPage } from "./features/api-keys/api-keys-page";
 import { AcceptInvitationPage } from "./features/auth/accept-invitation-page";
 import { ForgotPasswordPage } from "./features/auth/forgot-password-page";
 import { LoginPage } from "./features/auth/login-page";
@@ -141,6 +142,12 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
     component: NotificationSettingsPage,
   });
 
+  const apiKeysRoute = createRoute({
+    getParentRoute: () => authedRoute,
+    path: "/settings/api-keys",
+    component: ApiKeysPage,
+  });
+
   // The console is for super-admins; anyone else goes home before any /api/admin call is made.
   const adminRoute = createRoute({
     getParentRoute: () => authedRoute,
@@ -252,6 +259,7 @@ export function createAppRouter(queryClient: QueryClient, history?: RouterHistor
       workspacesRoute,
       myTasksRoute,
       notificationSettingsRoute,
+      apiKeysRoute,
       adminRoute,
       workspaceRoute,
       membersRoute,

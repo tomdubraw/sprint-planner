@@ -28,7 +28,11 @@ export async function fieldRoutes(root: FastifyInstance) {
     "/api/projects/:projectId/fields",
     {
       preHandler: requireProject(),
-      schema: { params: projectParams, response: { 200: z.array(fieldDto) } },
+      schema: {
+        summary: "List the custom fields of a project",
+        params: projectParams,
+        response: { 200: z.array(fieldDto) },
+      },
     },
     async (request) => listFields(app.deps.db, request.project.id),
   );
@@ -38,6 +42,7 @@ export async function fieldRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("project.update"),
       schema: {
+        summary: "Add a custom field to a project",
         params: projectParams,
         body: z.object({
           name,
@@ -57,6 +62,7 @@ export async function fieldRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("project.update"),
       schema: {
+        summary: "Change a custom field: name, options, position or whether it is required",
         params: fieldParams,
         body: z.object({
           name: name.optional(),
@@ -73,7 +79,10 @@ export async function fieldRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/projects/:projectId/fields/:fieldId",
-    { preHandler: requireProject("project.update"), schema: { params: fieldParams } },
+    {
+      preHandler: requireProject("project.update"),
+      schema: { summary: "Delete a custom field and its values", params: fieldParams },
+    },
     async (request, reply) => {
       await deleteField(app.deps.db, request.project.id, request.params.fieldId);
       return reply.status(204).send();
@@ -86,6 +95,7 @@ export async function fieldRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Set or clear the value of a custom field on a task",
         params: z.object({ taskId: z.string(), fieldId: z.string() }),
         body: z.object({ value: fieldValue.nullable() }),
         response: { 200: z.object({ value: fieldValue.nullable() }) },

@@ -41,6 +41,7 @@ export async function projectRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace("project.create"),
       schema: {
+        summary: "Create a project",
         params: workspaceParams,
         body: z.object({
           name: z.string().trim().min(1),
@@ -57,7 +58,11 @@ export async function projectRoutes(root: FastifyInstance) {
     "/api/workspaces/:workspaceId/projects",
     {
       preHandler: requireWorkspace(),
-      schema: { params: workspaceParams, response: { 200: z.array(projectDto) } },
+      schema: {
+        summary: "List the projects you can see in a workspace",
+        params: workspaceParams,
+        response: { 200: z.array(projectDto) },
+      },
     },
     async (request) => listProjects(app.deps.db, request.membership),
   );
@@ -66,7 +71,7 @@ export async function projectRoutes(root: FastifyInstance) {
     "/api/projects/:projectId",
     {
       preHandler: requireProject(),
-      schema: { params: projectParams, response: { 200: projectDto } },
+      schema: { summary: "Get a project", params: projectParams, response: { 200: projectDto } },
     },
     async (request) => getProject(app.deps.db, request.project.id),
   );
@@ -76,6 +81,7 @@ export async function projectRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("project.update"),
       schema: {
+        summary: "Change the name or the default sprint length of a project",
         params: projectParams,
         body: z.object({
           name: z.string().trim().min(1).optional(),
@@ -89,7 +95,10 @@ export async function projectRoutes(root: FastifyInstance) {
 
   app.post(
     "/api/projects/:projectId/archive",
-    { preHandler: requireProject("project.update"), schema: { params: projectParams } },
+    {
+      preHandler: requireProject("project.update"),
+      schema: { summary: "Archive a project", params: projectParams },
+    },
     async (request, reply) => {
       await archiveProject(app.deps.db, request.project.id);
       return reply.status(204).send();
@@ -98,7 +107,10 @@ export async function projectRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/projects/:projectId",
-    { preHandler: requireProject("project.delete"), schema: { params: projectParams } },
+    {
+      preHandler: requireProject("project.delete"),
+      schema: { summary: "Delete a project and everything in it", params: projectParams },
+    },
     async (request, reply) => {
       await deleteProject(app.deps.db, request.project.id);
       await purgeStorageGarbage(app.deps.db, app.deps.storage, request.log);
@@ -110,7 +122,11 @@ export async function projectRoutes(root: FastifyInstance) {
     "/api/projects/:projectId/columns",
     {
       preHandler: requireProject(),
-      schema: { params: projectParams, response: { 200: z.array(columnDto) } },
+      schema: {
+        summary: "List the board columns of a project",
+        params: projectParams,
+        response: { 200: z.array(columnDto) },
+      },
     },
     async (request) => listColumns(app.deps.db, request.project.id),
   );
@@ -120,6 +136,7 @@ export async function projectRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("project.update"),
       schema: {
+        summary: "Add a column to the board",
         params: projectParams,
         body: z.object({ name: z.string().trim().min(1), isDone: z.boolean() }),
         response: { 201: columnDto },
@@ -134,6 +151,7 @@ export async function projectRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject("project.update"),
       schema: {
+        summary: "Change a column: name, position or whether its tasks are done",
         params: columnParams,
         body: z.object({
           name: z.string().trim().min(1).optional(),
@@ -157,7 +175,11 @@ export async function projectRoutes(root: FastifyInstance) {
     "/api/columns/:columnId",
     {
       preHandler: requireProject("project.update"),
-      schema: { params: columnParams, querystring: z.object({ moveTo: z.string().optional() }) },
+      schema: {
+        summary: "Delete a column, moving its tasks to another one",
+        params: columnParams,
+        querystring: z.object({ moveTo: z.string().optional() }),
+      },
     },
     async (request, reply) => {
       await deleteColumn(

@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { bootstrapSuperadmin } from "../admin/bootstrap-superadmin";
 import { createTestContext } from "../testing/context";
-import { createUser, signIn } from "../testing/factories";
+import { createUser, signIn, TEST_PASSWORD } from "../testing/factories";
 
 type Ctx = Awaited<ReturnType<typeof createTestContext>>;
 
@@ -124,6 +124,20 @@ describe("invite-only authentication", () => {
     expect(res.json().code).toBe("FIELD_NOT_ALLOWED");
     expect(u?.name).toBe("mallory");
     expect(u?.isSuperAdmin).toBe(false);
+  });
+
+  it("changes no password from an open session: only a reset does, which closes them all", async () => {
+    const email = "no-change@example.com";
+    await createUser(ctx, { email });
+    const cookie = await signIn(ctx.app, email);
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: "/api/auth/change-password",
+      headers: { cookie },
+      payload: { currentPassword: TEST_PASSWORD, newPassword: "brand-new-password" },
+    });
+    expect(res.statusCode).toBe(404);
+    await signIn(ctx.app, email);
   });
 
   it("leaves no user behind when linking the credential account fails", async () => {

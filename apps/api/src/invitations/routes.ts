@@ -24,6 +24,7 @@ export async function invitationRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace("member.invite"),
       schema: {
+        summary: "Invite someone to a workspace by email",
         params: wsParams,
         body: z.object({
           email: z.email(),
@@ -49,6 +50,7 @@ export async function invitationRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace("member.invite"),
       schema: {
+        summary: "List the pending invitations of a workspace",
         params: wsParams,
         response: {
           200: z.array(
@@ -70,7 +72,10 @@ export async function invitationRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/workspaces/:workspaceId/invitations/:id",
-    { preHandler: requireWorkspace("member.invite"), schema: { params: invitationParams } },
+    {
+      preHandler: requireWorkspace("member.invite"),
+      schema: { summary: "Revoke a pending invitation", params: invitationParams },
+    },
     async (request, reply) => {
       await revokeInvitation(
         app.deps.db,
@@ -84,7 +89,10 @@ export async function invitationRoutes(root: FastifyInstance) {
 
   app.post(
     "/api/workspaces/:workspaceId/invitations/:id/resend",
-    { preHandler: requireWorkspace("member.invite"), schema: { params: invitationParams } },
+    {
+      preHandler: requireWorkspace("member.invite"),
+      schema: { summary: "Send an invitation again, with a new link", params: invitationParams },
+    },
     async (request, reply) => {
       await resendInvitation(
         app.deps,
@@ -100,6 +108,8 @@ export async function invitationRoutes(root: FastifyInstance) {
     "/api/invitations/:token",
     {
       schema: {
+        summary: "Read an invitation from its link",
+        security: [],
         params: tokenParams,
         response: {
           200: z.object({
@@ -117,6 +127,8 @@ export async function invitationRoutes(root: FastifyInstance) {
     "/api/invitations/:token/accept",
     {
       schema: {
+        summary: "Accept an invitation, creating the account if needed",
+        security: [],
         params: tokenParams,
         body: z
           .object({

@@ -20,7 +20,11 @@ export async function activityRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/activity",
     {
       preHandler: requireProject(),
-      schema: { params: z.object({ taskId: z.string() }), response: { 200: z.array(activityDto) } },
+      schema: {
+        summary: "List the changes made to a task",
+        params: z.object({ taskId: z.string() }),
+        response: { 200: z.array(activityDto) },
+      },
     },
     async (request) => listActivity(app.deps.db, request.membership, request.params.taskId),
   );

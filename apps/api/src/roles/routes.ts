@@ -28,7 +28,11 @@ export async function roleRoutes(root: FastifyInstance) {
     "/api/workspaces/:workspaceId/roles",
     {
       preHandler: requireWorkspace(),
-      schema: { params: wsParams, response: { 200: z.array(roleDto) } },
+      schema: {
+        summary: "List the roles of a workspace, with their permissions",
+        params: wsParams,
+        response: { 200: z.array(roleDto) },
+      },
     },
     async (request) => listRoles(app.deps.db, request.membership, request.user.isSuperAdmin),
   );
@@ -37,7 +41,12 @@ export async function roleRoutes(root: FastifyInstance) {
     "/api/workspaces/:workspaceId/roles",
     {
       preHandler: requireWorkspace(),
-      schema: { params: wsParams, body: z.object({ name, grants }), response: { 201: roleDto } },
+      schema: {
+        summary: "Create a custom role",
+        params: wsParams,
+        body: z.object({ name, grants }),
+        response: { 201: roleDto },
+      },
     },
     async (request, reply) => {
       const created = await createRole(
@@ -55,6 +64,7 @@ export async function roleRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace(),
       schema: {
+        summary: "Change the name or the permissions of a role",
         params: roleParams,
         body: z
           .object({ name: name.optional(), grants: grants.optional() })
@@ -79,6 +89,7 @@ export async function roleRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace(),
       schema: {
+        summary: "Delete a custom role, moving its members to a replacement role",
         params: roleParams,
         querystring: z.object({ replacementKey: z.string().optional() }),
       },

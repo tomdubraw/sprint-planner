@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
 import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
@@ -13,7 +13,7 @@ import {
   canSeeProject,
   type Membership,
 } from "../http/access";
-import { getActiveSession } from "../http/auth-hooks";
+import { getActiveSession, hashToken } from "../http/auth-hooks";
 import type { Mailer } from "../mailer";
 import { asLocale, DEFAULT_LOCALE, invitationMail, type Locale } from "../mails";
 import type { Tx } from "../tasks/done";
@@ -31,7 +31,6 @@ const claimFree = (now: Date) =>
 
 type Deps = Pick<AppDeps, "db" | "config" | "mailer">;
 
-export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
 
 /** Langue du destinataire s'il a un compte et une langue, sinon celle de l'invitant, sinon le français. */

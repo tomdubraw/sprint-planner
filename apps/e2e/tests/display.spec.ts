@@ -14,6 +14,7 @@ async function pages(space: Space): Promise<string[]> {
     "/workspaces",
     "/my-tasks",
     "/settings/notifications",
+    "/settings/api-keys",
     `/w/${space.id}`,
     `/w/${space.id}/members`,
     `/w/${space.id}/labels`,

@@ -66,7 +66,11 @@ export async function attachmentRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/attachments",
     {
       preHandler: requireProject(),
-      schema: { params: taskParams, response: { 200: z.array(attachmentDto) } },
+      schema: {
+        summary: "List the attachments of a task",
+        params: taskParams,
+        response: { 200: z.array(attachmentDto) },
+      },
     },
     async (request) => listAttachments(app.deps.db, request.membership, request.params.taskId),
   );
@@ -76,8 +80,22 @@ export async function attachmentRoutes(root: FastifyInstance) {
     "/api/tasks/:taskId/attachments",
     {
       preHandler: requireProject(),
-      config: { live: "task" },
+      config: {
+        live: "task",
+        openapi: {
+          body: {
+            description: "Send `source` before `file`: the upload is refused otherwise.",
+            type: "object",
+            required: ["source", "file"],
+            properties: {
+              source: { type: "string", enum: sourceSchema.options },
+              file: { type: "string", format: "binary" },
+            },
+          },
+        },
+      },
       schema: {
+        summary: "Attach a file to a task",
         consumes: ["multipart/form-data"],
         params: taskParams,
         response: { 201: attachmentDto },
@@ -122,7 +140,24 @@ export async function attachmentRoutes(root: FastifyInstance) {
   // Chaque lecture revérifie l'accès au projet actuel de la tâche (preHandler) ; le 304 vient après.
   app.get(
     "/api/attachments/:attachmentId",
-    { preHandler: requireProject(), schema: { params: attachmentParams } },
+    {
+      preHandler: requireProject(),
+      config: {
+        openapi: {
+          response: {
+            200: {
+              description: "The file",
+              content: { "*/*": { schema: { type: "string", format: "binary" } } },
+            },
+            304: {
+              type: "null",
+              description: "Unchanged since the `ETag` sent in `If-None-Match`",
+            },
+          },
+        },
+      },
+      schema: { summary: "Download an attachment", params: attachmentParams },
+    },
     async (request, reply) => {
       const { attachmentId } = request.params;
       const etag = `"${attachmentId}"`;
@@ -148,7 +183,7 @@ export async function attachmentRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       config: { live: "task" },
-      schema: { params: attachmentParams },
+      schema: { summary: "Delete an attachment", params: attachmentParams },
     },
     async (request, reply) => {
       // La route n'a pas l'identifiant de la tâche : le service le rend pour le signal.

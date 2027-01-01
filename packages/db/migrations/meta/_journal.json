@@ -134,6 +134,13 @@
       "when": 1798552973977,
       "tag": "0018_loving_iron_patriot",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798749663617,
+      "tag": "0019_friendly_naoko",
+      "breakpoints": true
     }
   ]
 }

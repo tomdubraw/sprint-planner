@@ -1,9 +1,9 @@
 import { runWithTransaction } from "@better-auth/core/context";
 import { createId } from "@paralleldrive/cuid2";
 import { type Db, schema } from "@sp/db";
-import { APIError, betterAuth } from "better-auth";
+import { APIError, BASE_ERROR_CODES, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import type { Config } from "../config";
 import type { Locale } from "../mails";
 import { RESET_TOKEN_TTL_SECONDS } from "./password-reset";
@@ -19,10 +19,23 @@ export function createAuth(db: Db, config: Config) {
     }
   }
 
+  /** Hachage courant, une réinitialisation en cours attendue : `for share` bute sur son écriture. */
+  async function currentHash(userId: string) {
+    const { account } = schema;
+    const [row] = await db
+      .select({ password: account.password })
+      .from(account)
+      .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+      .for("share");
+    return row?.password;
+  }
+
   return betterAuth({
     baseURL: config.API_URL,
     secret: config.AUTH_SECRET,
     trustedOrigins: [config.APP_URL],
+    // Laisserait ouvertes les autres sessions, d'où un intrus recréerait une clé d'API.
+    disabledPaths: ["/change-password"],
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
     // `sendResetPassword` est volontairement absent : la demande publique passe par la route
     // `/api/auth/request-password-reset` de l'API (voir `password-reset.ts`), et l'endpoint de
@@ -62,9 +75,18 @@ export function createAuth(db: Db, config: Config) {
           // attendre l'insertion de la session (clé étrangère) : une fois celle-ci écrite, le
           // compte est relu et la session supprimée si elle est née pendant la désactivation.
           // Le client reçoit le 403 et aucun cookie.
-          after: async (session) => {
+          // De même pour une réinitialisation terminée pendant que better-auth vérifiait l'ancien
+          // mot de passe : il est revérifié. Celle qui finit après ferme la session (déclencheur).
+          after: async (session, context) => {
             try {
               await assertNotDisabled(session.userId);
+              const password = context?.body?.password;
+              if (context && typeof password === "string") {
+                const hash = await currentHash(session.userId);
+                if (!hash || !(await context.context.password.verify({ hash, password }))) {
+                  throw APIError.from("UNAUTHORIZED", BASE_ERROR_CODES.INVALID_EMAIL_OR_PASSWORD);
+                }
+              }
             } catch (err) {
               await db.delete(schema.session).where(eq(schema.session.id, session.id));
               throw err;

@@ -27,6 +27,7 @@ export async function viewRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Get the backlog view: open sprints and the backlog, with their tasks",
         params: projectParams,
         response: {
           200: z.object({
@@ -52,6 +53,7 @@ export async function viewRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Get the board view: the active sprint and its tasks by column",
         params: projectParams,
         response: {
           200: z.object({

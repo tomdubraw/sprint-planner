@@ -5,7 +5,7 @@ import { z } from "zod";
 import { purgeStorageGarbage } from "../attachments/garbage";
 import { forbidden } from "../errors";
 import { requireWorkspace } from "../http/access";
-import { requireSession } from "../http/auth-hooks";
+import { refuseApiKeys, requireSession, requireSuperAdmin } from "../http/auth-hooks";
 import {
   createWorkspace,
   deleteWorkspace,
@@ -27,14 +27,15 @@ export async function workspaceRoutes(root: FastifyInstance) {
   app.post(
     "/api/workspaces",
     {
-      preHandler: requireSession,
+      preHandler: requireSuperAdmin,
       schema: {
+        summary: "Create a workspace for an owner, invited by email if they have no account",
+        security: [{ session: [] }],
         body: z.object({ name: z.string().trim().min(1), ownerEmail: z.email() }),
         response: { 201: z.object({ id: z.string() }) },
       },
     },
     async (request, reply) => {
-      if (!request.user.isSuperAdmin) throw forbidden("Super-admin only");
       const created = await createWorkspace(app.deps, {
         ...request.body,
         createdBy: request.user.id,
@@ -48,6 +49,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     {
       preHandler: requireSession,
       schema: {
+        summary: "List the workspaces you can open",
         response: {
           200: z.array(
             z.object({
@@ -68,6 +70,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace(),
       schema: {
+        summary: "List the members of a workspace, with their role and project access",
         params: idParams,
         response: {
           200: z.array(
@@ -100,6 +103,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace(),
       schema: {
+        summary: "Get your role and permissions in a workspace",
         params: idParams,
         response: {
           200: z.object({
@@ -120,6 +124,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace("workspace.update"),
       schema: {
+        summary: "Rename a workspace",
         params: idParams,
         body: z.object({ name: z.string().trim().min(1) }),
         response: { 200: z.object({ id: z.string(), name: z.string() }) },
@@ -130,7 +135,10 @@ export async function workspaceRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/workspaces/:workspaceId",
-    { preHandler: requireWorkspace("workspace.delete"), schema: { params: idParams } },
+    {
+      preHandler: requireWorkspace("workspace.delete"),
+      schema: { summary: "Delete a workspace and everything in it", params: idParams },
+    },
     async (request, reply) => {
       await deleteWorkspace(app.deps.db, request.params.workspaceId);
       await purgeStorageGarbage(app.deps.db, app.deps.storage, request.log);
@@ -140,7 +148,10 @@ export async function workspaceRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/workspaces/:workspaceId/members/:userId",
-    { preHandler: requireWorkspace("member.remove"), schema: { params: memberParams } },
+    {
+      preHandler: requireWorkspace("member.remove"),
+      schema: { summary: "Remove a member from a workspace", params: memberParams },
+    },
     async (request, reply) => {
       await removeMember(
         app.deps.db,
@@ -155,8 +166,13 @@ export async function workspaceRoutes(root: FastifyInstance) {
   app.post(
     "/api/workspaces/:workspaceId/transfer-ownership",
     {
-      preHandler: requireWorkspace(),
-      schema: { params: idParams, body: z.object({ userId: z.string() }) },
+      preHandler: [refuseApiKeys, requireWorkspace()],
+      schema: {
+        summary: "Transfer the ownership of a workspace to another member",
+        security: [{ session: [] }],
+        params: idParams,
+        body: z.object({ userId: z.string() }),
+      },
     },
     async (request, reply) => {
       if (request.membership.roleKey !== "owner" && !request.user.isSuperAdmin)
@@ -176,6 +192,7 @@ export async function workspaceRoutes(root: FastifyInstance) {
     {
       preHandler: requireWorkspace("member.update"),
       schema: {
+        summary: "Change the role or the project access of a member",
         params: memberParams,
         body: z.object({ roleKey: z.string().optional(), projectAccess: projectAccess.optional() }),
       },

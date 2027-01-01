@@ -12,7 +12,9 @@ import {
 
 const taskParams = z.object({ taskId: z.string() });
 const commentParams = taskParams.extend({ commentId: z.string() });
-const body = z.object({ body: z.string().trim().min(1).max(COMMENT_MAX_LENGTH) });
+export const commentBody = z.object({
+  body: z.string().trim().min(1).max(COMMENT_MAX_LENGTH),
+});
 
 export const commentDto = z.object({
   id: z.string(),
@@ -32,6 +34,7 @@ export async function commentRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "List the comments of a task",
         params: taskParams,
         response: { 200: z.array(commentDto.extend({ unread: z.boolean() })) },
       },
@@ -44,7 +47,12 @@ export async function commentRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       config: { live: "task" },
-      schema: { params: taskParams, body, response: { 201: commentDto } },
+      schema: {
+        summary: "Comment on a task",
+        params: taskParams,
+        body: commentBody,
+        response: { 201: commentDto },
+      },
     },
     async (request, reply) =>
       reply
@@ -65,7 +73,12 @@ export async function commentRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       config: { live: "task" },
-      schema: { params: commentParams, body, response: { 200: commentDto } },
+      schema: {
+        summary: "Edit a comment",
+        params: commentParams,
+        body: commentBody,
+        response: { 200: commentDto },
+      },
     },
     async (request) =>
       updateComment(
@@ -79,7 +92,11 @@ export async function commentRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/tasks/:taskId/comments/:commentId",
-    { preHandler: requireProject(), config: { live: "task" }, schema: { params: commentParams } },
+    {
+      preHandler: requireProject(),
+      config: { live: "task" },
+      schema: { summary: "Delete a comment", params: commentParams },
+    },
     async (request, reply) => {
       await deleteComment(
         app.deps.db,

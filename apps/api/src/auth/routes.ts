@@ -58,19 +58,24 @@ export async function authRoutes(app: FastifyInstance) {
     locale: z.enum(LOCALES).nullable(),
   });
 
-  app
-    .withTypeProvider<ZodTypeProvider>()
-    .get(
-      "/api/me",
-      { preHandler: requireSession, schema: { response: { 200: meSchema } } },
-      async (request) => request.user,
-    );
+  app.withTypeProvider<ZodTypeProvider>().get(
+    "/api/me",
+    {
+      preHandler: requireSession,
+      schema: { summary: "Get your account", response: { 200: meSchema } },
+    },
+    async (request) => request.user,
+  );
 
   app.withTypeProvider<ZodTypeProvider>().patch(
     "/api/me",
     {
       preHandler: requireSession,
-      schema: { body: z.object({ locale: z.enum(LOCALES) }), response: { 200: meSchema } },
+      schema: {
+        summary: "Change the language of your account",
+        body: z.object({ locale: z.enum(LOCALES) }),
+        response: { 200: meSchema },
+      },
     },
     async (request) => {
       const { locale } = request.body;

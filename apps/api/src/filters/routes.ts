@@ -8,7 +8,7 @@ const projectParams = z.object({ projectId: z.string() });
 const filterParams = projectParams.extend({ filterId: z.string() });
 
 // PostgreSQL refuse le caractère nul et les demi-paires Unicode : 400 plutôt qu'une erreur 500.
-const storable = z
+export const storable = z
   .string()
   .max(200)
   .refine((v) => !v.includes("\u0000") && !/\p{Surrogate}/u.test(v), "Invalid characters");
@@ -49,7 +49,11 @@ export async function filterRoutes(root: FastifyInstance) {
     "/api/projects/:projectId/filters",
     {
       preHandler: requireProject(),
-      schema: { params: projectParams, response: { 200: z.array(savedFilterDto) } },
+      schema: {
+        summary: "List your saved filters in a project",
+        params: projectParams,
+        response: { 200: z.array(savedFilterDto) },
+      },
     },
     async (request) => listFilters(app.deps.db, request.user.id, request.project.id),
   );
@@ -59,6 +63,7 @@ export async function filterRoutes(root: FastifyInstance) {
     {
       preHandler: requireProject(),
       schema: {
+        summary: "Save a filter, replacing yours of the same name",
         params: projectParams,
         body: z.object({ name: storable.trim().min(1).max(50), filter: taskFilter }),
         response: { 200: savedFilterDto },
@@ -69,7 +74,10 @@ export async function filterRoutes(root: FastifyInstance) {
 
   app.delete(
     "/api/projects/:projectId/filters/:filterId",
-    { preHandler: requireProject(), schema: { params: filterParams } },
+    {
+      preHandler: requireProject(),
+      schema: { summary: "Delete one of your saved filters", params: filterParams },
+    },
     async (request, reply) => {
       await deleteFilter(app.deps.db, request.user.id, request.project.id, request.params.filterId);
       return reply.status(204).send();

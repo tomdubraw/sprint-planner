@@ -110,6 +110,20 @@ Scores mesurés avec les seuls tests de chaque section : borne basse. Les mutant
 - **Trous connus**, sans test : `digest.ts:120` (accès retiré entre deux lectures qui se suivent), le contenu des lignes de journal, et le retrait d'un écouteur côté web, sans effet visible (voir [equivalents.md](equivalents.md)).
 - Autres survivants : tous dans [equivalents.md](equivalents.md), section plan 8.
 
+### Plan 9 (API et MCP)
+
+| Lot | Périmètre | Mutants | Détectés avant | Détectés après | Cible | Durée (avant / après) |
+|---|---|---|---|---|---|---|
+| `api-keys` | clés et document OpenAPI (fichiers entiers), lignes modifiées de l'authentification et du temps réel | 248 | 208 (83,9 %) | 222 (89,5 %) | 90 % | 49 min / voir ci-dessous |
+| `api-mcp` | `mcp/` (fichiers entiers), schémas de corps des tâches, sprints et commentaires | 337 | 320 (95,0 %) | 325 (96,4 %) | 90 % | 46 min / voir ci-dessous |
+| | **Total API** | 585 | 528 (90,3 %) | 547 (93,5 %) | 90 % | |
+| `web-keys` | requête des clés (fichier entier) | 11 | 7 (63,6 %) | 7 (63,6 %) | 80 % | 1 min |
+
+- « Après » se déduit : seules les lignes visées par les tests ajoutés ont été remesurées (`api-p9-after`, 2 min).
+- `web-keys` et `api-keys` restent sous la cible par leurs seuls survivants équivalents ou de texte. La page elle-même est un composant, hors du périmètre mesuré.
+- `auth.ts` : la ligne `disabledPaths` n'est pas dans le lot (numéro décalé) ; son test échouait avant la correction.
+- Survivants restants : tous dans [equivalents.md](equivalents.md), section plan 9.
+
 Décisions ouvertes : [to-decide.md](to-decide.md) (0 ouverte ; D1 et D2 corrigés).
 
 ## Méthode

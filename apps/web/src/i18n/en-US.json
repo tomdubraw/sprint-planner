@@ -861,5 +861,49 @@
       "mailFailed": "The mail could not be sent. Check the mail server, then try again.",
       "changedMeanwhile": "This account changed in the meantime. The list has been reloaded."
     }
+  },
+  "apiKeys": {
+    "title": "API keys",
+    "intro": "A key lets a script or an AI agent act for you, with exactly your rights.",
+    "resetNotice": "Resetting your password deletes all your keys.",
+    "new": "New key",
+    "name": "Name",
+    "create": "Create",
+    "createdKey": "Key “{{name}}”",
+    "shownOnce": "Copy this key now: it will never be shown again.",
+    "copy": "Copy",
+    "copyKey": "Copy the key",
+    "copied": "Copied",
+    "copyError": "The copy failed. Select the text to copy it yourself.",
+    "list": "Your keys",
+    "empty": "No key yet.",
+    "createdAt": "Created",
+    "lastUsedAt": "Last used",
+    "neverUsed": "Never used",
+    "rotate": "Rotate",
+    "rotateFor": "Rotate {{name}}",
+    "rotateTitle": "Rotate “{{name}}”?",
+    "rotateDescription": "A new key takes the place of {{start}}…, under the same name. The old one stops working at once: replace it wherever it is used.",
+    "rotateError": "The rotation failed, or its answer was lost: this key may no longer work. Rotate it again to get a new one.",
+    "revoke": "Revoke",
+    "revokeFor": "Revoke {{name}}",
+    "revokeTitle": "Revoke “{{name}}”?",
+    "revokeDescription": "The key {{start}}… stops working at once. This cannot be undone.",
+    "cancel": "Cancel",
+    "claude": {
+      "title": "Connect Claude Code",
+      "read": "Run this command first: it asks for the key without showing it. Paste the key, then press Enter.",
+      "copyRead": "Copy the first command",
+      "add": "Then run this one: it adds the server, without saving the key.",
+      "copyAdd": "Copy the second command",
+      "variable": "The variable SPRINT_PLANNER_KEY must exist each time Claude Code starts: run the first command again in every new terminal."
+    },
+    "others": {
+      "title": "Other clients",
+      "address": "MCP server address",
+      "copyAddress": "Copy the address",
+      "header": "The client sends the key in the “Authorization: Bearer” header.",
+      "openapi": "OpenAPI document of the REST API"
+    }
   }
 }

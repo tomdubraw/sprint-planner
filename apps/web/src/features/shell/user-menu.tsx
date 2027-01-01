@@ -1,3 +1,4 @@
+import { KeyRoundIcon } from "@animateicons/react/lucide/key-round-icon";
 import { LanguagesIcon } from "@animateicons/react/lucide/languages-icon";
 import { LogOutIcon } from "@animateicons/react/lucide/log-out-icon";
 import { SunMoonIcon } from "@animateicons/react/lucide/sun-moon-icon";
@@ -87,6 +88,7 @@ export function UserMenu({ onNavigate }: { onNavigate: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const me = useQuery(meQuery);
+  const keys = useIconHover();
   const { ref, triggerProps } = useIconHover();
 
   async function handleSignOut() {
@@ -127,6 +129,12 @@ export function UserMenu({ onNavigate }: { onNavigate: () => void }) {
           <Link to="/settings/notifications" onClick={onNavigate}>
             <BellIcon size={16} />
             {t("notifications.preferences")}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild {...keys.triggerProps}>
+          <Link to="/settings/api-keys" onClick={onNavigate}>
+            <KeyRoundIcon ref={keys.ref} size={16} />
+            {t("apiKeys.title")}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void handleSignOut()} {...triggerProps}>
